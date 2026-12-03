@@ -33,7 +33,7 @@ const path = {
   consumed: (dir: string) => join(dir, "consumed"),
   waiting: (dir: string) => join(dir, "waiting.pid"),
   loaded: (dir: string) => join(dir, "loaded"),
-  results: (dir: string) => join(dir, "results.json"),
+  results: (dir: string) => join(dir, "reported.json"),
   seen: (dir: string) => join(dir, "results-seen"),
 };
 
@@ -138,6 +138,7 @@ export function startServer({ dir, port = 0 }: { dir: string; port?: number }) {
     port,
     async fetch(req) {
       lastHit = Date.now();
+      if (req.headers.get("host") !== own.host) return notFound();
       const url = new URL(req.url);
       const prefix = `/${nonce}/`;
       if (!url.pathname.startsWith(prefix)) return notFound();
@@ -145,9 +146,10 @@ export function startServer({ dir, port = 0 }: { dir: string; port?: number }) {
 
       if (req.method === "POST" && route === "apply") {
         const origin = req.headers.get("origin");
-        if (origin !== null && origin !== url.origin)
+        if (origin !== null && origin !== own.origin)
           return json({ error: "cross-origin request" }, 403);
-        if (!req.headers.get("content-type")?.startsWith("application/json"))
+        const type = req.headers.get("content-type") ?? "";
+        if (type.split(";")[0].trim().toLowerCase() !== "application/json")
           return json({ error: "body must be application/json" }, 415);
         let raw: unknown;
         try {
@@ -157,8 +159,16 @@ export function startServer({ dir, port = 0 }: { dir: string; port?: number }) {
         }
         const parsed = parseDecisions(raw, proposals);
         if (!parsed.ok) return json({ error: parsed.error }, 400);
+        const earlier = readApplied(dir);
+        if (earlier) {
+          if (
+            JSON.stringify(earlier.decisions) !== JSON.stringify(parsed.value)
+          )
+            return json({ error: "this review was already applied" }, 409);
+          return json({ seq: earlier.seq, at: earlier.at });
+        }
         const applied: Applied = {
-          seq: (readApplied(dir)?.seq ?? 0) + 1,
+          seq: 1,
           at: new Date().toISOString(),
           decisions: parsed.value,
         };
@@ -213,8 +223,12 @@ export function startServer({ dir, port = 0 }: { dir: string; port?: number }) {
     },
   });
 
+  const own = new URL(`http://127.0.0.1:${server.port}`);
+
   const idle = setInterval(() => {
-    if (Date.now() - lastHit > IDLE_MS) process.exit(0);
+    if (Date.now() - lastHit <= IDLE_MS) return;
+    rmSync(join(dir, "server.json"), { force: true });
+    process.exit(0);
   }, 60_000);
 
   return {
