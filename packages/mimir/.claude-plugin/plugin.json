@@ -1,6 +1,6 @@
 {
   "name": "mimir",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A personal knowledge wiki in your home repo, plus session reflections that route what is worth keeping to one place each. The home repo is set in ~/.config/q-lab/cc-plugins/mimir/config.json.",
   "author": {
     "name": "Q"

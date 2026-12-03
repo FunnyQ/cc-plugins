@@ -1,5 +1,18 @@
 # Changelog
 
+## [mimir 0.1.1] - 2026-12-03
+
+_tracks tag `mimir-v0.1.1`_
+
+### Changed
+- The reflection docs now say that proposed write text must use the destination file's language, and they separate the review session directory from the scratch directory.
+
+### Fixed
+- The review server accepts only the first Apply, pins Host and Origin to its own address against DNS rebinding, and publishes only validated results, so a replayed or forged request can no longer change what gets reported.
+- The review page now handles odd item ids, paired Rescue items, partly failed writes, storage failures, double submits and network errors correctly instead of skipping checks or breaking.
+- Proposal and result validation is stricter: delete items may only delete, only Keep and Drop writes are editable, and a second result for one item is refused.
+- Review stop no longer risks killing an unrelated process that reused the PID, and wait rejects invalid timeouts instead of polling forever.
+
 ## [mimir 0.1.0] - 2026-12-03
 
 _tracks tag `mimir-v0.1.0`_
