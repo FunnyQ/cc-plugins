@@ -33,6 +33,8 @@ describe("resolveConfig", () => {
         decisions: "decisions",
         language: "English",
         standards: ".reflection/review-instructions.md",
+        backlog: ".reflection/backlog",
+        notes: ".reflection/notes",
         globalRules: null,
       },
     });
@@ -146,6 +148,38 @@ describe("standards", () => {
       expect(
         resolveConfig({ home: "~/notes", standards: s }, home),
       ).toMatchObject({ ok: false });
+    },
+  );
+});
+
+describe("backlog", () => {
+  test("keeps a repo-relative backlog directory", () => {
+    const r = resolveConfig({ home: "~/notes", backlog: "docs/todo" }, home);
+    expect(r.ok && r.config.backlog).toBe("docs/todo");
+  });
+
+  test.each(["", "../x", "/tmp/b", "~/b"])(
+    "refuses backlog %p, which is not inside the repo",
+    (b) => {
+      expect(
+        resolveConfig({ home: "~/notes", backlog: b }, home),
+      ).toMatchObject({ ok: false });
+    },
+  );
+});
+
+describe("notes", () => {
+  test("keeps a repo-relative notes directory", () => {
+    const r = resolveConfig({ home: "~/notes", notes: "docs/agent" }, home);
+    expect(r.ok && r.config.notes).toBe("docs/agent");
+  });
+
+  test.each(["", "../x", "/tmp/n", "~/n"])(
+    "refuses notes %p, which is not inside the repo",
+    (n) => {
+      expect(resolveConfig({ home: "~/notes", notes: n }, home)).toMatchObject({
+        ok: false,
+      });
     },
   );
 });

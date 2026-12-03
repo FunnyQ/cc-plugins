@@ -15,6 +15,8 @@ export type MimirConfig = {
   decisions: string;
   language: string;
   standards: string;
+  backlog: string;
+  notes: string;
   globalRules: { dir: string; maxRules: number; maxWords: number } | null;
 };
 
@@ -75,7 +77,12 @@ export function resolveConfig(raw: unknown, userHome: string): Resolved {
   const standards = r.standards ?? ".reflection/review-instructions.md";
   if (typeof standards !== "string" || !isSubpath(standards))
     return fail('"standards" must be a file written relative to each repo');
-
+  const backlog = r.backlog ?? ".reflection/backlog";
+  if (typeof backlog !== "string" || !isSubpath(backlog))
+    return fail('"backlog" must be a directory written relative to each repo');
+  const notes = r.notes ?? ".reflection/notes";
+  if (typeof notes !== "string" || !isSubpath(notes))
+    return fail('"notes" must be a directory written relative to each repo');
 
   let globalRules: MimirConfig["globalRules"] = null;
   if (r.globalRules != null) {
@@ -108,6 +115,8 @@ export function resolveConfig(raw: unknown, userHome: string): Resolved {
       decisions,
       language,
       standards,
+      backlog,
+      notes,
       globalRules,
     },
   };
@@ -159,6 +168,8 @@ const FLAGS: Record<string, string> = {
   "--decisions": "decisions",
   "--language": "language",
   "--standards": "standards",
+  "--backlog": "backlog",
+  "--notes": "notes",
   "--global-rules": "globalRules",
 };
 
