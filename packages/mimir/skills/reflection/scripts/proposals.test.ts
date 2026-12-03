@@ -281,3 +281,51 @@ test("results must match the approved writes one for one", () => {
     "not approved",
   );
 });
+
+test("a Delete item only deletes", () => {
+  expect(
+    err(
+      base([{ ...del, writes: [{ path: "a", action: "append", text: "t" }] }]),
+    ),
+  ).toContain("delete-line or delete-file");
+});
+
+test("only Keep and Drop writes are editable; a Missed write is decide-only", () => {
+  const m = {
+    id: "m1",
+    group: "missed",
+    summary: "s",
+    quote: "q",
+    writes: [{ path: "a", action: "append", text: "t" }],
+  };
+  const p = ok(base([m]));
+  expect([p.items[0].decidable, p.items[0].editable]).toEqual([true, false]);
+});
+
+test("a Drop or Missed item without writes is read-only", () => {
+  const { writes: _, ...bare } = drop;
+  const p = ok(base([bare, { ...bare, id: "m1", group: "missed" }]));
+  expect(p.items.map((i) => i.initial)).toEqual(["none", "none"]);
+  expect(err(base([{ ...keep, writes: undefined }]))).toContain("writes");
+});
+
+test("results refuse a second entry for one item", () => {
+  const r = dec({
+    mode: "review",
+    items: [
+      { id: "k1", decision: "approve" },
+      { id: "d1", decision: "reject" },
+      { id: "k2", decision: "reject" },
+    ],
+  });
+  if (!r.ok || r.value.mode !== "review") throw new Error("setup");
+  const one = {
+    id: "k1",
+    writes: [
+      { ok: true, file: "a" },
+      { ok: true, file: "b" },
+    ],
+  };
+  const p = parseResults({ items: [one, one] }, r.value.approved);
+  expect(p.ok ? "" : p.error).toContain("twice");
+});
