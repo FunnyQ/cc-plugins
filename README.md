@@ -89,6 +89,7 @@ The first run of either skill asks for a home repo, a language, and an optional 
   "wiki": "wiki",
   "decisions": "decisions",
   "language": "English",
+  "standards": "CODING_STANDARDS.md",
   "globalRules": {
     "dir": "~/.claude/rules/shared-rules/global",
     "maxRules": 40,
@@ -97,7 +98,7 @@ The first run of either skill asks for a home repo, a language, and an optional 
 }
 ```
 
-Only `home` is required. Write `home` and `globalRules.dir` as absolute or `~/` paths. `wiki` is a subdirectory of `home`; `decisions` is a subdirectory of each repo reflection runs in. `language` sets the language of wiki pages and decision files. Leave `globalRules` out, or set it to `null`, and reflection never proposes a global rule. Reflection reads past sessions from Claude Code transcripts only.
+Only `home` is required. Write `home` and `globalRules.dir` as absolute or `~/` paths. `wiki` is a subdirectory of `home`; `decisions` is a subdirectory of each repo reflection runs in. `language` sets the language of wiki pages and decision files. Set `standards` to the repo-relative file your code reviewer reads, such as `"CODING_STANDARDS.md"`, and reflection routes judgement rules there instead of into `CLAUDE.md`; leave it unset when no reviewer reads one, since a rule nobody reads changes nothing. Leave `globalRules` out, or set it to `null`, and reflection never proposes a global rule. Reflection reads past sessions from Claude Code transcripts only.
 
 **runes** has no skill. It is a Claude Code function-hooks mod, toggled with `/runes on|off|status` or `/runes <rune> on|off`; its first rune is the Clawd mascot. It has no Codex manifest.
 

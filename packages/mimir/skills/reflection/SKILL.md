@@ -19,7 +19,7 @@ Run this once per session:
 bun "<skill dir>/../shared/config.ts"
 ```
 
-- Exit 0: it prints `home`, `wiki`, `decisions`, `language`, and `globalRules` as JSON, every path absolute except `decisions`. Use them as `<home>`, `<wiki>`, and so on below.
+- Exit 0: it prints `home`, `wiki`, `decisions`, `language`, `standards`, and `globalRules` as JSON, every path absolute except `decisions` and `standards`, which are relative to each repo. Use them as `<home>`, `<wiki>`, and so on below.
 - Exit 3: mimir is not set up. Follow `<skill dir>/../shared/setup.md`, then run this again.
 - Exit 1: show the user its message and stop.
 
@@ -34,10 +34,14 @@ bun "<skill dir>/../shared/config.ts"
    - Tool, library, or environment quirks.
    - Friction in a skill's own steps.
    - Manual steps repeated more than once.
-4. Read each destination before proposing: the repo instruction file (`CLAUDE.md`, `AGENTS.md`, or both), the `globalRules.dir` when set, the relevant skills, the repo `<decisions>/`, and `<wiki>/index.md`. Treat a missing folder as empty.
-5. Pass each candidate through the gates. Route each survivor to exactly one address.
-6. Reply in the output format. Stop and wait for the user.
-7. Apply only the items the user approves. Report the files changed.
+   - Tool economy: a tool call that cost far more tokens or time than it returned, or a custom CLI or MCP tool that is wasteful by design.
+   - Information access: a fact the agent needed and could not reach, such as a dev server log that only prints to a terminal, or a service it had no read access to.
+4. Read the repo's guardrails: its check commands (`package.json` scripts, `Makefile`, `Rakefile`, `bin/`), its pre-commit hooks, and its CI workflows. Before proposing a check, look for one that already exists. A check that exists but is not wired into a hook or CI, or that is silently broken, is the finding; propose wiring or fixing it, not a new one. A repo with no guardrail at all, meaning no pre-commit hook and no CI job that runs its lint, typecheck, and tests, is a finding of its own.
+5. Read each destination before proposing: the repo instruction file (`CLAUDE.md`, `AGENTS.md`, or both), `<repo>/<standards>` when `standards` is set, the `globalRules.dir` when set, the relevant skills, the repo `<decisions>/`, and `<wiki>/index.md`. Treat a missing folder as empty.
+6. Pass each candidate through the gates. Classify each rule as mechanical or judgement (see Rules). Route each survivor to exactly one address.
+7. Look for lines to delete in the instruction files and global rules you read in step 5 (see Delete).
+8. Reply in the output format. Stop and wait for the user.
+9. Apply only the items the user approves. Report the files changed.
 
 ## Gates
 
@@ -48,6 +52,13 @@ A candidate is kept only when it passes all four.
 3. Changes behavior: it changes what the agent does next time.
 4. New: the destination does not already say it.
 
+## Rules
+
+Classify every candidate that would become a rule before you route it.
+
+- **Mechanical**: a fixed pattern a program can detect, such as a banned API, an import shape, a file location, a naming scheme, or a missing test. Route it to a check: a rule in the repo's own linter, a pre-commit hook, a test, or a CI job, whichever the repo's existing guardrail makes cheapest. Never write a mechanical rule as prose; a sentence cannot fail a build.
+- **Judgement**: a call no program can make, such as consistency across files, matching the surrounding style, or choosing between two designs. Route it to the reviewer standards file when `standards` is set, because a reviewer reads a diff with little context pressure and has room to apply it. When `standards` is null, route a repo judgement rule to the repo instruction file and a cross-repo one to `<globalRules.dir>`.
+
 ## Addresses
 
 Take the first address that fits.
@@ -55,6 +66,9 @@ Take the first address that fits.
 | The item is                                        | Address                                                                                                                                             |
 | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A mechanical mistake a tool can catch              | Check: a hook, lint rule, script, or test                                                                                                           |
+| A judgement rule for reviewing this repo           | `<repo>/<standards>`. Skip this row when `standards` is null                                                                                        |
+| Missing information access                         | The change that exposes it: tee a log to a file, add a read-only command or credential scope, document where it lives                               |
+| A wasteful tool call                               | The tool: streamline its output, add a narrower command, or replace it                                                                              |
 | A repeated procedure, or a flaw in a skill's steps | A skill: edit the existing one, or propose a new one                                                                                                |
 | A fact every session in this repo needs            | The repo instruction file the current harness loads (`CLAUDE.md` or `AGENTS.md`), as a pointer to a file                                            |
 | A rule for every repo                              | `<globalRules.dir>`. Name the rule to delete with it; the budget is `maxRules` rules and `maxWords` words. Skip this row when `globalRules` is null |
@@ -64,6 +78,16 @@ Take the first address that fits.
 
 - Never propose an auto memory entry. Leave `~/.claude/projects/*/memory/` untouched.
 - Never propose an ADR under `docs/adr/`. ADRs are being sunset; decisions go to `<decisions>/`.
+
+## Delete
+
+Instruction files and global rules load into every session, so every line in them costs context in every session. Propose deleting a line when one of these holds:
+
+- No-op: it does not change what the agent does, because it restates the harness's default or another line.
+- Misplaced: it is a mechanical rule that a check now enforces or should enforce, or a judgement rule that belongs in `<standards>`. Pair the deletion with the item that moves it.
+- Stale: it names a file, command, or flag that no longer exists. Verify with `rg` or `ls` before you propose it.
+
+Quote the line and its file. Judge it against this session and the repo as they are, and call it a candidate, not a verdict.
 
 ### Decision file format
 
@@ -93,15 +117,20 @@ Write the decision file in the configured `language`. Keep identifiers, commands
 
 ## Output format
 
-Group the items under three headings. Write each item as:
+Group the items under four headings. Write each item as:
 
 - **Quote**: the user's words or the tool call, verbatim
+- **Kind**: mechanical or judgement, for an item that becomes a rule
 - **Proposal**: the exact text or change to write
 - **Address**: the address and file path
 
 ### Keep
 
 Items that passed all gates, most severe first.
+
+### Delete
+
+Lines proposed for deletion, each with its file, the quoted line, and which of the three reasons holds.
 
 ### Drop
 
