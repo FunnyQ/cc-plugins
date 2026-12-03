@@ -74,14 +74,15 @@ This repository uses GitHub Flow. Create feature and fix branches from `main`, t
 | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [tune](./packages/atelier/skills/tune) | Fine-tune a visual effect or animation with live controls — sliders, colour, cubic-bezier, spring — then hand the values back to the agent; isolated on a stage, or injected into your running dev server page |
 
-**mimir** has two skills over one home repo:
+**mimir** has three skills over one home repo:
 
 | Skill                                            | Description                                                                                                  |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| [setup](./packages/mimir/skills/setup)           | Set up the home repo and the other mimir settings, or change them later                                      |
 | [wiki](./packages/mimir/skills/wiki)             | Ingest, query, lint, and remove sources in an LLM-owned wiki that lives in your home repo                    |
 | [reflection](./packages/mimir/skills/reflection) | Review a session and propose what to keep, each item routed to one destination; writes only what you approve |
 
-The first run of either skill asks for a home repo, a language, and an optional global-rules directory, then writes `~/.config/q-lab/cc-plugins/mimir/config.json` and an empty wiki. Edit that file to change them later:
+Run `/mimir:setup` first, or let the first run of wiki or reflection start it. It asks for a home repo, a language, and an optional global-rules directory, then writes `~/.config/q-lab/cc-plugins/mimir/config.json` and an empty wiki. Run `/mimir:setup` again to change them, or edit the file:
 
 ```json
 {
@@ -177,7 +178,7 @@ bun opencode/install.ts --unlink    # remove only what --apply created
 
 **Works under OpenCode:**
 
-- All 28 skills, discovered from `~/.config/opencode/skills/`.
+- All 29 skills, discovered from `~/.config/opencode/skills/`.
 - usage-dashboard reads OpenCode data natively — the shared reader already handles `~/.local/share/opencode/opencode.db`.
 - cockpit **reads and sends** for OpenCode sessions. Precondition: OpenCode must be running (the TUI or `opencode serve`), or `OPENCODE_SERVER_URL` must be set before cockpit starts.
 - relay `delegate` and `review`.
