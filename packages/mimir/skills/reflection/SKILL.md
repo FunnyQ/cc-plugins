@@ -155,7 +155,7 @@ Run this for `/reflection audit`. It reads no session and proposes deletions onl
 
 The review page shows every item with its quote, takes one decision per item, and hands the decisions back as one JSON line. Run its script as `R`, written below for `bun "<skill dir>/scripts/review.ts"`.
 
-1. Write `proposals.json` into a new `mktemp -d` directory under `/tmp/q-lab/mimir/reflection/` (on Windows, `q-lab\mimir\reflection\` under the system temp directory). Write `summary`, `reason`, and every write's `text` in the configured `language`; keep quotes verbatim.
+1. Write `proposals.json` into a new `mktemp -d` directory under `/tmp/q-lab/mimir/reflection/` (on Windows, `q-lab\mimir\reflection\` under the system temp directory). Write `summary` and `reason` in the configured `language`. Write each write's `text` in the language its destination file uses, since `delete-line` and `replaces` must match the file verbatim. Keep quotes verbatim.
 
    ```json
    {
@@ -194,13 +194,13 @@ The review page shows every item with its quote, takes one decision per item, an
    - Give a Drop item `writes` only when it failed gate 2 or 4 alone, so the user can rescue it; give a Missed item `writes` only when it proposes a check or pointer. An item without `writes` is shown read-only.
    - Pair a Misplaced deletion with the item that moves its rule: each names the other in `pairWith`, and the user decides both at once.
 
-2. Run `R open <dir>/proposals.json`. Exit 2 names what is wrong with the file; fix it and open again. It prints `url:` and `dir:`; tell the user the page is open and to press Apply when every item is decided.
-3. Run `R wait --dir <dir>` with the Bash timeout at 600000.
+2. Run `R open <dir>/proposals.json`. Exit 2 names what is wrong with the file; fix it and open again. It prints `url:` and `dir:`, the review's own session directory, written `<session>` below; tell the user the page is open and to press Apply when every item is decided.
+3. Run `R wait --dir <session>` with the Bash timeout at 600000.
    - Exit 0 prints `{"mode":"review","approved":[{"id","writes":[{"path","action","text","edited"}]}],"rejected":[ids]}`. Apply each approved write exactly as printed; `edited: true` marks a change the user made.
    - `{"mode":"chat"}` means the user chose to review in the chat: stop the page and reply in the output format.
    - Exit 3 means no Apply yet: run `wait` again, at most 3 times, then ask in the chat whether to keep waiting.
    - Exit 4 means the page never loaded: stop it and reply in the output format.
-4. After applying, write `results.json` beside `proposals.json`, one entry per approved item and one result per write, in order (`report` refuses a file that misses an approved item or a write): `{"items":[{"id":"k1","writes":[{"ok":true,"file":"CLAUDE.md"},{"ok":false,"error":"<why>"}]}]}`. Run `R report --dir <dir> <dir>/results.json`, then `R stop --dir <dir>`.
+4. After applying, write `results.json` beside `proposals.json`, one entry per approved item and one result per write, in order (`report` refuses a file that misses an approved item or a write): `{"items":[{"id":"k1","writes":[{"ok":true,"file":"CLAUDE.md"},{"ok":false,"error":"<why>"}]}]}`. Run `R report --dir <session> <dir>/results.json`, then `R stop --dir <session>`.
 
 ## Output format
 
