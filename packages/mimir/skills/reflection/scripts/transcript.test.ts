@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -57,4 +57,90 @@ test("fails on a file with no Claude Code messages, such as a Codex rollout", ()
   ]);
   expect(r.code).not.toBe(0);
   expect(r.err).toContain("Claude Code");
+});
+
+test("appends each subagent's errors and final report", () => {
+  const id = crypto.randomUUID();
+  const main = join(dir, `${id}.jsonl`);
+  writeFileSync(
+    main,
+    JSON.stringify({ message: { role: "user", content: "review it" } }) + "\n",
+  );
+  const sub = join(dir, id, "subagents", "workflows", "wf_1");
+  mkdirSync(sub, { recursive: true });
+  writeFileSync(
+    join(sub, "agent-x.meta.json"),
+    JSON.stringify({
+      agentType: "general-purpose",
+      description: "Review migration",
+    }),
+  );
+  writeFileSync(
+    join(sub, "agent-x.jsonl"),
+    [
+      {
+        isSidechain: true,
+        message: { role: "user", content: "the long task prompt" },
+      },
+      {
+        isSidechain: true,
+        message: {
+          role: "assistant",
+          content: [
+            {
+              type: "tool_use",
+              id: "t1",
+              name: "Bash",
+              input: { command: "ls /nope" },
+            },
+          ],
+        },
+      },
+      {
+        isSidechain: true,
+        message: {
+          role: "user",
+          content: [
+            {
+              type: "tool_result",
+              tool_use_id: "t1",
+              is_error: true,
+              content: "No such file",
+            },
+          ],
+        },
+      },
+      {
+        isSidechain: true,
+        message: {
+          role: "assistant",
+          content: [{ type: "text", text: "thinking aloud" }],
+        },
+      },
+      {
+        isSidechain: true,
+        message: {
+          role: "assistant",
+          content: [
+            {
+              type: "tool_use",
+              id: "t2",
+              name: "SubagentHandback",
+              input: { message: "found 3 bugs" },
+            },
+          ],
+        },
+      },
+    ]
+      .map((l) => JSON.stringify(l))
+      .join("\n") + "\n",
+  );
+  const p = Bun.spawnSync(["bun", script, main]);
+  const out = p.stdout.toString();
+  expect(p.exitCode).toBe(0);
+  expect(out).toContain("[subagent general-purpose: Review migration]");
+  expect(out).toContain("No such file");
+  expect(out).toContain("[subagent report] found 3 bugs");
+  expect(out).not.toContain("the long task prompt");
+  expect(out).not.toContain("thinking aloud");
 });
