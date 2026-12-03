@@ -76,11 +76,9 @@ Never delete a file outside `<wiki>/`. A saved file in `<wiki>/raw/` stays unles
 
 Report each finding. Fix nothing until the user picks which to fix.
 
-- Orphan pages: no inbound `[[link]]` and not in `index.md`.
-- Broken `[[links]]`. List them with `comm -23 <(grep -rhoE '\[\[[^]|]+' "<wiki>" --include='*.md' | cut -c3- | sort -u) <(find "<wiki>/pages" "<wiki>/sources" -name '*.md' -exec basename {} .md \; | sort -u)`.
-- Index drift: pages missing from `index.md`, or entries with no page.
-- Open `[!contradiction]` callouts.
-- Concepts named on 3 or more pages with no page of their own.
-- Pages that restate a source file without synthesis.
+1. Run `bun "<skill dir>/scripts/lint.ts" "<wiki>"`. It reports broken `[[links]]`, orphan pages, pages missing from `index.md`, index entries with no page, and open `[!contradiction]` callouts, and exits 1 when it finds any. It skips `raw/` and links inside code. The same command works as a pre-commit hook or CI step in the home repo.
+2. Read the pages for what no script can judge:
+   - Concepts named on 3 or more pages with no page of their own.
+   - Pages that restate a source file without synthesis.
 
-After fixes, append `## [YYYY-MM-DD] lint | <n> fixed` to `<wiki>/log.md`.
+After fixes, rerun the script until it prints `clean`, then append `## [YYYY-MM-DD] lint | <n> fixed` to `<wiki>/log.md`.
