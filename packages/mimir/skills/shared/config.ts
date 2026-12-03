@@ -140,15 +140,10 @@ export function loadConfig(userHome: string): Loaded {
   return r.ok ? r : { ...r, missing: false, error: `${path}: ${r.error}` };
 }
 
-export function initConfig(
-  raw: Record<string, unknown>,
-  userHome: string,
-): Resolved {
-  const path = configPath(userHome);
-  if (existsSync(path))
-    return { ok: false, error: `${path} already exists; edit it instead` };
+function writeConfig(raw: Record<string, unknown>, userHome: string): Resolved {
   const r = resolveConfig(raw, userHome);
   if (!r.ok) return r;
+  const path = configPath(userHome);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, JSON.stringify(raw, null, 2) + "\n");
   for (const d of ["pages", "sources", "raw"])
@@ -162,6 +157,40 @@ export function initConfig(
   return r;
 }
 
+export function initConfig(
+  raw: Record<string, unknown>,
+  userHome: string,
+): Resolved {
+  const path = configPath(userHome);
+  if (existsSync(path))
+    return { ok: false, error: `${path} already exists; use set to change it` };
+  return writeConfig(raw, userHome);
+}
+
+export function updateConfig(
+  changes: Record<string, unknown>,
+  userHome: string,
+): Resolved {
+  const path = configPath(userHome);
+  if (!existsSync(path))
+    return { ok: false, error: `no config at ${path}; use init first` };
+  let current: Record<string, unknown>;
+  try {
+    current = JSON.parse(readFileSync(path, "utf8"));
+  } catch (e) {
+    return {
+      ok: false,
+      error: `${path} is not valid JSON: ${(e as Error).message}; fix or delete it by hand`,
+    };
+  }
+  const next = { ...current };
+  for (const [k, v] of Object.entries(changes)) {
+    if (v === null) delete next[k];
+    else next[k] = v;
+  }
+  return writeConfig(next, userHome);
+}
+
 const FLAGS: Record<string, string> = {
   "--home": "home",
   "--wiki": "wiki",
@@ -173,21 +202,40 @@ const FLAGS: Record<string, string> = {
   "--global-rules": "globalRules",
 };
 
+function parseFlags(args: string[]): Record<string, unknown> {
+  const raw: Record<string, unknown> = {};
+  for (let i = 0; i < args.length; i += 2) {
+    const key = FLAGS[args[i]];
+    const value = args[i + 1];
+    if (!key || value === undefined) {
+      console.error(
+        `mimir: unknown or empty flag ${args[i]}; use ${Object.keys(FLAGS).join(", ")}`,
+      );
+      process.exit(1);
+    }
+    raw[key] =
+      value === "default"
+        ? null
+        : key === "globalRules"
+          ? { dir: value }
+          : value;
+  }
+  return raw;
+}
+
 if (import.meta.main) {
   const [cmd, ...rest] = Bun.argv.slice(2);
-  if (cmd === "init") {
-    const raw: Record<string, unknown> = {};
-    for (let i = 0; i < rest.length; i += 2) {
-      const key = FLAGS[rest[i]];
-      if (!key || rest[i + 1] === undefined) {
-        console.error(
-          `mimir: unknown or empty flag ${rest[i]}; use ${Object.keys(FLAGS).join(", ")}`,
-        );
-        process.exit(1);
-      }
-      raw[key] = key === "globalRules" ? { dir: rest[i + 1] } : rest[i + 1];
-    }
-    const r = initConfig(raw, homedir());
+  if (cmd === "init" || cmd === "set") {
+    const flags = parseFlags(rest);
+    const r =
+      cmd === "init"
+        ? initConfig(
+            Object.fromEntries(
+              Object.entries(flags).filter(([, v]) => v !== null),
+            ),
+            homedir(),
+          )
+        : updateConfig(flags, homedir());
     if (!r.ok) {
       console.error(`mimir: ${r.error}`);
       process.exit(1);
@@ -197,9 +245,7 @@ if (import.meta.main) {
     const r = loadConfig(homedir());
     if (r.ok) console.log(JSON.stringify(r.config, null, 2));
     else if ("missing" in r && r.missing) {
-      console.error(
-        `mimir: not set up yet (${r.error}). Follow shared/setup.md.`,
-      );
+      console.error(`mimir: not set up yet (${r.error}). Run /mimir:setup.`);
       process.exit(3);
     } else {
       console.error(`mimir: ${r.error}`);

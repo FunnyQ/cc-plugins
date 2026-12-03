@@ -9,7 +9,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { configPath, initConfig, loadConfig, resolveConfig } from "./config";
+import {
+  configPath,
+  initConfig,
+  loadConfig,
+  resolveConfig,
+  updateConfig,
+} from "./config";
 
 const home = mkdtempSync(join(tmpdir(), "mimir-config-"));
 mkdirSync(join(home, "notes"));
@@ -233,5 +239,47 @@ describe("initConfig", () => {
     const u = mkdtempSync(join(home, "u-"));
     expect(initConfig({ home: "~/absent" }, u)).toMatchObject({ ok: false });
     expect(existsSync(configPath(u))).toBe(false);
+  });
+});
+
+describe("updateConfig", () => {
+  const setup = () => {
+    const u = mkdtempSync(join(home, "u-"));
+    mkdirSync(join(u, "repo"));
+    mkdirSync(join(u, "other"));
+    initConfig({ home: "~/repo", language: "zh-TW" }, u);
+    return u;
+  };
+  const saved = (u: string) => JSON.parse(readFileSync(configPath(u), "utf8"));
+
+  test("merges the change and keeps every other field", () => {
+    const u = setup();
+    expect(updateConfig({ wiki: "kb" }, u).ok).toBe(true);
+    expect(saved(u)).toEqual({ home: "~/repo", language: "zh-TW", wiki: "kb" });
+    expect(existsSync(join(u, "repo", "kb", "index.md"))).toBe(true);
+  });
+
+  test("scaffolds the wiki in a new home", () => {
+    const u = setup();
+    updateConfig({ home: "~/other" }, u);
+    expect(existsSync(join(u, "other", "wiki", "log.md"))).toBe(true);
+  });
+
+  test("removes a field set to null", () => {
+    const u = setup();
+    updateConfig({ globalRules: { dir: "~/repo" } }, u);
+    updateConfig({ globalRules: null }, u);
+    expect(saved(u).globalRules).toBeUndefined();
+  });
+
+  test("writes nothing for an invalid change", () => {
+    const u = setup();
+    expect(updateConfig({ wiki: "../x" }, u)).toMatchObject({ ok: false });
+    expect(saved(u)).toEqual({ home: "~/repo", language: "zh-TW" });
+  });
+
+  test("refuses when there is no config yet", () => {
+    const u = mkdtempSync(join(home, "u-"));
+    expect(updateConfig({ language: "en" }, u)).toMatchObject({ ok: false });
   });
 });
