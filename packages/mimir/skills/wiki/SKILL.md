@@ -20,7 +20,7 @@ bun "<skill dir>/../shared/config.ts"
 ```
 
 - Exit 0: it prints `home`, `wiki`, `decisions`, `language`, and `globalRules` as JSON, every path absolute except `decisions`. Use them as `<home>`, `<wiki>`, and so on below.
-- Exit 3: mimir is not set up. Follow `<skill dir>/../shared/setup.md`, then run this again.
+- Exit 3: mimir is not set up. Follow `<skill dir>/../setup/SKILL.md`, then run this again.
 - Exit 1: show the user its message and stop.
 
 Read `<skill dir>/references/rules.md` before every operation. It holds the ownership rules and page format.

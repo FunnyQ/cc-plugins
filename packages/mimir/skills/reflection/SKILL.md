@@ -20,7 +20,7 @@ bun "<skill dir>/../shared/config.ts"
 ```
 
 - Exit 0: it prints `home`, `wiki`, `decisions`, `language`, `standards`, `backlog`, `notes`, and `globalRules` as JSON, every path absolute except `decisions`, `standards`, `backlog`, and `notes`, which are relative to each repo. `standards` is the review-only instruction file, `.reflection/review-instructions.md` by default. Use them as `<home>`, `<wiki>`, and so on below.
-- Exit 3: mimir is not set up. Follow `<skill dir>/../shared/setup.md`, then run this again.
+- Exit 3: mimir is not set up. Follow `<skill dir>/../setup/SKILL.md`, then run this again.
 - Exit 1: show the user its message and stop.
 
 ## Steps

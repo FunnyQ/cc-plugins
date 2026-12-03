@@ -49,6 +49,7 @@ const EXPECTED_SKILL_NAMES = [
   "relay",
   "release",
   "safari",
+  "setup",
   "tell",
   "tune",
   "usage-dashboard",
