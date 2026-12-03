@@ -40,8 +40,8 @@ bun "<skill dir>/../shared/config.ts"
 5. Read each destination before proposing: the repo instruction file (`CLAUDE.md`, `AGENTS.md`, or both), `<repo>/<standards>`, `<repo>/<notes>/`, the `globalRules.dir` when set, the relevant skills, the repo `<decisions>/`, and `<wiki>/index.md`. Treat a missing folder as empty.
 6. Pass each candidate through the gates. Classify each rule as mechanical or judgement (see Rules). Route each survivor to exactly one address.
 7. Look for lines to delete in the instruction files and global rules you read in step 5 (see Delete).
-8. Reply in the output format. Stop and wait for the user.
-9. Apply only the items the user approves. Report the files changed.
+8. Put the items before the user on the review page (see Review page). When the page cannot run, reply in the output format instead, stop, and wait for the user.
+9. Apply only the items the user approved, with the text and paths the decisions carry. Report each write back to the page, then report the files changed in the chat.
 
 ## Gates
 
@@ -148,8 +148,59 @@ Run this for `/reflection audit`. It reads no session and proposes deletions onl
    - A check that no longer runs: a script nothing calls, or a hook or CI job that is disabled or skipped.
    - A file in `<repo>/<backlog>/` whose "Done when" already holds. Verify before you propose it.
    - A note in `<repo>/<notes>/` that no pointer line names, or whose facts no longer match the code.
-4. Reply with the Delete heading of the output format only. Stop and wait for the user.
-5. Apply only the deletions the user approves.
+4. Put the deletions on the review page with `mode` set to `audit` (see Review page). When the page cannot run, reply with the Delete heading of the output format only, stop, and wait for the user.
+5. Apply only the deletions the user approved, then report them as in step 9 of Steps.
+
+## Review page
+
+The review page shows every item with its quote, takes one decision per item, and hands the decisions back as one JSON line. Run its script as `R`, written below for `bun "<skill dir>/scripts/review.ts"`.
+
+1. Write `proposals.json` into a new `mktemp -d` directory under `/tmp/q-lab/mimir/reflection/` (on Windows, `q-lab\mimir\reflection\` under the system temp directory). Write `summary`, `reason`, and every write's `text` in the configured `language`; keep quotes verbatim.
+
+   ```json
+   {
+     "mode": "session",
+     "source": "<session id, or audit>",
+     "repo": "<absolute repo path>",
+     "language": "<language from the config>",
+     "items": [
+       {
+         "id": "k1",
+         "group": "keep",
+         "kind": "judgement",
+         "summary": "<one line>",
+         "quote": "<the user's words or the tool call, verbatim>",
+         "writes": [
+           {
+             "path": ".reflection/review-instructions.md",
+             "action": "append",
+             "text": "<exact text>"
+           },
+           {
+             "path": "CLAUDE.md",
+             "action": "append",
+             "text": "<the pointer line>"
+           }
+         ]
+       }
+     ]
+   }
+   ```
+
+   - `group` is `keep`, `delete`, `drop`, or `missed`; audit mode allows `delete` only.
+   - `action` is `append`, `create`, `edit`, `delete-line`, or `delete-file`. A deletion is one `delete-line` write per line, its `text` the line verbatim; `delete-file` removes a whole file, such as an unwired script or a finished backlog item, and its `text` is empty. An `edit` also carries `replaces`, the exact text it overwrites, which the page shows struck through above the new text; apply it only where `replaces` still matches. Only an `edit` carries `replaces`. Paths are relative to the repo, or absolute for the wiki and global rules.
+   - Put every file an item changes in its `writes`: a rule and its pointer line, a note and its pointer line, a global rule and the rule it deletes.
+   - Give `reason` for Delete (which of the three reasons holds), Drop (the gate it failed), and Missed (why the agent missed the rule).
+   - Give a Drop item `writes` only when it failed gate 2 or 4 alone, so the user can rescue it; give a Missed item `writes` only when it proposes a check or pointer. An item without `writes` is shown read-only.
+   - Pair a Misplaced deletion with the item that moves its rule: each names the other in `pairWith`, and the user decides both at once.
+
+2. Run `R open <dir>/proposals.json`. Exit 2 names what is wrong with the file; fix it and open again. It prints `url:` and `dir:`; tell the user the page is open and to press Apply when every item is decided.
+3. Run `R wait --dir <dir>` with the Bash timeout at 600000.
+   - Exit 0 prints `{"mode":"review","approved":[{"id","writes":[{"path","action","text","edited"}]}],"rejected":[ids]}`. Apply each approved write exactly as printed; `edited: true` marks a change the user made.
+   - `{"mode":"chat"}` means the user chose to review in the chat: stop the page and reply in the output format.
+   - Exit 3 means no Apply yet: run `wait` again, at most 3 times, then ask in the chat whether to keep waiting.
+   - Exit 4 means the page never loaded: stop it and reply in the output format.
+4. After applying, write `results.json` beside `proposals.json`, one entry per approved item and one result per write, in order (`report` refuses a file that misses an approved item or a write): `{"items":[{"id":"k1","writes":[{"ok":true,"file":"CLAUDE.md"},{"ok":false,"error":"<why>"}]}]}`. Run `R report --dir <dir> <dir>/results.json`, then `R stop --dir <dir>`.
 
 ## Output format
 
