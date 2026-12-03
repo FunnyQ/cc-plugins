@@ -106,9 +106,18 @@ function parseItem(raw: unknown, index: number): Item {
     fail(`${where}: reason must be text`);
   if (r.pairWith !== undefined && !isText(r.pairWith))
     fail(`${where}: pairWith must be an item id`);
-  if (!Array.isArray(r.writes)) fail(`${where}: writes must be a list`);
-  const writes = (r.writes as unknown[]).map((w) => parseWrite(w, where));
   const group = r.group as Group;
+  const rawWrites =
+    r.writes === undefined && (group === "drop" || group === "missed")
+      ? []
+      : r.writes;
+  if (!Array.isArray(rawWrites)) fail(`${where}: writes must be a list`);
+  const writes = (rawWrites as unknown[]).map((w) => parseWrite(w, where));
+  if (
+    group === "delete" &&
+    writes.some((w) => w.action !== "delete-line" && w.action !== "delete-file")
+  )
+    fail(`${where}: a delete item writes only delete-line or delete-file`);
   if ((group === "keep" || group === "delete") && writes.length === 0)
     fail(`${where}: a ${group} item needs at least one write`);
   const decidable = writes.length > 0;
@@ -122,7 +131,7 @@ function parseItem(raw: unknown, index: number): Item {
     writes,
     ...(r.pairWith === undefined ? {} : { pairWith: r.pairWith as string }),
     decidable,
-    editable: decidable && group !== "delete",
+    editable: decidable && (group === "keep" || group === "drop"),
     initial: !decidable ? "none" : group === "drop" ? "rejected" : "undecided",
   };
 }
@@ -253,12 +262,16 @@ export const parseResults = (
     )
       fail("results need an items list");
     const expected = new Map(approved.map((a) => [a.id, a.writes.length]));
+    const reported = new Set<string>();
     const items = ((raw as Record<string, unknown>).items as unknown[]).map(
       (raw) => {
         if (!isObject(raw)) fail("each result must be an object");
         const r = raw as Record<string, unknown>;
+        if (reported.has(r.id as string))
+          fail(`item ${r.id} is reported twice`);
         const count = expected.get(r.id as string);
         if (count === undefined) fail(`item ${String(r.id)} was not approved`);
+        reported.add(r.id as string);
         if (!Array.isArray(r.writes) || r.writes.length !== count)
           fail(
             `item ${r.id}: report one result for each of its ${count} writes`,

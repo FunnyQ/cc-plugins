@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { tempRoot } from "./review";
@@ -81,6 +81,22 @@ test("refuses a malformed proposals file with exit 2", () => {
 test("every command after open needs --dir", () => {
   expect(run(["wait"]).code).toBe(1);
   expect(run(["stop"]).err).toContain("--dir");
+});
+
+test("wait refuses a timeout that is not a number", () => {
+  const { dir } = open();
+  const r = run(["wait", "--dir", dir, "--timeout", "abc"]);
+  expect(r.code).toBe(1);
+  expect(r.err).toContain("--timeout");
+  expect(run(["wait", "--dir", dir, "--timeout"]).code).toBe(1);
+  expect(run(["wait", "--dir", dir, "--timeout", ""]).code).toBe(1);
+});
+
+test("stop forgets the server, so a second stop signals nothing", () => {
+  const { dir } = open();
+  expect(run(["stop", "--dir", dir]).out).toContain("stopped");
+  expect(existsSync(join(dir, "server.json"))).toBe(false);
+  expect(run(["stop", "--dir", dir]).code).toBe(1);
 });
 
 test("wait exits 4 when the page never loads", () => {

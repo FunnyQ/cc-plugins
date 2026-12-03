@@ -52,17 +52,34 @@ const chip = (group) =>
 let proposals;
 let items = [];
 const number = new Map();
-let state = { decisions: {}, edits: {}, open: null, phase: "review" };
+const dict = (from) => Object.assign(Object.create(null), from);
+let state = {
+  decisions: dict(),
+  edits: dict(),
+  open: null,
+  phase: "review",
+};
+let sending = false;
 let results = null;
 let refused = "";
 
 const byId = (id) => items.find((i) => i.id === id);
-const save = () => localStorage.setItem(STORE, JSON.stringify(state));
+function save() {
+  try {
+    localStorage.setItem(STORE, JSON.stringify(state));
+  } catch {}
+}
 
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORE) ?? "null");
-    if (saved && typeof saved === "object") state = { ...state, ...saved };
+    if (saved && typeof saved === "object")
+      state = {
+        ...state,
+        ...saved,
+        decisions: dict(saved.decisions),
+        edits: dict(saved.edits),
+      };
   } catch {}
 }
 
@@ -99,12 +116,16 @@ function resultOf(item) {
   return results?.items.find((r) => r.id === item.id) ?? null;
 }
 
-function decide(item, decision) {
+function setDecision(item, decision) {
   const targets = [item, item.pairWith ? byId(item.pairWith) : null].filter(
     Boolean,
   );
   for (const target of targets) state.decisions[target.id] = decision;
-  const ids = new Set(targets.map((x) => x.id));
+  return new Set(targets.map((x) => x.id));
+}
+
+function decide(item, decision) {
+  const ids = setDecision(item, decision);
   const next =
     items
       .slice(items.indexOf(item) + 1)
@@ -257,7 +278,7 @@ function renderList() {
               type: "button",
               class: "link rescue",
               onclick: () => {
-                state.decisions[item.id] = "approved";
+                setDecision(item, "approved");
                 state.open = item.id;
                 save();
                 render();
@@ -423,8 +444,8 @@ function writeBlock(item, index) {
   return block;
 }
 
-function proposedPanel(item) {
-  return item.writes.map((w) =>
+function proposedPanel(item, writes = item.writes) {
+  return writes.map((w) =>
     el(
       "div",
       { class: "panel" },
@@ -468,18 +489,20 @@ function renderPlate() {
   const n = number.get(item.id);
   const parts = [];
   if (isFailed(item)) {
-    const errors = resultOf(item)
-      .writes.filter((w) => !w.ok)
-      .map((w) => w.error);
+    const final = item.writes.map((w, i) => ({ ...w, ...editOf(item, i) }));
     parts.push(plateHead(item, t("notWritten", { n })));
     parts.push(
       el(
         "div",
         { class: "panel" },
-        errors.map((e) => el("p", { text: e })),
+        resultOf(item).writes.map((w, i) =>
+          w.ok
+            ? el("p", { class: "path", text: `${t("wrote")} ${w.file}` })
+            : el("p", { class: "fail", text: `${final[i].path}: ${w.error}` }),
+        ),
       ),
     );
-    parts.push(...proposedPanel(item));
+    parts.push(...proposedPanel(item, final));
     parts.push(
       el(
         "div",
@@ -592,8 +615,8 @@ function renderBar() {
       ? t("applyBlocked", { n: undecided })
       : t("applyReady");
   apply.textContent = t("apply");
-  apply.disabled = locked() || undecided > 0;
-  chat.disabled = locked();
+  apply.disabled = locked() || sending || undecided > 0;
+  chat.disabled = locked() || sending;
   $("chat-text").textContent = t("openInChat");
 }
 
@@ -672,12 +695,21 @@ async function post(body) {
 }
 
 async function apply() {
+  if (sending) return;
   refused = "";
+  sending = true;
+  renderBar();
   let error;
   try {
     error = await post(decisionsBody());
   } catch (e) {
     error = String(e?.message ?? e);
+  }
+  sending = false;
+  if (error) {
+    const delivered = await adoptDelivered();
+    if (delivered === "chat") return showMovedToChat();
+    if (delivered === "review") error = "";
   }
   if (error) {
     refused = error;
@@ -716,6 +748,10 @@ async function moveToChat() {
   } catch (e) {
     error = String(e?.message ?? e);
   }
+  if (error && (await adoptDelivered()) === "review") {
+    render();
+    return pollResults();
+  }
   if (error) {
     refused = error;
     renderBar();
@@ -733,12 +769,17 @@ function showMovedToChat() {
 }
 
 async function adoptDelivered() {
-  const res = await fetch("decisions");
-  if (res.status !== 200) return "none";
-  const delivered = await res.json();
+  let delivered;
+  try {
+    const res = await fetch("decisions");
+    if (res.status !== 200) return "none";
+    delivered = await res.json();
+  } catch {
+    return "none";
+  }
   if (delivered.mode === "chat") return "chat";
-  state.decisions = {};
-  state.edits = {};
+  state.decisions = dict();
+  state.edits = dict();
   for (const id of delivered.rejected) state.decisions[id] = "rejected";
   for (const { id, writes } of delivered.approved) {
     state.decisions[id] = "approved";
@@ -760,7 +801,10 @@ function paintThemeButton() {
   $("theme").classList.toggle("is-dark", effectiveTheme() === "dark");
 }
 function initTheme() {
-  const saved = localStorage.getItem(THEME);
+  let saved = null;
+  try {
+    saved = localStorage.getItem(THEME);
+  } catch {}
   if (saved === "dark" || saved === "light")
     document.documentElement.dataset.theme = saved;
   paintThemeButton();
@@ -771,7 +815,9 @@ function initTheme() {
   $("theme").addEventListener("click", () => {
     const next = effectiveTheme() === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = next;
-    localStorage.setItem(THEME, next);
+    try {
+      localStorage.setItem(THEME, next);
+    } catch {}
     paintThemeButton();
   });
 }

@@ -2,7 +2,12 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startServer, waitForDecisions, waitForResultsSeen } from "./server";
+import {
+  resultsPath,
+  startServer,
+  waitForDecisions,
+  waitForResultsSeen,
+} from "./server";
 
 const dir = mkdtempSync(join(tmpdir(), "mimir-review-"));
 const proposals = {
@@ -78,6 +83,17 @@ test("refuses a cross-origin or non-JSON apply, and invalid decisions", async ()
     body: JSON.stringify(approve),
   });
   expect(plain.status).toBe(415);
+  const lookalike = await fetch(base + "apply", {
+    method: "POST",
+    headers: { "content-type": "application/jsonx" },
+    body: JSON.stringify(approve),
+  });
+  expect(lookalike.status).toBe(415);
+  const rebound = await post(approve, {
+    host: `evil.test:${server.port}`,
+    origin: `http://evil.test:${server.port}`,
+  });
+  expect(rebound.status).toBe(404);
   const bad = await post({ mode: "review", items: [] });
   expect(bad.status).toBe(400);
   expect((await bad.json()).error).toContain("undecided");
@@ -111,6 +127,12 @@ test("an Apply is delivered once, even when nobody was waiting", async () => {
   expect(await waitForDecisions(dir, 300, 1000)).toEqual({ kind: "timeout" });
 });
 
+test("the first Apply wins; a different second one is refused", async () => {
+  expect(await (await post(approve)).json()).toMatchObject({ seq: 1 });
+  const other = await post({ mode: "chat" });
+  expect(other.status).toBe(409);
+});
+
 test("a reloaded page can read back what was applied", async () => {
   const body = await (await fetch(base + "decisions")).json();
   expect(body.approved[0].id).toBe("k1");
@@ -119,6 +141,8 @@ test("a reloaded page can read back what was applied", async () => {
 test("results are absent until reported, then marked seen when fetched", async () => {
   expect((await fetch(base + "results")).status).toBe(204);
   writeFileSync(join(dir, "results.json"), JSON.stringify({ items: [] }));
+  expect((await fetch(base + "results")).status).toBe(204);
+  writeFileSync(resultsPath(dir), JSON.stringify({ items: [] }));
   const seen = waitForResultsSeen(dir, 2000);
   expect((await fetch(base + "results")).status).toBe(200);
   expect(await seen).toBe(true);
