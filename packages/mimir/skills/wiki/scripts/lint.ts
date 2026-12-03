@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { basename, join, relative, sep } from "node:path";
 
 export type LintReport = {
   broken: { file: string; slug: string }[];
@@ -41,7 +41,7 @@ export function lintWiki(wiki: string): LintReport {
     const text = readFileSync(file, "utf8")
       .replace(/```[\s\S]*?```/g, "")
       .replace(/`[^`\n]*`/g, "");
-    const rel = relative(wiki, file);
+    const rel = relative(wiki, file).split(sep).join("/");
     if (/^>\s*\[!contradiction\]/im.test(text)) report.contradictions.push(rel);
     for (const [, raw] of text.matchAll(LINK)) {
       const slug = raw.trim();
