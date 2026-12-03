@@ -8,6 +8,7 @@ import {
   openSync,
   readFileSync,
   renameSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -68,6 +69,20 @@ function die(message: string, code: number): never {
 function sessionDir(flags: Args["flags"]): string {
   if (typeof flags.dir !== "string") die(`--dir is required\n${USAGE}`, 1);
   return flags.dir as string;
+}
+
+function secondsFlag(
+  flags: Args["flags"],
+  name: string,
+  fallback: number,
+): number {
+  const raw = flags[name];
+  if (raw === undefined) return fallback;
+  const value =
+    typeof raw === "string" && raw.trim() !== "" ? Number(raw) : NaN;
+  if (!Number.isFinite(value) || value < 0)
+    die(`--${name} takes a number of seconds\n${USAGE}`, 1);
+  return value;
 }
 
 function readSession(dir: string): Session {
@@ -163,8 +178,8 @@ async function main(argv: string[]) {
     case "wait": {
       const dir = sessionDir(args.flags);
       readSession(dir);
-      const seconds = Number(args.flags.timeout ?? 540);
-      const loadSeconds = Number(args.flags["load-timeout"] ?? 60);
+      const seconds = secondsFlag(args.flags, "timeout", 540);
+      const loadSeconds = secondsFlag(args.flags, "load-timeout", 60);
       const outcome = await waitForDecisions(
         dir,
         seconds * 1000,
@@ -183,9 +198,16 @@ async function main(argv: string[]) {
       return report(args);
     case "stop": {
       const dir = sessionDir(args.flags);
-      try {
-        process.kill(readSession(dir).pid);
-      } catch {}
+      const session = readSession(dir);
+      rmSync(join(dir, "server.json"), { force: true });
+      const ours = await fetch(pageUrl(session) + "status", {
+        signal: AbortSignal.timeout(2000),
+      }).then(
+        (res) => res.ok,
+        () => false,
+      );
+      if (!ours) return console.log(`not running: ${dir}`);
+      process.kill(session.pid);
       return console.log(`stopped ${dir}`);
     }
     default:
