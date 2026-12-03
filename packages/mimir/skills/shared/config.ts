@@ -14,7 +14,7 @@ export type MimirConfig = {
   wiki: string;
   decisions: string;
   language: string;
-  standards: string | null;
+  standards: string;
   globalRules: { dir: string; maxRules: number; maxWords: number } | null;
 };
 
@@ -72,11 +72,8 @@ export function resolveConfig(raw: unknown, userHome: string): Resolved {
   const language = r.language ?? "English";
   if (typeof language !== "string" || !language.trim())
     return fail('"language" must be a language name or tag, such as "zh-TW"');
-  const standards = r.standards ?? null;
-  if (
-    standards !== null &&
-    (typeof standards !== "string" || !isSubpath(standards))
-  )
+  const standards = r.standards ?? ".reflection/review-instructions.md";
+  if (typeof standards !== "string" || !isSubpath(standards))
     return fail('"standards" must be a file written relative to each repo');
 
 

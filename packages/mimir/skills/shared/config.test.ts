@@ -32,7 +32,7 @@ describe("resolveConfig", () => {
         wiki: join(home, "notes", "wiki"),
         decisions: "decisions",
         language: "English",
-        standards: null,
+        standards: ".reflection/review-instructions.md",
         globalRules: null,
       },
     });
