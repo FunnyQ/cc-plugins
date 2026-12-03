@@ -89,7 +89,7 @@ The first run of either skill asks for a home repo, a language, and an optional 
   "wiki": "wiki",
   "decisions": "decisions",
   "language": "English",
-  "standards": "CODING_STANDARDS.md",
+  "standards": ".reflection/review-instructions.md",
   "globalRules": {
     "dir": "~/.claude/rules/shared-rules/global",
     "maxRules": 40,
@@ -98,7 +98,7 @@ The first run of either skill asks for a home repo, a language, and an optional 
 }
 ```
 
-Only `home` is required. Write `home` and `globalRules.dir` as absolute or `~/` paths. `wiki` is a subdirectory of `home`; `decisions` is a subdirectory of each repo reflection runs in. `language` sets the language of wiki pages and decision files. Set `standards` to the repo-relative file your code reviewer reads, such as `"CODING_STANDARDS.md"`, and reflection routes judgement rules there instead of into `CLAUDE.md`; leave it unset when no reviewer reads one, since a rule nobody reads changes nothing. Leave `globalRules` out, or set it to `null`, and reflection never proposes a global rule. Reflection reads past sessions from Claude Code transcripts only.
+Only `home` is required. Write `home` and `globalRules.dir` as absolute or `~/` paths. `wiki` is a subdirectory of `home`; `decisions` is a subdirectory of each repo reflection runs in. `language` sets the language of wiki pages and decision files. `standards` is the review-only instruction file in each repo, `.reflection/review-instructions.md` by default. Reflection routes judgement rules there and points to it from one line in `CLAUDE.md` or `AGENTS.md`, so reviewers read the rules and every other session pays for one line. Set it to `"REVIEW.md"` in a repo that uses Claude Code's managed Code Review.
 
 **runes** has no skill. It is a Claude Code function-hooks mod, toggled with `/runes on|off|status` or `/runes <rune> on|off`; its first rune is the Clawd mascot. It has no Codex manifest.
 
