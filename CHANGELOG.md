@@ -1,5 +1,26 @@
 # Changelog
 
+## [mimir 0.1.0] - 2026-12-03
+
+_tracks tag `mimir-v0.1.0`_
+
+### Added
+- Mimir plugin with a wiki skill and a reflection skill, configured from one home-repo config file instead of hard-coded paths.
+- A /mimir:setup skill creates the config on first run and changes the home repo or any other setting later; wiki and reflection point to it when no config exists.
+- A config set command changes only the fields you name, validates before writing, and resets a field when given default.
+- Reflection proposals open on a local review page where you approve, edit, or reject each one and the agent writes only what you approved, falling back to chat when the page cannot load.
+- Reflection now reads a repo's existing checks, hooks, and CI first, sorts rules into mechanical and judgement, and proposes deleting stale or misplaced lines as well as adding new ones.
+- /mimir:reflection audit proposes deletions only, without reading any session, and follow-ups and repo-specific facts now go to a backlog and a notes folder.
+- Judgement rules go to a review-only standards file, .reflection/review-instructions.md by default, keeping them out of every session's context.
+- A wiki lint script reports broken links, orphans, index drift, and open contradictions, and exits 1 on findings so it works in pre-commit or CI.
+- Reflection transcripts now include each subagent's tool errors and final report, so problems inside subagents are no longer invisible.
+
+### Changed
+- Reflection documentation now explains routing judgement rules to a review file through a one-line pointer, and the review-page flow with chat as the fallback.
+
+### Fixed
+- Wiki lint reports paths with forward slashes on Windows instead of backslashes.
+
 ## [chronicle 0.26.0] - 2026-11-28
 
 _tracks tag `chronicle-v0.26.0`_
