@@ -1,0 +1,185 @@
+#!/usr/bin/env bun
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+
+export type MimirConfig = {
+  home: string;
+  wiki: string;
+  decisions: string;
+  language: string;
+  globalRules: { dir: string; maxRules: number; maxWords: number } | null;
+};
+
+export type Resolved =
+  { ok: true; config: MimirConfig } | { ok: false; error: string };
+export type Loaded = Resolved | { ok: false; error: string; missing: boolean };
+
+export const configPath = (userHome: string) =>
+  join(userHome, ".config", "q-lab", "cc-plugins", "mimir", "config.json");
+
+const anchored = (p: string, userHome: string): string | null =>
+  p === "~" || p.startsWith("~/")
+    ? resolve(userHome + p.slice(1))
+    : isAbsolute(p)
+      ? resolve(p)
+      : null;
+
+const isSubpath = (p: string) => {
+  if (!p || p.startsWith("~") || isAbsolute(p)) return false;
+  const rel = relative("/r", join("/r", p));
+  return (
+    rel !== "" &&
+    rel !== ".." &&
+    !rel.startsWith("../") &&
+    !rel.startsWith("..\\")
+  );
+};
+
+const isDir = (p: string) => existsSync(p) && statSync(p).isDirectory();
+const isCount = (n: unknown) =>
+  typeof n === "number" && Number.isInteger(n) && n > 0;
+
+export function resolveConfig(raw: unknown, userHome: string): Resolved {
+  const fail = (error: string): Resolved => ({ ok: false, error });
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw))
+    return fail("config is not a JSON object");
+  const r = raw as Record<string, unknown>;
+
+  if (typeof r.home !== "string" || !r.home)
+    return fail('"home" must be the path of your home repo');
+  const home = anchored(r.home, userHome);
+  if (!home) return fail(`"home" must be absolute or start with ~/: ${r.home}`);
+  if (!isDir(home)) return fail(`"home" is not a directory: ${home}`);
+
+  const wiki = r.wiki ?? "wiki";
+  if (typeof wiki !== "string" || !isSubpath(wiki))
+    return fail(
+      '"wiki" must be a subdirectory of "home", written relative to it',
+    );
+  const decisions = r.decisions ?? "decisions";
+  if (typeof decisions !== "string" || !isSubpath(decisions))
+    return fail(
+      '"decisions" must be a subdirectory written relative to each repo',
+    );
+  const language = r.language ?? "English";
+  if (typeof language !== "string" || !language.trim())
+    return fail('"language" must be a language name or tag, such as "zh-TW"');
+
+  let globalRules: MimirConfig["globalRules"] = null;
+  if (r.globalRules != null) {
+    const g = r.globalRules as Record<string, unknown>;
+    if (typeof g !== "object" || typeof g.dir !== "string")
+      return fail('"globalRules.dir" must be a path');
+    const dir = anchored(g.dir, userHome);
+    if (!dir)
+      return fail(
+        `"globalRules.dir" must be absolute or start with ~/: ${g.dir}`,
+      );
+    const maxRules = g.maxRules ?? 40;
+    const maxWords = g.maxWords ?? 700;
+    if (!isCount(maxRules) || !isCount(maxWords))
+      return fail(
+        '"globalRules.maxRules" and "globalRules.maxWords" must be positive integers',
+      );
+    globalRules = {
+      dir,
+      maxRules: maxRules as number,
+      maxWords: maxWords as number,
+    };
+  }
+
+  return {
+    ok: true,
+    config: { home, wiki: join(home, wiki), decisions, language, globalRules },
+  };
+}
+
+export function loadConfig(userHome: string): Loaded {
+  const path = configPath(userHome);
+  if (!existsSync(path))
+    return { ok: false, missing: true, error: `no config at ${path}` };
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(path, "utf8"));
+  } catch (e) {
+    return {
+      ok: false,
+      missing: false,
+      error: `${path} is not valid JSON: ${(e as Error).message}`,
+    };
+  }
+  const r = resolveConfig(raw, userHome);
+  return r.ok ? r : { ...r, missing: false, error: `${path}: ${r.error}` };
+}
+
+export function initConfig(
+  raw: Record<string, unknown>,
+  userHome: string,
+): Resolved {
+  const path = configPath(userHome);
+  if (existsSync(path))
+    return { ok: false, error: `${path} already exists; edit it instead` };
+  const r = resolveConfig(raw, userHome);
+  if (!r.ok) return r;
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, JSON.stringify(raw, null, 2) + "\n");
+  for (const d of ["pages", "sources", "raw"])
+    mkdirSync(join(r.config.wiki, d), { recursive: true });
+  const seed = (name: string, text: string) => {
+    const p = join(r.config.wiki, name);
+    if (!existsSync(p)) writeFileSync(p, text);
+  };
+  seed("index.md", "# Wiki index\n\n## Sources\n\n## Pages\n");
+  seed("log.md", "# Wiki log\n");
+  return r;
+}
+
+const FLAGS: Record<string, string> = {
+  "--home": "home",
+  "--wiki": "wiki",
+  "--decisions": "decisions",
+  "--language": "language",
+  "--global-rules": "globalRules",
+};
+
+if (import.meta.main) {
+  const [cmd, ...rest] = Bun.argv.slice(2);
+  if (cmd === "init") {
+    const raw: Record<string, unknown> = {};
+    for (let i = 0; i < rest.length; i += 2) {
+      const key = FLAGS[rest[i]];
+      if (!key || rest[i + 1] === undefined) {
+        console.error(
+          `mimir: unknown or empty flag ${rest[i]}; use ${Object.keys(FLAGS).join(", ")}`,
+        );
+        process.exit(1);
+      }
+      raw[key] = key === "globalRules" ? { dir: rest[i + 1] } : rest[i + 1];
+    }
+    const r = initConfig(raw, homedir());
+    if (!r.ok) {
+      console.error(`mimir: ${r.error}`);
+      process.exit(1);
+    }
+    console.log(JSON.stringify(r.config, null, 2));
+  } else {
+    const r = loadConfig(homedir());
+    if (r.ok) console.log(JSON.stringify(r.config, null, 2));
+    else if ("missing" in r && r.missing) {
+      console.error(
+        `mimir: not set up yet (${r.error}). Follow shared/setup.md.`,
+      );
+      process.exit(3);
+    } else {
+      console.error(`mimir: ${r.error}`);
+      process.exit(1);
+    }
+  }
+}
