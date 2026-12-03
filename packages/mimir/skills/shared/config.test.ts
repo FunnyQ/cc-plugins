@@ -32,6 +32,7 @@ describe("resolveConfig", () => {
         wiki: join(home, "notes", "wiki"),
         decisions: "decisions",
         language: "English",
+        standards: null,
         globalRules: null,
       },
     });
@@ -128,6 +129,25 @@ describe("resolveConfig", () => {
       resolveConfig({ home: "~/notes", language: "" }, home),
     ).toMatchObject({ ok: false });
   });
+});
+
+describe("standards", () => {
+  test("keeps a repo-relative reviewer standards file", () => {
+    const r = resolveConfig(
+      { home: "~/notes", standards: "docs/CODING_STANDARDS.md" },
+      home,
+    );
+    expect(r.ok && r.config.standards).toBe("docs/CODING_STANDARDS.md");
+  });
+
+  test.each(["", "../x.md", "/etc/x.md", "~/x.md"])(
+    "refuses standards %p, which is not inside the repo",
+    (s) => {
+      expect(
+        resolveConfig({ home: "~/notes", standards: s }, home),
+      ).toMatchObject({ ok: false });
+    },
+  );
 });
 
 describe("loadConfig", () => {

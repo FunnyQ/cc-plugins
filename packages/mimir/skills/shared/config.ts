@@ -14,6 +14,7 @@ export type MimirConfig = {
   wiki: string;
   decisions: string;
   language: string;
+  standards: string | null;
   globalRules: { dir: string; maxRules: number; maxWords: number } | null;
 };
 
@@ -71,6 +72,13 @@ export function resolveConfig(raw: unknown, userHome: string): Resolved {
   const language = r.language ?? "English";
   if (typeof language !== "string" || !language.trim())
     return fail('"language" must be a language name or tag, such as "zh-TW"');
+  const standards = r.standards ?? null;
+  if (
+    standards !== null &&
+    (typeof standards !== "string" || !isSubpath(standards))
+  )
+    return fail('"standards" must be a file written relative to each repo');
+
 
   let globalRules: MimirConfig["globalRules"] = null;
   if (r.globalRules != null) {
@@ -97,7 +105,14 @@ export function resolveConfig(raw: unknown, userHome: string): Resolved {
 
   return {
     ok: true,
-    config: { home, wiki: join(home, wiki), decisions, language, globalRules },
+    config: {
+      home,
+      wiki: join(home, wiki),
+      decisions,
+      language,
+      standards,
+      globalRules,
+    },
   };
 }
 
@@ -146,6 +161,7 @@ const FLAGS: Record<string, string> = {
   "--wiki": "wiki",
   "--decisions": "decisions",
   "--language": "language",
+  "--standards": "standards",
   "--global-rules": "globalRules",
 };
 
