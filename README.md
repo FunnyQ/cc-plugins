@@ -90,6 +90,8 @@ The first run of either skill asks for a home repo, a language, and an optional 
   "decisions": "decisions",
   "language": "English",
   "standards": ".reflection/review-instructions.md",
+  "backlog": ".reflection/backlog",
+  "notes": ".reflection/notes",
   "globalRules": {
     "dir": "~/.claude/rules/shared-rules/global",
     "maxRules": 40,
@@ -98,7 +100,7 @@ The first run of either skill asks for a home repo, a language, and an optional 
 }
 ```
 
-Only `home` is required. Write `home` and `globalRules.dir` as absolute or `~/` paths. `wiki` is a subdirectory of `home`; `decisions` is a subdirectory of each repo reflection runs in. `language` sets the language of wiki pages and decision files. `standards` is the review-only instruction file in each repo, `.reflection/review-instructions.md` by default. Reflection routes judgement rules there and points to it from one line in `CLAUDE.md` or `AGENTS.md`, so reviewers read the rules and every other session pays for one line. Set it to `"REVIEW.md"` in a repo that uses Claude Code's managed Code Review.
+Only `home` is required. Write `home` and `globalRules.dir` as absolute or `~/` paths. `wiki` is a subdirectory of `home`; `decisions` is a subdirectory of each repo reflection runs in. `language` sets the language of wiki pages and decision files. `standards` is the review-only instruction file in each repo, `.reflection/review-instructions.md` by default. Reflection routes judgement rules there and points to it from one line in `CLAUDE.md` or `AGENTS.md`, so reviewers read the rules and every other session pays for one line. Set it to `"REVIEW.md"` in a repo that uses Claude Code's managed Code Review. `backlog` is the directory where reflection files follow-up work it cannot finish, one Markdown file per item, for you to turn into tickets. `notes` is the directory for repo-specific facts and gotchas, one topic per file, each reached through one pointer line in the instruction file; the wiki keeps knowledge that holds across repos. Run `/mimir:reflection audit` to review existing rules, checks, and backlog items for deletion without a session. The wiki's mechanical lint is a script, `skills/wiki/scripts/lint.ts <wiki dir>`, which exits 1 on findings, so it can run as a pre-commit hook or CI step in the home repo.
 
 **runes** has no skill. It is a Claude Code function-hooks mod, toggled with `/runes on|off|status` or `/runes <rune> on|off`; its first rune is the Clawd mascot. It has no Codex manifest.
 

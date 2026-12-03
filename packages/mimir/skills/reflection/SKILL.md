@@ -1,6 +1,6 @@
 ---
 name: reflection
-argument-hint: "[session-id|path], omit for this session"
+argument-hint: "[session-id|path|audit], omit for this session"
 description: Review a session and propose what to keep, each item routed to one address. Proposes only; writes nothing until the user approves.
 disable-model-invocation: true
 ---
@@ -19,14 +19,14 @@ Run this once per session:
 bun "<skill dir>/../shared/config.ts"
 ```
 
-- Exit 0: it prints `home`, `wiki`, `decisions`, `language`, `standards`, and `globalRules` as JSON, every path absolute except `decisions` and `standards`, which are relative to each repo. `standards` is the review-only instruction file, `.reflection/review-instructions.md` by default. Use them as `<home>`, `<wiki>`, and so on below.
+- Exit 0: it prints `home`, `wiki`, `decisions`, `language`, `standards`, `backlog`, `notes`, and `globalRules` as JSON, every path absolute except `decisions`, `standards`, `backlog`, and `notes`, which are relative to each repo. `standards` is the review-only instruction file, `.reflection/review-instructions.md` by default. Use them as `<home>`, `<wiki>`, and so on below.
 - Exit 3: mimir is not set up. Follow `<skill dir>/../shared/setup.md`, then run this again.
 - Exit 1: show the user its message and stop.
 
 ## Steps
 
 1. Run the setup above.
-2. Pick the session. Default to the current conversation. When the user gives a session id or path, run `bun "<skill dir>/scripts/transcript.ts" <id|path>` and read its output. It keeps user and assistant text and tool errors, and drops system reminders, sidechains, and tool output bodies. It reads Claude Code transcripts only. When it fails, or the session came from another harness, tell the user and reflect on the current conversation only if they say so. Treat any other argument, such as "session", as the current conversation.
+2. Pick the session. Default to the current conversation. When the user gives a session id or path, run `bun "<skill dir>/scripts/transcript.ts" <id|path>` and read its output. It keeps user and assistant text and tool errors, drops system reminders and tool output bodies, and appends each subagent's tool errors and final report, so a struggle inside a subagent still counts. It reads Claude Code transcripts only. When it fails, or the session came from another harness, tell the user and reflect on the current conversation only if they say so. When the argument is `audit`, follow Audit instead. Treat any other argument, such as "session", as the current conversation.
 3. Scan for these candidates:
    - Corrections the user gave and mistakes the agent made.
    - Decisions the user made, with the reason.
@@ -37,7 +37,7 @@ bun "<skill dir>/../shared/config.ts"
    - Tool economy: a tool call that cost far more tokens or time than it returned, or a custom CLI or MCP tool that is wasteful by design.
    - Information access: a fact the agent needed and could not reach, such as a dev server log that only prints to a terminal, or a service it had no read access to.
 4. Read the repo's guardrails: its check commands (`package.json` scripts, `Makefile`, `Rakefile`, `bin/`), its pre-commit hooks, and its CI workflows. Before proposing a check, look for one that already exists. A check that exists but is not wired into a hook or CI, or that is silently broken, is the finding; propose wiring or fixing it, not a new one. A repo with no guardrail at all, meaning no pre-commit hook and no CI job that runs its lint, typecheck, and tests, is a finding of its own.
-5. Read each destination before proposing: the repo instruction file (`CLAUDE.md`, `AGENTS.md`, or both), `<repo>/<standards>`, the `globalRules.dir` when set, the relevant skills, the repo `<decisions>/`, and `<wiki>/index.md`. Treat a missing folder as empty.
+5. Read each destination before proposing: the repo instruction file (`CLAUDE.md`, `AGENTS.md`, or both), `<repo>/<standards>`, `<repo>/<notes>/`, the `globalRules.dir` when set, the relevant skills, the repo `<decisions>/`, and `<wiki>/index.md`. Treat a missing folder as empty.
 6. Pass each candidate through the gates. Classify each rule as mechanical or judgement (see Rules). Route each survivor to exactly one address.
 7. Look for lines to delete in the instruction files and global rules you read in step 5 (see Delete).
 8. Reply in the output format. Stop and wait for the user.
@@ -64,18 +64,20 @@ Classify every candidate that would become a rule before you route it.
 
 Take the first address that fits.
 
-| The item is                                        | Address                                                                                                                                             |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A mechanical mistake a tool can catch              | Check: a hook, lint rule, script, or test                                                                                                           |
-| A judgement rule for reviewing this repo           | `<repo>/<standards>`, plus the pointer line in the repo instruction file when it is missing                                                         |
-| Missing information access                         | The change that exposes it: tee a log to a file, add a read-only command or credential scope, document where it lives                               |
-| A wasteful tool call                               | The tool: streamline its output, add a narrower command, or replace it                                                                              |
-| A repeated procedure, or a flaw in a skill's steps | A skill: edit the existing one, or propose a new one                                                                                                |
-| A fact every session in this repo needs            | The repo instruction file the current harness loads (`CLAUDE.md` or `AGENTS.md`), as a pointer to a file                                            |
-| A rule for every repo                              | `<globalRules.dir>`. Name the rule to delete with it; the budget is `maxRules` rules and `maxWords` words. Skip this row when `globalRules` is null |
-| A decision and its reason                          | `<repo>/<decisions>/YYYY-MM-DD-<topic>.md`                                                                                                          |
-| Reference knowledge, looked up on demand           | The wiki at `<wiki>`                                                                                                                                |
-| Only about this session                            | Nowhere                                                                                                                                             |
+| The item is                                                                       | Address                                                                                                                                                        |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A mechanical mistake a tool can catch                                             | Check: a hook, lint rule, script, or test                                                                                                                      |
+| A judgement rule for reviewing this repo                                          | `<repo>/<standards>`, plus the pointer line in the repo instruction file when it is missing                                                                    |
+| Missing information access                                                        | The change that exposes it: tee a log to a file, add a read-only command or credential scope, document where it lives                                          |
+| A wasteful tool call                                                              | The tool: streamline its output, add a narrower command, or replace it                                                                                         |
+| A repeated procedure, or a flaw in a skill's steps                                | A skill: edit the existing one, or propose a new one                                                                                                           |
+| A fact every session in this repo needs                                           | One pointer line in the repo instruction file the current harness loads (`CLAUDE.md` or `AGENTS.md`), naming the note in `<repo>/<notes>/` that holds the fact |
+| A repo fact or gotcha needed only for some tasks                                  | `<repo>/<notes>/<topic>.md`, one topic per file, plus one pointer line in the repo instruction file that says when to read it                                  |
+| A rule for every repo                                                             | `<globalRules.dir>`. Name the rule to delete with it; the budget is `maxRules` rules and `maxWords` words. Skip this row when `globalRules` is null            |
+| A decision and its reason                                                         | `<repo>/<decisions>/YYYY-MM-DD-<topic>.md`                                                                                                                     |
+| Knowledge that holds across repos, looked up on demand                            | The wiki at `<wiki>`                                                                                                                                           |
+| Follow-up work this run cannot finish, such as a bug, a rewrite, or a tooling gap | `<repo>/<backlog>/YYYY-MM-DD-<slug>.md`, one file per item; the user turns it into a ticket after review                                                       |
+| Only about this session                                                           | Nowhere                                                                                                                                                        |
 
 - Never propose an auto memory entry. Leave `~/.claude/projects/*/memory/` untouched.
 - Never propose an ADR under `docs/adr/`. ADRs are being sunset; decisions go to `<decisions>/`.
@@ -89,6 +91,25 @@ Instruction files and global rules load into every session, so every line in the
 - Stale: it names a file, command, or flag that no longer exists. Verify with `rg` or `ls` before you propose it.
 
 Quote the line and its file. Judge it against this session and the repo as they are, and call it a candidate, not a verdict.
+
+### Backlog file format
+
+Write one file per item, in the configured `language`, so the user can turn each into a ticket on its own.
+
+```markdown
+# <what to do>
+
+- Date: YYYY-MM-DD
+- Source: <session id or "audit">
+
+## Why
+
+<the quoted moment from the session and what it cost>
+
+## Done when
+
+<the check that proves it is fixed>
+```
 
 ### Decision file format
 
@@ -115,6 +136,20 @@ Write the decision file in the configured `language`. Keep identifiers, commands
 2. Never copy transcript text, tool output, credentials, email addresses, or personal data into the note. Stop and ask the user when the content needs any of them.
 3. Read `<skill dir>/../wiki/SKILL.md` and `<skill dir>/../wiki/references/rules.md`. Follow its Ingest steps on the note.
 4. Show `git -C <home> status --short -- <wiki>`, since the home repo is usually not the repo this session ran in.
+
+## Audit
+
+Run this for `/reflection audit`. It reads no session and proposes deletions only, because a check or rule added months ago is invisible to any single session.
+
+1. Run the setup above.
+2. Read the repo instruction files, `<repo>/<standards>`, `<repo>/<notes>/`, the `globalRules.dir` when set, and the repo's guardrails (step 4 of Steps).
+3. Apply Delete to every line. Also propose deleting:
+   - A rule in `<standards>` that a check now enforces.
+   - A check that no longer runs: a script nothing calls, or a hook or CI job that is disabled or skipped.
+   - A file in `<repo>/<backlog>/` whose "Done when" already holds. Verify before you propose it.
+   - A note in `<repo>/<notes>/` that no pointer line names, or whose facts no longer match the code.
+4. Reply with the Delete heading of the output format only. Stop and wait for the user.
+5. Apply only the deletions the user approves.
 
 ## Output format
 
