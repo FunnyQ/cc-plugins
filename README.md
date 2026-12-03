@@ -1,6 +1,6 @@
 # cc-plugins
 
-A local Claude Code, Codex, and OpenCode plugin marketplace for a personal coding workflow. It ships nine plugins: **monitor** turns local traces into useful dashboards — the _usage-dashboard_ skill is the rear-view mirror for usage history, and the _cockpit_ skill is the windshield for the session currently in flight; **dispatch** is interview-driven planning you can then execute — spec the work, write a blueprint to disk, and fly it with a quality loop, or map a whole project into milestone legs and plan each one just-in-time; **relay** delegates a task _out_ to another harness's CLI (codex, opencode, or claude) — delegate work, request a review, or generate an image — then captures the result and reports back; **chronicle** authors your git history — ADRs from the cockpit decision trail, commits (auto simple/atomic), reviewer-legible PRs/MRs, and config-first releases that bump versions, write the changelog, and cut the tag; **herdr** is reference plus orchestration for driving agents across panes in the [Herdr](https://herdr.dev) terminal workspace manager and herdr-app; **guard** turns coding rules into hooks the harness enforces, plus an on-demand comment sweep; **browsers** drives Firefox, Zen, Chrome, and Safari from the terminal; **atelier** tunes visual effects with live controls; **runes** is a set of switchable UI mods for Claude Code only.
+A local Claude Code, Codex, and OpenCode plugin marketplace for a personal coding workflow. It ships ten plugins: **monitor** turns local traces into useful dashboards — the _usage-dashboard_ skill is the rear-view mirror for usage history, and the _cockpit_ skill is the windshield for the session currently in flight; **dispatch** is interview-driven planning you can then execute — spec the work, write a blueprint to disk, and fly it with a quality loop, or map a whole project into milestone legs and plan each one just-in-time; **relay** delegates a task _out_ to another harness's CLI (codex, opencode, or claude) — delegate work, request a review, or generate an image — then captures the result and reports back; **chronicle** authors your git history — ADRs from the cockpit decision trail, commits (auto simple/atomic), reviewer-legible PRs/MRs, and config-first releases that bump versions, write the changelog, and cut the tag; **herdr** is reference plus orchestration for driving agents across panes in the [Herdr](https://herdr.dev) terminal workspace manager and herdr-app; **guard** turns coding rules into hooks the harness enforces, plus an on-demand comment sweep; **browsers** drives Firefox, Zen, Chrome, and Safari from the terminal; **atelier** tunes visual effects with live controls; **mimir** keeps a knowledge wiki in your home repo and reflects on sessions; **runes** is a set of switchable UI mods for Claude Code only.
 
 ## Development Workflow
 
@@ -74,6 +74,31 @@ This repository uses GitHub Flow. Create feature and fix branches from `main`, t
 | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [tune](./packages/atelier/skills/tune) | Fine-tune a visual effect or animation with live controls — sliders, colour, cubic-bezier, spring — then hand the values back to the agent; isolated on a stage, or injected into your running dev server page |
 
+**mimir** has two skills over one home repo:
+
+| Skill                                            | Description                                                                                                  |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| [wiki](./packages/mimir/skills/wiki)             | Ingest, query, lint, and remove sources in an LLM-owned wiki that lives in your home repo                    |
+| [reflection](./packages/mimir/skills/reflection) | Review a session and propose what to keep, each item routed to one destination; writes only what you approve |
+
+The first run of either skill asks for a home repo, a language, and an optional global-rules directory, then writes `~/.config/q-lab/cc-plugins/mimir/config.json` and an empty wiki. Edit that file to change them later:
+
+```json
+{
+  "home": "~/path/to/home-repo",
+  "wiki": "wiki",
+  "decisions": "decisions",
+  "language": "English",
+  "globalRules": {
+    "dir": "~/.claude/rules/shared-rules/global",
+    "maxRules": 40,
+    "maxWords": 700
+  }
+}
+```
+
+Only `home` is required. Write `home` and `globalRules.dir` as absolute or `~/` paths. `wiki` is a subdirectory of `home`; `decisions` is a subdirectory of each repo reflection runs in. `language` sets the language of wiki pages and decision files. Leave `globalRules` out, or set it to `null`, and reflection never proposes a global rule. Reflection reads past sessions from Claude Code transcripts only.
+
 **runes** has no skill. It is a Claude Code function-hooks mod, toggled with `/runes on|off|status` or `/runes <rune> on|off`; its first rune is the Clawd mascot. It has no Codex manifest.
 
 ## Claude Code Installation
@@ -83,7 +108,7 @@ This repository uses GitHub Flow. Create feature and fix branches from `main`, t
 ```bash
 claude plugins marketplace add FunnyQ/cc-plugins
 claude plugins install monitor@q-lab-marketplace
-# Any of these plugin ids works: monitor, dispatch, relay, chronicle, herdr, guard, browsers, atelier, runes
+# Any of these plugin ids works: monitor, dispatch, relay, chronicle, herdr, guard, browsers, atelier, mimir, runes
 ```
 
 ### TUI
@@ -103,12 +128,12 @@ bun $CLAUDE_PLUGIN_ROOT/skills/install/scripts/install.ts
 
 ## Codex Installation
 
-Codex reads this marketplace from `.agents/plugins/marketplace.json`. The registry lists eight plugins, every one but runes, and each is installed by id.
+Codex reads this marketplace from `.agents/plugins/marketplace.json`. The registry lists nine plugins, every one but runes, and each is installed by id.
 
 ```bash
 codex plugin marketplace add FunnyQ/cc-plugins
 codex plugin add monitor@q-lab-marketplace
-# Any of these plugin ids works: monitor, dispatch, relay, chronicle, herdr, guard, browsers, atelier (runes is Claude Code only)
+# Any of these plugin ids works: monitor, dispatch, relay, chronicle, herdr, guard, browsers, atelier, mimir (runes is Claude Code only)
 ```
 
 Check the install:
@@ -149,7 +174,7 @@ bun opencode/install.ts --unlink    # remove only what --apply created
 
 **Works under OpenCode:**
 
-- All 26 skills, discovered from `~/.config/opencode/skills/`.
+- All 28 skills, discovered from `~/.config/opencode/skills/`.
 - usage-dashboard reads OpenCode data natively — the shared reader already handles `~/.local/share/opencode/opencode.db`.
 - cockpit **reads and sends** for OpenCode sessions. Precondition: OpenCode must be running (the TUI or `opencode serve`), or `OPENCODE_SERVER_URL` must be set before cockpit starts.
 - relay `delegate` and `review`.

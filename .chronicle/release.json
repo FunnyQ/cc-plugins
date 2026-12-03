@@ -137,6 +137,20 @@
           "kind": "json"
         }
       ]
+    },
+    {
+      "name": "mimir",
+      "path": "packages/mimir",
+      "versionFiles": [
+        {
+          "path": "packages/mimir/.claude-plugin/plugin.json",
+          "kind": "json"
+        },
+        {
+          "path": "packages/mimir/.codex-plugin/plugin.json",
+          "kind": "json"
+        }
+      ]
     }
   ]
 }

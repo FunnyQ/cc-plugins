@@ -45,6 +45,7 @@ const EXPECTED_SKILL_NAMES = [
   "monitor-install",
   "pr",
   "preflight",
+  "reflection",
   "relay",
   "release",
   "safari",
@@ -52,6 +53,7 @@ const EXPECTED_SKILL_NAMES = [
   "tune",
   "usage-dashboard",
   "waypoints",
+  "wiki",
 ];
 
 // Non-skill targets, each fixed by a directory this installer owns.
