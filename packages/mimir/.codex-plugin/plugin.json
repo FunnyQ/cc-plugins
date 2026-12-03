@@ -1,0 +1,30 @@
+{
+  "name": "mimir",
+  "version": "0.1.0",
+  "description": "A personal knowledge wiki in your home repo, plus session reflections that route what is worth keeping to one place each. The home repo is set in ~/.config/q-lab/cc-plugins/mimir/config.json.",
+  "author": {
+    "name": "Q"
+  },
+  "license": "MIT",
+  "keywords": [
+    "wiki",
+    "knowledge-base",
+    "reflection",
+    "retrospective",
+    "memory"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Mimir",
+    "shortDescription": "Keep a knowledge wiki and reflect on sessions.",
+    "longDescription": "Mimir keeps an LLM-owned wiki in your home repo (ingest, query, lint, remove) and reviews a session to propose what deserves to outlive it, each item routed to one destination and written only after you approve.",
+    "developerName": "Q",
+    "category": "Productivity",
+    "capabilities": ["Interactive"],
+    "defaultPrompt": [
+      "Ingest this article into the wiki.",
+      "What does the wiki say about prompt caching?"
+    ],
+    "brandColor": "#2E5E8C"
+  }
+}

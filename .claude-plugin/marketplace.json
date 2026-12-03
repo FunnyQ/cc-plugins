@@ -51,6 +51,11 @@
       "name": "runes",
       "source": "./packages/runes",
       "description": "Switchable UI mods, toggled with /runes. First rune: Clawd, a pixel crab above the prompt. Claude Code only."
+    },
+    {
+      "name": "mimir",
+      "source": "./packages/mimir",
+      "description": "A knowledge wiki in your home repo, and session reflections that route what to keep."
     }
   ]
 }

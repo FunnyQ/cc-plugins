@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>mimir</title>
+    <link rel="stylesheet" href="review.css" />
+    <script type="module" src="review.js"></script>
+  </head>
+  <body>
+    <svg class="sprite" width="0" height="0" aria-hidden="true">
+      <symbol id="i-sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" />
+        <path
+          d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+        />
+      </symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24">
+        <path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <path d="M5 12.5l4.5 4.5L19 7" />
+      </symbol>
+      <symbol id="i-x" viewBox="0 0 24 24">
+        <path d="M6 6l12 12M18 6L6 18" />
+      </symbol>
+      <symbol id="i-pen" viewBox="0 0 24 24">
+        <path d="M4 20h4L19 9l-4-4L4 16z" />
+      </symbol>
+      <symbol id="i-reset" viewBox="0 0 24 24">
+        <path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v4.5h4.5" />
+      </symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24">
+        <path d="M4 5h16v11H9l-5 4z" />
+      </symbol>
+      <symbol id="i-link" viewBox="0 0 24 24">
+        <path
+          d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"
+        />
+      </symbol>
+      <symbol id="i-north" viewBox="0 0 24 24">
+        <path d="M12 2l5 18-5-4-5 4z" />
+      </symbol>
+      <symbol id="i-wait" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" opacity=".3" />
+        <path d="M12 3a9 9 0 0 1 9 9" />
+      </symbol>
+      <symbol id="i-clear" viewBox="0 0 32 32">
+        <path d="M6 26l20-20" />
+        <circle cx="16" cy="16" r="12" />
+      </symbol>
+      <symbol id="chip-x" viewBox="0 0 10 10">
+        <path d="M1.5 1.5l7 7M8.5 1.5l-7 7" />
+      </symbol>
+      <symbol id="start" viewBox="0 0 40 32">
+        <path d="M20 4l13 23H7z" />
+      </symbol>
+      <symbol id="finish" viewBox="0 0 40 32">
+        <circle cx="20" cy="16" r="13" />
+        <circle cx="20" cy="16" r="8" />
+      </symbol>
+      <symbol id="scale" viewBox="0 0 80 8">
+        <rect x=".5" y=".5" width="79" height="7" />
+        <rect x=".5" y=".5" width="20" height="7" fill="currentColor" />
+        <rect x="40.5" y=".5" width="20" height="7" fill="currentColor" />
+      </symbol>
+      <symbol id="pins-a" viewBox="0 0 40 40">
+        <circle cx="8" cy="8" r="2.4" />
+        <circle cx="16" cy="8" r="2.4" />
+        <circle cx="32" cy="8" r="2.4" />
+        <circle cx="8" cy="16" r="2.4" />
+        <circle cx="24" cy="16" r="2.4" />
+        <circle cx="16" cy="24" r="2.4" />
+        <circle cx="32" cy="24" r="2.4" />
+        <circle cx="8" cy="32" r="2.4" />
+        <circle cx="24" cy="32" r="2.4" />
+        <circle cx="32" cy="32" r="2.4" />
+      </symbol>
+      <symbol id="pins-b" viewBox="0 0 40 40">
+        <circle cx="16" cy="8" r="2.4" />
+        <circle cx="24" cy="8" r="2.4" />
+        <circle cx="8" cy="16" r="2.4" />
+        <circle cx="32" cy="16" r="2.4" />
+        <circle cx="16" cy="24" r="2.4" />
+        <circle cx="24" cy="24" r="2.4" />
+        <circle cx="8" cy="32" r="2.4" />
+        <circle cx="32" cy="32" r="2.4" />
+      </symbol>
+      <symbol id="strike" viewBox="0 0 40 40"><path d="M6 34L34 6" /></symbol>
+      <symbol
+        id="contours"
+        viewBox="0 0 900 700"
+        preserveAspectRatio="xMidYMid slice"
+      >
+        <path
+          d="M560 180c0-70 80-110 140-100 80 12 130 70 115 135-15 65-95 85-155 70-70-17-100-45-100-105z"
+        />
+        <path
+          d="M520 180c0-95 105-148 185-136 105 16 165 95 148 178-18 88-125 116-205 96-90-22-128-60-128-138z"
+        />
+        <path
+          d="M478 186c-4-122 128-190 232-176 132 20 202 120 182 226-22 112-158 148-262 120-108-29-148-80-152-170z"
+        />
+        <path d="M436 196c-8-150 150-232 280-216 160 22 240 146 216 274" />
+        <path
+          d="M610 182c4-40 50-62 88-56 46 8 70 42 62 76-10 36-56 46-90 38-38-10-64-24-60-58z"
+        />
+        <path
+          d="M90 560c10-60 90-90 160-75 70 15 110 65 95 115-15 50-85 70-150 60-75-12-115-45-105-100z"
+        />
+        <path
+          d="M45 565c10-95 135-140 230-118 100 22 150 92 128 165-22 72-128 98-218 85-100-15-150-65-140-132z"
+        />
+        <path d="M0 560c12-125 172-190 290-160 125 30 182 120 155 215" />
+        <path d="M0 360c120-30 220 40 340 10s220-60 340-10 180 70 220 40" />
+        <path d="M0 410c130-36 230 36 350 8s210-56 330-8 170 66 220 36" />
+        <path d="M300 700c40-80 140-120 240-110s180-40 220-100 90-70 140-60" />
+      </symbol>
+    </svg>
+
+    <header>
+      <span class="mark">Mimir</span><span class="mode" id="mode"></span>
+      <span class="status" id="status" hidden
+        ><svg class="spin"><use href="#i-wait" /></svg
+        ><span id="status-text"></span
+      ></span>
+      <div class="sheet">
+        <div class="id mono">
+          <span id="sheet-source"></span
+          ><span class="sub" id="sheet-sub"></span>
+        </div>
+        <div class="scale">
+          <svg><use href="#scale" /></svg
+          ><span class="mono" id="sheet-count"></span>
+        </div>
+        <button class="tog" id="theme" type="button">
+          <svg class="i-moon"><use href="#i-moon" /></svg
+          ><svg class="i-sun"><use href="#i-sun" /></svg>
+        </button>
+      </div>
+    </header>
+    <nav id="tabs"></nav>
+    <main id="main">
+      <div class="list" id="list"><ol class="course" id="course"></ol></div>
+      <div class="plate-wrap">
+        <div class="plate">
+          <svg class="contours">
+            <use href="#contours" width="100%" height="100%" />
+          </svg>
+          <div class="refs-top" aria-hidden="true">
+            <span>A</span><span>B</span><span>C</span><span>D</span
+            ><span>E</span><span>F</span>
+          </div>
+          <div class="refs-side" aria-hidden="true">
+            <span>1</span><span>2</span><span>3</span><span>4</span
+            ><span>5</span><span>6</span><span>7</span><span>8</span>
+          </div>
+          <div class="plate-body" id="plate"></div>
+        </div>
+      </div>
+    </main>
+    <footer class="bar" id="bar">
+      <div class="tally" id="tally"></div>
+      <span class="why" id="why" role="status"></span>
+      <button class="btn pri" id="apply" type="button"></button>
+      <button class="chat" id="chat" type="button">
+        <svg><use href="#i-chat" /></svg><span id="chat-text"></span>
+      </button>
+    </footer>
+  </body>
+</html>
