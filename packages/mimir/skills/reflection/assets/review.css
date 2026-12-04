@@ -754,7 +754,7 @@ main {
   position: relative;
   overflow: auto;
   min-height: 0;
-  padding: 32px 32px 24px 40px;
+  padding: 32px 32px 0 40px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -941,6 +941,12 @@ textarea:disabled {
   cursor: not-allowed;
 }
 .acts {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-top: auto;
+  padding: 12px 0 24px;
+  background: var(--ground);
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -1185,6 +1191,9 @@ textarea:disabled {
   }
   .fields {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .acts {
+    position: static;
   }
   .acts .hint {
     margin-left: 0;

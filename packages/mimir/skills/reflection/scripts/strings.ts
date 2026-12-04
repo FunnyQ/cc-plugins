@@ -29,8 +29,10 @@ export const STRINGS = {
     fromSession: "From the session",
     pairedWith: "Decided together with control {n}",
     pairedHint: "Approving or rejecting one decides both",
-    deleteHint: "A deletion removes the line as quoted; nothing to edit",
-    nextHint: "Deciding opens the next undecided control",
+    deleteHint:
+      "A deletion removes the line as quoted; nothing to edit · ⌥A approve, ⌥R reject",
+    nextHint:
+      "Deciding opens the next undecided control · ⌥A approve, ⌥R reject",
     countApproved: "approved",
     countRejected: "rejected",
     countUndecided: "undecided",
@@ -94,8 +96,8 @@ export const STRINGS = {
     fromSession: "對話原文",
     pairedWith: "與控制點 {n} 一併決定",
     pairedHint: "核可或駁回其中一項，兩項一併決定",
-    deleteHint: "刪除會移除引用的那一行，無需編輯",
-    nextHint: "決定後會展開下一個未決定的控制點",
+    deleteHint: "刪除會移除引用的那一行，無需編輯 · ⌥A 核可、⌥R 駁回",
+    nextHint: "決定後會展開下一個未決定的控制點 · ⌥A 核可、⌥R 駁回",
     countApproved: "已審核",
     countRejected: "已駁回",
     countUndecided: "未決定",

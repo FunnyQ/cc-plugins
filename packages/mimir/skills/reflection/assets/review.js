@@ -858,6 +858,14 @@ async function main() {
 
   $("apply").addEventListener("click", apply);
   $("chat").addEventListener("click", moveToChat);
+  document.addEventListener("keydown", (e) => {
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat) return;
+    const decision = { KeyA: "approved", KeyR: "rejected" }[e.code];
+    const item = byId(state.open);
+    if (!decision || !item?.decidable || results || locked()) return;
+    e.preventDefault();
+    decide(item, decision);
+  });
   $("list").addEventListener("keydown", (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === "ArrowDown" || e.key === "j") moveOpen(1);
