@@ -1,5 +1,12 @@
 # Changelog
 
+## [mimir 0.1.2] - 2026-12-04
+
+_tracks tag `mimir-v0.1.2`_
+
+### Fixed
+- The review page's Approve and Reject buttons now stay pinned at the bottom of the panel instead of jumping around with each item's length, and Option/Alt+A and Option/Alt+R approve and reject from the keyboard.
+
 ## [herdr 0.9.3] - 2026-12-04
 
 _tracks tag `herdr-v0.9.3`_
