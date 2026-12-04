@@ -1,6 +1,6 @@
 # Herdr Agent Orchestration
 
-This document is verified against herdr 0.9.3. This skill is the source of truth. If a command here fails against the installed CLI, check `herdr --help` for the current flags.
+This document is verified against herdr 0.9.5. This skill is the source of truth. If a command here fails against the installed CLI, check `herdr --help` for the current flags.
 
 Use this when Claude is running _inside_ a herdr-managed pane and needs to control herdr itself. This includes inspecting sibling panes, splitting panes, spawning other agents, and coordinating with them over the CLI. This is a live-session operational guide. See `cli.md` for the full command and flag syntax.
 
@@ -91,5 +91,6 @@ herdr pane read "$SIBLING_PANE" --source recent-unwrapped --lines 40   # inspect
 - `agent send-keys` and `pane send-keys` preserve Shift on `shift+tab`, so an agent's permission mode can be cycled programmatically.
 - Run `herdr agent explain <target>` when a pane reports a state you did not expect. It names the matched detection rule and the manifest it came from.
 - `pane send-text` / `pane send-keys` / `pane run` print nothing on success. Do not expect JSON back.
+- Since 0.9.4 on macOS, `pane run` and `agent start` refuse a command too long for a shell still starting, instead of truncating it. Wait for the shell or shorten the command.
 
 See `cli.md` for the full command/flag reference.

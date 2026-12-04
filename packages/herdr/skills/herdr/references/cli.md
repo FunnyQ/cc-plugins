@@ -1,6 +1,6 @@
 # Herdr CLI Reference
 
-This document is verified against herdr 0.9.3. This skill is the source of truth. If a command here fails against the installed CLI, check `herdr --help` for the current flags.
+This document is verified against herdr 0.9.5. This skill is the source of truth. If a command here fails against the installed CLI, check `herdr --help` for the current flags.
 
 **Neither discovery surface is complete, and they truncate different things.** A bare group listing (`herdr pane`) abbreviates long option lists — it drops `--source detection` from `pane read` and `--session-start-source` from `pane report-agent-session`. A subcommand's `--help` (`herdr workspace close --help`) can omit an option the group listing shows, such as `--group`. Check both before concluding a flag is gone.
 
@@ -34,7 +34,7 @@ herdr config check
 herdr config reset-keys
 ```
 
-Every TUI launch attaches to a background server. Detach and the panes keep running; run `herdr server stop` to end the session instead.
+Every TUI launch attaches to a background server. Detach and the panes keep running; run `herdr server stop` to end the session instead. Since 0.9.4, closing the shell that started herdr no longer stops the server on Linux/macOS; stop it with `herdr server stop` or `SIGTERM`, not `SIGHUP`.
 
 `herdr --help` routes AI agents to two more sources. Read https://herdr.dev/agent-guide.md to help a human set Herdr up for the first time. Read https://herdr.dev/llms.txt to debug Herdr itself. Do not load `herdr --skill`; this skill covers it.
 
@@ -276,13 +276,14 @@ herdr integration uninstall <name>
 herdr integration status [--outdated-only]
 ```
 
-`herdr integration install letta` also works but is experimental and CLI-only: the Settings screen and the JSON integration API do not list it. Reinstall the `claude` integration after upgrading to 0.9.1 — v10 narrows its `SessionStart` matcher to `startup|resume|clear|compact|fork`.
+`herdr integration install letta` also works but is experimental and CLI-only: the Settings screen and the JSON integration API do not list it. Reinstall the `claude` integration after upgrading to 0.9.1 — v10 narrows its `SessionStart` matcher to `startup|resume|clear|compact|fork`. Reinstall `codex` after upgrading to 0.9.5: herdr no longer installs Codex turn hooks, and Codex status comes from screen detection.
 
 ## Plugins (CLI)
 
 ```bash
 herdr plugin install <owner>/<repo>[/subdir...] [--ref REF] [--yes]
 herdr plugin list [--plugin ID] [--json]
+herdr plugin update [PLUGIN...] [--yes]     # GitHub installs only; all when none named
 herdr plugin uninstall <plugin_id|owner/repo[/subdir...]>
 herdr plugin enable <plugin_id>
 herdr plugin disable <plugin_id>

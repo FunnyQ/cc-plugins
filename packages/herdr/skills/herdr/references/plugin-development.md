@@ -1,6 +1,6 @@
 # Herdr Plugin Development
 
-This document is verified against herdr 0.9.3. If live CLI output disagrees with this doc, trust `herdr --help`.
+This document is verified against herdr 0.9.5. If live CLI output disagrees with this doc, trust `herdr --help`.
 
 Plugins are shareable executable workflow packages. You can write a plugin in any language, for example Bash, JS, Rust, Go, Lua, or Python. Herdr owns the host surface. The plugin owns its implementation.
 
@@ -183,7 +183,7 @@ herdr plugin uninstall <plugin-id|owner/repo[/subdir...]>
 - Relative command paths resolve from the plugin root.
 - Build commands do not receive the runtime env or socket.
 - `plugin link` does NOT run build commands. Build the plugin yourself.
-- Herdr v1 has no `plugin update` command. Reinstall from GitHub to refresh it.
+- `herdr plugin update [PLUGIN...] [--yes]` (0.9.4+) refreshes GitHub installs; linked plugins are skipped. Running plugin panes keep their old files until restarted.
 - Plugin ids can contain dots. Action ids cannot. Use the qualified form `plugin.id.action` for global uniqueness.
 - `HERDR_PLUGIN_ROOT` is a managed checkout for GitHub installs. Never store user data there.
 - On Windows, herdr resolves `PATHEXT` shims (`.cmd`) automatically for build, action, and event commands.

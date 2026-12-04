@@ -1,6 +1,6 @@
 # Herdr Socket API
 
-This document is verified against herdr 0.9.3, protocol 22. If live output disagrees with this doc, trust `herdr api schema --json`.
+This document is verified against herdr 0.9.5, protocol 22. If live output disagrees with this doc, trust `herdr api schema --json`.
 
 Herdr's control surface is a Unix domain socket. The `herdr` CLI is a thin client over it. Every subcommand opens the socket, sends one request, prints the response, and exits.
 

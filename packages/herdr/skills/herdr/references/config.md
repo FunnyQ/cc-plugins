@@ -1,6 +1,6 @@
 # Herdr Configuration Reference
 
-This document is verified against herdr 0.9.3. If live CLI output disagrees with this doc, trust `herdr --default-config`.
+This document is verified against herdr 0.9.5. If live CLI output disagrees with this doc, trust `herdr --default-config`.
 
 Config path: `~/.config/herdr/config.toml`
 
@@ -52,6 +52,7 @@ Apps show images by writing standard Kitty graphics to their terminal. The Herdr
 [server]
 headless_cols = 120  # virtual terminal size when no client is attached
 headless_rows = 40
+allow_unelevated_clients = false  # Windows only: let non-admin same-account clients reach an elevated server; restart required
 ```
 
 Attached clients always use their own terminal size. Set these when a detached `herdr server` spawns panes for agents that never get a client.
@@ -156,7 +157,7 @@ host_cursor = "auto"                # "auto" | "native" | "drawn"
 right_click_passthrough_modifier = ""
 redraw_on_focus_gained = true
 mouse_scroll_lines = 3
-confirm_close = true
+confirm_close = true                # also asks before closing a workspace's only pane (0.9.4+)
 prompt_new_tab_name = true
 pane_borders = "auto"                   # "auto" | "always" | "off"
 pane_outer_borders = true               # false drops the outside frame, keeping internal dividers
