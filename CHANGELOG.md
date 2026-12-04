@@ -1,5 +1,13 @@
 # Changelog
 
+## [herdr 0.9.3] - 2026-12-04
+
+_tracks tag `herdr-v0.9.3`_
+
+### Changed
+- The herdr references now match herdr 0.9.5: they document `plugin update`, note that closing the shell no longer stops the server, and cover `allow_unelevated_clients`, `confirm_close` on a last pane, and macOS rejecting over-long pane run commands.
+- The herdr-app skill is audited against herdr-app 0.1.20 and hc 0.1.23, correcting the `hc keep` behaviour, the `wait_timeout` default and target id types, and adding the newer commands, config keys and mod rules.
+
 ## [mimir 0.1.1] - 2026-12-03
 
 _tracks tag `mimir-v0.1.1`_
