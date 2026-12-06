@@ -116,6 +116,36 @@ if (plan.via === "peek") {
     `RUNES_RAW_CMD=${shellLine([...plan.editor, out])}`,
   ]);
   if (!opened.ok) fail("herdr popup failed", opened.err || opened.out);
+} else if (plan.via === "float") {
+  const self = process.env.REX_BLOCK!;
+  const rex = (...args: string[]) => run(["rex", "--autostart=false", ...args]);
+  // a float left open is the last raw view, so it is closed before the next opens
+  const listed = rex("block", "ls", "-s", self, "--json");
+  const blocks: { block_id: string; label?: string }[] = listed.ok
+    ? (JSON.parse(listed.out).blocks ?? [])
+    : [];
+  for (const block of blocks.filter((b) => b.label === "runes raw")) {
+    rex("block", "close", "-s", block.block_id, block.block_id);
+  }
+  const opened = rex(
+    "api",
+    "call",
+    "-s",
+    self,
+    "session.new_layer",
+    JSON.stringify({
+      bounds: [0.1, 0.1, 0.8, 0.8],
+      focus: true,
+      layout: {
+        block: {
+          flavor: "com.superlogical.terminal.shell",
+          label: "runes raw",
+          options: { command: [...plan.editor, out] },
+        },
+      },
+    }),
+  );
+  if (!opened.ok) fail("rex float failed", opened.err || opened.out);
 } else {
   await quicklook(out, info);
 }

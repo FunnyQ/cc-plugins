@@ -166,7 +166,7 @@ transcript:
     # color: "${DEFAULTS.reply.color}"
     # icon: "\\uEC82"       # Nerd Font glyph
     # side: ${DEFAULTS.reply.side}
-    # editor: ${DEFAULTS.reply.editor}          # opens the raw button's reply inside Herdr: auto tries nvim -R, vim -R, then $EDITOR; any other command runs as written, e.g. "nano -v"
+    # editor: ${DEFAULTS.reply.editor}          # opens the raw button's reply inside Herdr, herdr-app or rex: auto tries nvim -R, vim -R, then $EDITOR; any other command runs as written, e.g. "nano -v"
   bash:
     enabled: ${enabled.bash}    # Bash calls and their output
     # color: "${DEFAULTS.bash.color}"

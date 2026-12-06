@@ -38,6 +38,8 @@ export const reply = (on: On) => {
           HERDR_ENV: await $.env.get("HERDR_ENV"),
           HERDR_BIN_PATH: await $.env.get("HERDR_BIN_PATH"),
           HERDR_SOCKET_PATH: await $.env.get("HERDR_SOCKET_PATH"),
+          REX_BLOCK: await $.env.get("REX_BLOCK"),
+          REX_SERVER: await $.env.get("REX_SERVER"),
         };
         const env: Record<string, string> = modEnv(where.home);
         for (const [name, value] of Object.entries(passed))

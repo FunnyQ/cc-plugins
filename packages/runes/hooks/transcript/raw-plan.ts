@@ -1,8 +1,8 @@
 export type RawEnv = Partial<
-  Record<"HC_TERMINAL_ID" | "HERDR_ENV" | "EDITOR", string>
+  Record<"HC_TERMINAL_ID" | "HERDR_ENV" | "REX_BLOCK" | "EDITOR", string>
 >;
 export type RawPlan =
-  { via: "peek" | "popup"; editor: string[] } | { via: "system" };
+  { via: "peek" | "popup" | "float"; editor: string[] } | { via: "system" };
 
 const pickEditor = (
   env: RawEnv,
@@ -29,7 +29,9 @@ export const planRaw = (
     ? "peek"
     : env.HERDR_ENV === "1" && platform !== "win32"
       ? "popup"
-      : undefined;
+      : env.REX_BLOCK
+        ? "float"
+        : undefined;
   const editor = via && pickEditor(env, has, chosen);
   return via && editor ? { via, editor } : { via: "system" };
 };
