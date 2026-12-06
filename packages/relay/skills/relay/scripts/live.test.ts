@@ -19,6 +19,7 @@ import {
   type RunLiveDeps,
   type RunLiveOpts,
   HC_CLIENT,
+  REX_CLIENT,
 } from "./live";
 import { RESULT_END_MARKER } from "./relay-prompt";
 import type { Host } from "./host";
@@ -679,6 +680,30 @@ describe("runLive", () => {
     if (result.ok || !result.pending) throw new Error("expected pending");
     expect(result.report).toContain("hc read relay-codex-delegate-ab12");
     expect(result.report).toContain("hc kill relay-codex-delegate-ab12");
+    expect(result.report).not.toContain("herd.ts");
+  });
+
+  it("points a pending report at rex when the pane runs under rex", async () => {
+    const { run } = runLiveHarness({
+      statuses: ["working"],
+      waitTimeoutMs: 20_000,
+      herdScriptPath: REX_CLIENT,
+      clientLocation: {
+        workspaceId: "session:s",
+        tabId: "window:w",
+        paneId: "block:self",
+        source: "env",
+      },
+    });
+
+    const result = await run();
+
+    if (result.ok || !result.pending) throw new Error("expected pending");
+    const agent = "relay-codex-delegate-ab12";
+    expect(result.report).toContain(
+      `rex capture -s ${agent} -b ${agent} --trim`,
+    );
+    expect(result.report).toContain(`rex block close -s ${agent} ${agent}`);
     expect(result.report).not.toContain("herd.ts");
   });
 

@@ -1,7 +1,7 @@
 import { statSync } from "node:fs";
 import { basename } from "node:path";
 
-export type Host = "herdr" | "app";
+export type Host = "herdr" | "app" | "rex";
 
 export type HostProbe = {
   socketAlive: (path: string) => boolean;
@@ -9,23 +9,36 @@ export type HostProbe = {
 };
 
 // A herdr-core daemon started from a herdr pane hands HERDR_* to every
-// herdr-app terminal, so the env alone cannot say which host this is.
+// herdr-app terminal, and a multiplexer started inside another inherits its
+// env, so the env alone cannot say which host this is.
 export function hostOf(
   env: Record<string, string | undefined>,
   probe: HostProbe = LIVE,
 ): Host | null {
   const socket = env.HERDR_SOCKET_PATH;
-  const herdr = env.HERDR_ENV === "1" && !!socket && probe.socketAlive(socket);
-  const app = !!env.HC_TERMINAL_ID;
-  if (herdr && app) {
-    for (const exe of probe.ancestors()) {
-      const name = basename(exe);
-      if (name === "herdr-core") return "app";
-      if (name === "herdr") return "herdr";
-    }
-    return "herdr";
+  const live: Host[] = [];
+  if (env.HERDR_ENV === "1" && !!socket && probe.socketAlive(socket)) {
+    live.push("herdr");
   }
-  return herdr ? "herdr" : app ? "app" : null;
+  if (env.HC_TERMINAL_ID) live.push("app");
+  if (env.REX_BLOCK && rexAlive(env.REX_SERVER, probe)) live.push("rex");
+  if (live.length < 2) return live[0] ?? null;
+  for (const exe of probe.ancestors()) {
+    const host = NEAREST[basename(exe)];
+    if (host && live.includes(host)) return host;
+  }
+  return live[0];
+}
+
+const NEAREST: Record<string, Host> = {
+  "herdr-core": "app",
+  herdr: "herdr",
+  rex: "rex",
+};
+
+function rexAlive(server: string | undefined, probe: HostProbe): boolean {
+  if (!server?.startsWith("unix://")) return true;
+  return probe.socketAlive(decodeURIComponent(server.slice("unix://".length)));
 }
 
 const LIVE: HostProbe = {

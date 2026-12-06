@@ -1696,6 +1696,46 @@ describe("relay config check / apply", () => {
 });
 
 describe("executeRelay host routing", () => {
+  it("goes live through rex in a rex terminal, never scanning for herd.ts", async () => {
+    let herdScriptPath: string | undefined;
+    let resolved = false;
+    const result = await executeRelay(
+      ["opencode", "delegate", "--task", "x"],
+      deps({
+        env: { REX_BLOCK: "block:self" },
+        host: () => "rex",
+        resolveHerdScript: () => {
+          resolved = true;
+          return "/x/herd.ts";
+        },
+        runLive: (opts) => {
+          herdScriptPath = opts.herdScriptPath;
+          return Promise.resolve(liveOk);
+        },
+      }),
+    );
+    expect(result.code).toBe(0);
+    expect(herdScriptPath).toBe("rex");
+    expect(resolved).toBe(false);
+  });
+
+  it("reattaches a rex pane through rex on collect", async () => {
+    let herdScriptPath: string | undefined;
+    await executeRelay(
+      ["collect", "--agent", "block:pane", "--result", "/tmp/r.md"],
+      deps({
+        env: { REX_BLOCK: "block:self" },
+        host: () => "rex",
+        resolveHerdScript: () => "/x/herd.ts",
+        collectLive: (opts) => {
+          herdScriptPath = opts.herdScriptPath;
+          return Promise.resolve(liveOk);
+        },
+      }),
+    );
+    expect(herdScriptPath).toBe("rex");
+  });
+
   it("goes live through hc when leaked herdr env meets a herdr-app host", async () => {
     let herdScriptPath: string | undefined;
     const result = await executeRelay(

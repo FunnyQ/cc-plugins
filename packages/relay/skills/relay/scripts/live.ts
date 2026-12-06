@@ -116,6 +116,7 @@ export function resolveHerdScript(
 /** Stands in for a herd.ts path under herdr-app, where the pane is driven
  *  through hc-client.ts instead of a herdr plugin's herd.ts. */
 export const HC_CLIENT = "hc";
+export const REX_CLIENT = "rex";
 
 export type LiveGateInput = {
   host: Host | null;
@@ -362,6 +363,9 @@ export function defaultRunLiveDeps(): RunLiveDeps {
       if (herdScriptPath === HC_CLIENT) {
         return (await import("./hc-client")).createHcClient(process.env);
       }
+      if (herdScriptPath === REX_CLIENT) {
+        return (await import("./rex-client")).createRexClient(process.env);
+      }
       const mod = await import(herdScriptPath);
       return mod.createHerd() as HerdClient;
     },
@@ -381,13 +385,33 @@ export function extractFinalText(content: string): string | null {
 }
 
 function driver(herdScriptPath: string) {
-  return herdScriptPath === HC_CLIENT
-    ? { herd: "hc", close: "kill" }
-    : { herd: `bun ${shellArg(herdScriptPath)}`, close: "close" };
+  if (herdScriptPath === HC_CLIENT) {
+    return {
+      read: (agent: string) => `hc read ${agent}`,
+      close: (agent: string) => `hc kill ${agent}`,
+      wait: (agent: string) =>
+        `hc wait ${agent}   # until it stops working; prefer collect`,
+    };
+  }
+  if (herdScriptPath === REX_CLIENT) {
+    return {
+      read: (agent: string) => `rex capture -s ${agent} -b ${agent} --trim`,
+      close: (agent: string) => `rex block close -s ${agent} ${agent}`,
+      wait: (agent: string) =>
+        `rex block call -s ${agent} -b ${agent} program_status   # its status; prefer collect`,
+    };
+  }
+  const herd = `bun ${shellArg(herdScriptPath)}`;
+  return {
+    read: (agent: string) => `${herd} read ${agent}`,
+    close: (agent: string) => `${herd} close ${agent}`,
+    wait: (agent: string, timeoutMs: number) =>
+      `${herd} wait ${agent} --timeout ${timeoutMs}   # blocks until \`idle\` ONLY — codex parks at \`done\`, so prefer collect`,
+  };
 }
 
 function pendingReport(ctx: PollContext, elapsedMs: number): string {
-  const { herd, close } = driver(ctx.herdScriptPath);
+  const commands = driver(ctx.herdScriptPath);
   const agent = shellArg(ctx.agentName);
   const result = shellArg(ctx.resultPath);
   const keep = ctx.keepPane ? " --keep-pane" : "";
@@ -406,11 +430,9 @@ function pendingReport(ctx: PollContext, elapsedMs: number): string {
     ``,
     `Or drive the pane by hand:`,
     `  cat ${result}   # collect the answer once written`,
-    `  ${herd} read ${agent}                  # read the pane (holds the answer if result.md was never written)`,
-    `  ${herd} ${close} ${agent}                 # close the pane when done`,
-    herd === "hc"
-      ? `  hc wait ${agent}   # until it stops working; prefer collect`
-      : `  ${herd} wait ${agent} --timeout ${ctx.waitTimeoutMs}   # blocks until \`idle\` ONLY — codex parks at \`done\`, so prefer collect`,
+    `  ${commands.read(agent)}                  # read the pane (holds the answer if result.md was never written)`,
+    `  ${commands.close(agent)}                 # close the pane when done`,
+    `  ${commands.wait(agent, ctx.waitTimeoutMs)}`,
     ``,
   ].join("\n");
 }
@@ -552,7 +574,7 @@ export async function runLive(
   deps.stderr(
     `[relay live] ${agentName} running — recover if this call is interrupted:\n` +
       `  cat ${opts.resultPath}   # the answer, once written\n` +
-      `  ${driver(opts.herdScriptPath).herd} read ${agentName}   # read the pane if result.md is missing\n`,
+      `  ${driver(opts.herdScriptPath).read(agentName)}   # read the pane if result.md is missing\n`,
   );
 
   return pollForResult(

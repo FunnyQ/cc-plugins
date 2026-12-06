@@ -58,9 +58,9 @@ For brevity, the examples below write `relay.ts <backend> <mode> …` as shortha
 
 ---
 
-## Live-pane mode (inside herdr or herdr-app)
+## Live-pane mode (inside herdr, herdr-app or rex)
 
-Inside herdr (`HERDR_ENV=1` with a live `HERDR_SOCKET_PATH` socket) or a herdr-app terminal (`HC_TERMINAL_ID` set), `delegate` and `review` auto-route to a live TUI pane in a new tab.
+Inside herdr (`HERDR_ENV=1` with a live `HERDR_SOCKET_PATH` socket) a herdr-app terminal (`HC_TERMINAL_ID` set) or a rex terminal (`REX_BLOCK` set, with a live `REX_SERVER` socket), `delegate` and `review` auto-route to a live TUI pane in a new tab.
 Before running in that environment, read `references/live.md`.
 It covers flags (`--headless` / `--keep-pane` / `--wait-timeout` / `--dangerous` / `--no-ask`), stdout/stderr output contract, pane lifecycle, and pending-report semantics.
 `image` stays headless/native. An opencode run with a model (from `--model` or the relay config) also runs headless, because the opencode 2.x TUI takes no `-m`; relay prints one stderr line and continues.
@@ -295,4 +295,4 @@ If `relay.ts` cannot run, report that and stop.
 ## Additional Resources
 
 - **`references/backends.md`** — read this only when installing under OpenCode or debugging a backend CLI failure. `relay.ts` already encodes all CLI invocations. Normal runs never need it.
-- **`references/live.md`** — read this only when `HERDR_ENV=1` or `HC_TERMINAL_ID` is set. It covers live-pane flags, output contract, pane lifecycle, and pending-report semantics.
+- **`references/live.md`** — read this only when `HERDR_ENV=1`, `HC_TERMINAL_ID` or `REX_BLOCK` is set. It covers live-pane flags, output contract, pane lifecycle, and pending-report semantics.

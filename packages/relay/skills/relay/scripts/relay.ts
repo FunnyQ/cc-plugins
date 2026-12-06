@@ -23,6 +23,7 @@ import {
   DEFAULT_WAIT_TIMEOUT_MS,
   HC_CLIENT,
   liveGate,
+  REX_CLIENT,
   resolveHerdScript,
   runLive,
   stopLive,
@@ -115,7 +116,7 @@ function usage(backends: string): string {
     "       --effort <low|medium|high|xhigh|max>   (claude only)",
     "       --out <path> | --git-scope <s> | --no-project",
     "       --prompt-file <p> | --dangerous | --no-ask",
-    "       --headless | --keep-pane | --wait-timeout <ms>   (live-pane runs inside herdr)",
+    "       --headless | --keep-pane | --wait-timeout <ms>   (live-pane runs inside herdr, herdr-app or rex)",
   ].join("\n");
 }
 
@@ -470,8 +471,13 @@ async function executeCollectCommand(
     return { code: 1 };
   }
 
+  const host = deps.host();
   const herdScriptPath =
-    deps.host() === "app" ? HC_CLIENT : deps.resolveHerdScript();
+    host === "app"
+      ? HC_CLIENT
+      : host === "rex"
+        ? REX_CLIENT
+        : deps.resolveHerdScript();
   if (!herdScriptPath) {
     deps.stderr(
       "collect needs herd.ts (herdr plugin missing?) — nothing to reattach to\n",
@@ -553,8 +559,13 @@ async function executeStopCommand(
     return { code: 1 };
   }
 
+  const host = deps.host();
   const herdScriptPath =
-    deps.host() === "app" ? HC_CLIENT : deps.resolveHerdScript();
+    host === "app"
+      ? HC_CLIENT
+      : host === "rex"
+        ? REX_CLIENT
+        : deps.resolveHerdScript();
   if (!herdScriptPath) {
     deps.stderr(
       `WRITER STILL RUNNING: no herd.ts to stop ${agentName} with (herdr plugin missing?)\n`,
@@ -729,7 +740,9 @@ export async function executeRelay(
       ? deps.resolveHerdScript()
       : host === "app"
         ? HC_CLIENT
-        : null;
+        : host === "rex"
+          ? REX_CLIENT
+          : null;
   const gate = liveGate({
     host,
     headless: parsed.flags.headless,
@@ -813,7 +826,7 @@ export async function executeRelay(
       deps.stderr(
         `\n[relay live] agent ${liveResult.agentName} — ${
           parsed.flags.keepPane
-            ? `pane left open (\`${herdScriptPath === HC_CLIENT ? "hc kill" : "herd close"} ${liveResult.agentName}\` to close)`
+            ? `pane left open (\`${herdScriptPath === HC_CLIENT ? "hc kill" : herdScriptPath === REX_CLIENT ? `rex block close -s ${liveResult.agentName}` : "herd close"} ${liveResult.agentName}\` to close)`
             : "pane closed after verified result"
         }\n`,
       );
