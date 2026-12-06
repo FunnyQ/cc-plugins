@@ -1,5 +1,47 @@
 # Changelog
 
+## [herdr 0.10.0] - 2026-12-07
+
+_tracks tag `herdr-v0.10.0`_
+
+### Added
+- Rex is now a supported host beside herdr and herdr-app for tell, ask, collect, list and herdr-browser open, picking the nearest ancestor multiplexer when several are live.
+
+## [relay 0.12.0] - 2026-12-07
+
+_tracks tag `relay-v0.12.0`_
+
+### Added
+- Relay can run live panes under Rex, opening them as background tabs in the caller's session and printing Rex-specific commands for pending results.
+
+## [runes 0.15.0] - 2026-12-07
+
+_tracks tag `runes-v0.15.0`_
+
+### Added
+- Under Rex, the raw reply button opens the reply in a floating nvim -R layer and closes the previous one first.
+
+## [dispatch 5.12.6] - 2026-12-07
+
+_tracks tag `dispatch-v5.12.6`_
+
+### Fixed
+- Autopilot now offers live panes under Rex, matching relay's host detection.
+
+## [browsers 0.1.7] - 2026-12-07
+
+_tracks tag `browsers-v0.1.7`_
+
+### Changed
+- Docs now name herdr-app and Rex alongside Herdr as supported pane hosts.
+
+## [atelier 0.1.2] - 2026-12-07
+
+_tracks tag `atelier-v0.1.2`_
+
+### Changed
+- Docs now name herdr-app and Rex alongside Herdr as supported pane hosts.
+
 ## [mimir 0.1.2] - 2026-12-04
 
 _tracks tag `mimir-v0.1.2`_
