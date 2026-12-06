@@ -5,8 +5,9 @@ description: >-
   screenshots, over the Chrome DevTools Protocol.
 when_to_use: >-
   Use when a page must be tested, previewed, or screenshotted in Chrome, and
-  Herdr is not running or the work must not touch a Herdr pane. Inside Herdr,
-  prefer herdr-browser, which adds console and network debugging. Use the
+  no Herdr, herdr-app or rex terminal is running, or the work must not touch
+  its panes. Inside one, prefer herdr-browser, which adds console and network
+  debugging. Use the
   firefox skill for Firefox or Zen and the safari skill for Safari.
 version: 1
 ---

@@ -147,7 +147,7 @@ exits 2 with the reason; fix it and open again.
 **In-situ:** hand the user the `inject:` line to paste into the DevTools console
 of the browser tab where they already have the dev server open. That keeps their
 real browser, HMR, and login. If they would rather not paste, run it yourself:
-`herdr:herdr-browser` `eval` when Herdr runs, otherwise `browsers:chrome`
+`herdr:herdr-browser` `eval` when Herdr, herdr-app or rex runs, otherwise `browsers:chrome`
 `open <url> --headed` then `eval`. A reload removes the panel; inject again,
 and the values come back. The in-situ panel has Replay and speed; Loop is
 isolated only.
