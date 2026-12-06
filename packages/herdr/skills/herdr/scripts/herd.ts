@@ -1109,7 +1109,10 @@ export function runtimeFor(
   env: Record<string, string | undefined>,
   verb: string,
   host: Host | null = hostOf(env),
-): { kind: "herdr" } | { kind: "app"; self: string } | { error: string } {
+):
+  | { kind: "herdr" }
+  | { kind: "app" | "rex"; self: string }
+  | { error: string } {
   if (host === "herdr") return { kind: "herdr" };
   if (host === null) {
     const dead =
@@ -1117,15 +1120,22 @@ export function runtimeFor(
         ? ` HERDR_ENV=1 is set, but no herdr server answers at ${env.HERDR_SOCKET_PATH ?? "(no HERDR_SOCKET_PATH)"}.`
         : "";
     return {
-      error: `herd: not inside herdr or herdr-app (no HC_TERMINAL_ID).${dead} These verbs only work inside one of them.`,
+      error: `herd: not inside herdr, herdr-app or rex (no HC_TERMINAL_ID or REX_BLOCK).${dead} These verbs only work inside one of them.`,
     };
   }
   if (!APP_VERBS.has(verb)) {
+    if (host === "rex") {
+      return {
+        error: `herd ${verb}: under rex use the rex CLI directly (read \`rex skill show\`); herd keeps only list, tell, ask and collect there.`,
+      };
+    }
     return {
       error: `herd ${verb}: under herdr-app use hc directly (read \`hc --skill\`); herd keeps only list, tell, ask and collect there.`,
     };
   }
-  return { kind: "app", self: env.HC_TERMINAL_ID! };
+  return host === "rex"
+    ? { kind: "rex", self: env.REX_BLOCK! }
+    : { kind: "app", self: env.HC_TERMINAL_ID! };
 }
 
 const BOOLEAN_FLAGS = new Set(["new-tab", "new-workspace"]);
@@ -1285,15 +1295,19 @@ async function main() {
     console.error(runtime.error);
     process.exit(1);
   }
-  // runtimeFor admits only list/tell/ask/collect under herdr-app, and the app
-  // herd implements exactly those.
+  // runtimeFor admits only list/tell/ask/collect under herdr-app and rex, and
+  // the app and rex herds implement exactly those.
   const herd =
     runtime.kind === "app"
       ? ((await import("./herd-app.ts")).createHerdApp(undefined, {
           selfPaneId: runtime.self,
           layoutCli: qSaddleLayoutCli(),
         }) as unknown as ReturnType<typeof createHerd>)
-      : createHerd();
+      : runtime.kind === "rex"
+        ? ((await import("./herd-rex.ts")).createHerdRex(undefined, {
+            selfPaneId: runtime.self,
+          }) as unknown as ReturnType<typeof createHerd>)
+        : createHerd();
   const { positionals, flags, env, rest: restArgv } = parseArgs(rest);
 
   try {

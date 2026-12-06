@@ -756,8 +756,10 @@ describe("openTerminal", () => {
       pane: process.env.HERDR_PANE_ID,
       workspace: process.env.HERDR_WORKSPACE_ID,
       terminal: process.env.HC_TERMINAL_ID,
+      rex: process.env.REX_BLOCK,
     };
     delete process.env.HC_TERMINAL_ID;
+    delete process.env.REX_BLOCK;
     process.env.HERDR_PANE_ID = "P0";
     process.env.HERDR_WORKSPACE_ID = "W0";
     const calls: string[][] = [];
@@ -782,6 +784,7 @@ describe("openTerminal", () => {
         ["HERDR_PANE_ID", saved.pane],
         ["HERDR_WORKSPACE_ID", saved.workspace],
         ["HC_TERMINAL_ID", saved.terminal],
+        ["REX_BLOCK", saved.rex],
       ] as const) {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
@@ -791,13 +794,19 @@ describe("openTerminal", () => {
   });
 
   describe("under herdr-app", () => {
-    const keys = ["HC_TERMINAL_ID", "HERDR_PANE_ID", "HERDR_ENV"] as const;
+    const keys = [
+      "HC_TERMINAL_ID",
+      "HERDR_PANE_ID",
+      "HERDR_ENV",
+      "REX_BLOCK",
+    ] as const;
     let saved: (string | undefined)[] = [];
     beforeEach(() => {
       saved = keys.map((key) => process.env[key]);
       process.env.HC_TERMINAL_ID = "t46";
       delete process.env.HERDR_PANE_ID;
       delete process.env.HERDR_ENV;
+      delete process.env.REX_BLOCK;
     });
     afterEach(() => {
       keys.forEach((key, index) => {
@@ -966,6 +975,138 @@ describe("openTerminal", () => {
   });
 });
 
+describe("openTerminal under rex", () => {
+  const keys = [
+    "HC_TERMINAL_ID",
+    "HERDR_PANE_ID",
+    "HERDR_ENV",
+    "REX_BLOCK",
+    "REX_SERVER",
+  ] as const;
+  let saved: (string | undefined)[] = [];
+  beforeEach(() => {
+    saved = keys.map((key) => process.env[key]);
+    delete process.env.HC_TERMINAL_ID;
+    delete process.env.HERDR_PANE_ID;
+    delete process.env.HERDR_ENV;
+    delete process.env.REX_SERVER;
+    process.env.REX_BLOCK = "block:self";
+  });
+  afterEach(() => {
+    keys.forEach((key, index) => {
+      if (saved[index] === undefined) delete process.env[key];
+      else process.env[key] = saved[index];
+    });
+  });
+
+  const own: Target = {
+    id: "new-view",
+    cdpHttp: "http://127.0.0.1:1",
+    activeTargetId: "target",
+    pane: null,
+    hostTab: null,
+    url: "about:blank",
+    title: "",
+    tabs: [],
+  };
+
+  function fake(calls: string[][]): Deps["run"] {
+    return async (command) => {
+      calls.push(command);
+      return JSON.stringify({ block_ids: ["block:browser"] });
+    };
+  }
+
+  test("opens the browser in a background tab of this session, named after the host", async () => {
+    const calls: string[][] = [];
+    let reads = 0;
+    const found = await openTerminal("https://example.com/a", null, null, [], {
+      run: fake(calls),
+      terminalTargets: async () => (reads++ === 0 ? [] : [own]),
+    });
+    expect(found.id).toBe("new-view");
+    expect(calls).toEqual([
+      [
+        "rex",
+        "--autostart=false",
+        "window",
+        "new",
+        "example.com",
+        "-s",
+        "block:self",
+        "-c",
+        process.cwd(),
+        "--focus=false",
+        "--json",
+        "--",
+        "terminal-browser",
+        "open",
+        "https://example.com/a",
+      ],
+    ]);
+  });
+
+  test("--split splits this pane in rex's words, --ratio as a percentage", async () => {
+    const calls: string[][] = [];
+    await openTerminal("about:blank", "down", "0.4", [], {
+      run: fake(calls),
+      terminalTargets: async () => [own],
+    });
+    expect(calls[0]).toEqual([
+      "rex",
+      "--autostart=false",
+      "split",
+      "-s",
+      "block:self",
+      "-b",
+      "block:self",
+      "--split=below",
+      "--ratio",
+      "40",
+      "-c",
+      process.cwd(),
+      "--focus=false",
+      "--json",
+      "--",
+      "terminal-browser",
+      "open",
+      "about:blank",
+    ]);
+  });
+
+  test("an invalid --split is refused before rex runs", async () => {
+    const calls: string[][] = [];
+    await expect(
+      openTerminal("about:blank", "sideways", null, [], {
+        run: fake(calls),
+        terminalTargets: async () => [own],
+      }),
+    ).rejects.toThrow(/invalid --split/);
+    expect(calls).toEqual([]);
+  });
+
+  test("a browser that never reports has its pane closed", async () => {
+    const calls: string[][] = [];
+    await expect(
+      openTerminal("about:blank", null, null, [], {
+        run: fake(calls),
+        terminalTargets: async () => {
+          throw new Error("gone");
+        },
+      }),
+    ).rejects.toThrow("gone");
+    expect(calls.at(-1)).toEqual([
+      "rex",
+      "--autostart=false",
+      "block",
+      "close",
+      "-s",
+      "block:browser",
+      "block:browser",
+    ]);
+  });
+});
+
 describe("browser prerequisite boundary", () => {
   test("a missing terminal-browser reports its platform, without invoking a CLI", async () => {
     let ran = false;
@@ -1042,9 +1183,11 @@ describe("Herdr executable and cleanup ownership", () => {
       "HERDR_PANE_ID",
       "HERDR_WORKSPACE_ID",
       "HC_TERMINAL_ID",
+      "REX_BLOCK",
     ] as const;
     const saved = keys.map((key) => process.env[key]);
     delete process.env.HC_TERMINAL_ID;
+    delete process.env.REX_BLOCK;
     const executable = "C:/Program Files/Herdr/herdr.exe";
     process.env.HERDR_BIN_PATH = executable;
     process.env.HERDR_PANE_ID = "initiator";

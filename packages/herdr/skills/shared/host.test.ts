@@ -12,6 +12,18 @@ function probe(alive: boolean, ancestors: string[] = []): HostProbe {
 
 const herdrEnv = { HERDR_ENV: "1", HERDR_SOCKET_PATH: SOCKET };
 const both = { ...herdrEnv, HC_TERMINAL_ID: "t1" };
+const REX_SOCKET = "/tmp/rex dir/server.sock";
+const rexEnv = {
+  REX_BLOCK: "block:1",
+  REX_SERVER: `unix://${encodeURI(REX_SOCKET)}`,
+};
+
+function rexProbe(alive: boolean, ancestors: string[] = []): HostProbe {
+  return {
+    socketAlive: (path) => (path === SOCKET || path === REX_SOCKET) && alive,
+    ancestors: () => ancestors,
+  };
+}
 
 describe("hostOf", () => {
   test("herdr when its socket is alive", () => {
@@ -50,5 +62,36 @@ describe("hostOf", () => {
 
   test("both live with no known ancestor keeps herdr", () => {
     expect(hostOf(both, probe(true, ["/bin/zsh"]))).toBe("herdr");
+  });
+
+  test("rex when REX_BLOCK is set and its server socket is alive", () => {
+    expect(hostOf(rexEnv, rexProbe(true))).toBe("rex");
+  });
+
+  test("nothing when REX_SERVER names a dead socket", () => {
+    expect(hostOf(rexEnv, rexProbe(false))).toBeNull();
+  });
+
+  test("herdr inside rex: the nearest herdr ancestor wins", () => {
+    const chain = [
+      "/bin/zsh",
+      "/opt/homebrew/bin/herdr",
+      "/bin/zsh",
+      "/Apps/Rex Server.app/Contents/MacOS/rex",
+    ];
+    expect(hostOf({ ...herdrEnv, ...rexEnv }, rexProbe(true, chain))).toBe(
+      "herdr",
+    );
+  });
+
+  test("rex inside herdr: the nearest rex ancestor wins", () => {
+    const chain = [
+      "/usr/bin/login",
+      "/Apps/Rex Server.app/Contents/MacOS/rex",
+      "/opt/homebrew/bin/herdr",
+    ];
+    expect(hostOf({ ...herdrEnv, ...rexEnv }, rexProbe(true, chain))).toBe(
+      "rex",
+    );
   });
 });

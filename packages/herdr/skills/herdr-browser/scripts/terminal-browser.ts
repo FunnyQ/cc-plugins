@@ -193,6 +193,54 @@ export function appBrowserArgv(url: string): string[] {
   ];
 }
 
+const REX_SPLIT: Record<string, string> = {
+  right: "right",
+  left: "left",
+  down: "below",
+  up: "above",
+};
+
+// terminal-browser has no rex adapter and refuses the agent's own terminal,
+// so rex starts it as the program of a new pane, as a rex layout does.
+export function rexOpenArgs(
+  url: string,
+  direction: string | null,
+  ratio: string | null,
+  self: string,
+  cwd: string,
+): string[] {
+  terminalOpenArgs(url, direction, ratio);
+  const rex = ["rex", "--autostart=false"];
+  const tail = ["-c", cwd, "--focus=false", "--json"];
+  const program = ["--", "terminal-browser", "open", url];
+  if (direction === null) {
+    return [
+      ...rex,
+      "window",
+      "new",
+      appTabName(url),
+      "-s",
+      self,
+      ...tail,
+      ...program,
+    ];
+  }
+  const share =
+    ratio === null ? [] : ["--ratio", String(Math.round(Number(ratio) * 100))];
+  return [
+    ...rex,
+    "split",
+    "-s",
+    self,
+    "-b",
+    self,
+    `--split=${REX_SPLIT[direction]}`,
+    ...share,
+    ...tail,
+    ...program,
+  ];
+}
+
 export function appTabName(url: string): string {
   try {
     return new URL(url).hostname || "browser";

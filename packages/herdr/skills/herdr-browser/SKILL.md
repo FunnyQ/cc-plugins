@@ -5,8 +5,8 @@ description: >-
   Playwright or other CDP clients.
 when_to_use: >-
   Use whenever a page needs opening, reading, or driving — screenshots, clicks,
-  form input, console or network debugging, viewport emulation — and Herdr or
-  herdr-app is running. Drives terminal-browser. Also use to hand a CDP endpoint to
+  form input, console or network debugging, viewport emulation — and Herdr,
+  herdr-app or rex is running. Drives terminal-browser. Also use to hand a CDP endpoint to
   Playwright, Chrome DevTools MCP, or Browser Use.
 version: 3
 ---
@@ -62,6 +62,13 @@ because herdr-app keeps a shell after its program exits. herdr-app gives its
 terminals Ghostty's `TERM_PROGRAM` and `GHOSTTY_RESOURCES_DIR`, which send
 terminal-browser to its Ghostty adapter. The script drops both before every
 terminal-browser call, and the launched argv drops them through `env -u`.
+
+Under rex (`REX_BLOCK` set), require `rex`. terminal-browser has no rex
+adapter and refuses the agent's own terminal, so `open --new` starts it as the
+program of a background tab (`rex window new --focus=false`) in this session,
+named after the URL's host, and the person's screen does not move. `--split`
+splits this terminal's pane with `rex split` in any of the four directions, and
+`--ratio` becomes rex's percentage. Closing the browser closes its pane.
 
 ## Open a page
 

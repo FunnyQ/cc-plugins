@@ -12,6 +12,7 @@ import {
   appBrowserArgv,
   appPlaceOf,
   appTabName,
+  rexOpenArgs,
   type HerdrTab,
   type Tab,
   type Target,
@@ -502,6 +503,9 @@ export async function openTerminal(
   if (inHerdrApp()) {
     return openInHerdrApp(url, split, ratio, before, deps);
   }
+  if (hostOf(process.env) === "rex") {
+    return openInRex(url, split, ratio, before, deps);
+  }
   const tab = split === null ? await herdrTab(deps.run) : null;
   try {
     await deps.run(
@@ -532,6 +536,34 @@ export async function openTerminal(
     if (tab) {
       await deps.run([HERDR_BIN, "tab", "close", tab.tab]).catch(() => {});
     }
+    throw error;
+  }
+}
+
+async function openInRex(
+  url: string,
+  split: string | null,
+  ratio: string | null,
+  before: Target[],
+  deps: Deps,
+): Promise<Target> {
+  const created = JSON.parse(
+    await deps.run(
+      rexOpenArgs(url, split, ratio, process.env.REX_BLOCK!, process.cwd()),
+    ),
+  );
+  const block: string = created.block_ids[0];
+  try {
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      const found = newcomer(before, await deps.terminalTargets());
+      if (found) return found;
+      await Bun.sleep(250);
+    }
+    throw new Error("opened the browser but it never reported the page");
+  } catch (error) {
+    await deps
+      .run(["rex", "--autostart=false", "block", "close", "-s", block, block])
+      .catch(() => {});
     throw error;
   }
 }

@@ -2,7 +2,7 @@
 name: tell
 description: >-
   Hand a job to another project — an agent already running in its Herdr
-  workspace or herdr-app space when one is open, otherwise a known project resolved from the
+  workspace, herdr-app space or rex session when one is open, otherwise a known project resolved from the
   herdr-workbench registry or zoxide, spun up on demand — fire-and-forget.
 when_to_use: >-
   Use when work belongs to a different project — "叫 api-service 去 rebase",
@@ -19,7 +19,7 @@ version: 4
 
 ## Do it
 
-Run `tell` directly. Check nothing first. Do not test `HERDR_ENV` or `HC_TERMINAL_ID`, do not run `list`, do not verify the address. `tell` resolves the fragment itself and fails with a message that tells you exactly what to do next.
+Run `tell` directly. Check nothing first. Do not test `HERDR_ENV`, `HC_TERMINAL_ID` or `REX_BLOCK`, do not run `list`, do not verify the address. `tell` resolves the fragment itself and fails with a message that tells you exactly what to do next.
 
 ```bash
 HERD="$SKILL_DIR/../herdr/scripts/herd.ts"
@@ -43,6 +43,8 @@ bun "$HERD" tell herdr-q-saddle "/rc"
 
 Under herdr-app, `hc send` wraps text in an `<hc from=…>` tag, so a slash command sent as text arrives as a message the agent tries to interpret. `tell` sends a text starting with `/` with no caller, so it arrives bare and runs as a command. Send the command and the task as two `tell` calls, command first.
 
+Under rex, `rex send --submit` pastes the text bare, so a slash command runs as a command.
+
 Under herdr-app, `tell` also reaches a live agent on another machine, addressed `mini-server/t14` or by its space and tab labels. It spawns a new agent only on this machine.
 
 Need a verb's flags? Run `bun "$HERD" <verb> --help`. Never read `herd.ts` to answer that.
@@ -51,15 +53,15 @@ Resolve `$SKILL_DIR` from the load-time **"Base directory for this skill"** bann
 
 ## Addressing
 
-Herdr runs one workspace per project, and its label _is_ the project name; herdr-app does the same with a space per project — the fragment is matched case-insensitively against that workspace label, the tab label, the agent name, the pane id, and the cwd. Split it on `/` to narrow. Every part must match, though different parts may match different fields. `web-app/dashboard` resolves on workspace plus tab; `clients/acme` resolves on path plus label.
+Herdr runs one workspace per project, and its label _is_ the project name; herdr-app does the same with a space per project, and rex with a session per project — the fragment is matched case-insensitively against that workspace label, the tab label, the agent name, the pane id, and the cwd. Split it on `/` to narrow. Every part must match, though different parts may match different fields. `web-app/dashboard` resolves on workspace plus tab; `clients/acme` resolves on path plus label.
 
-The readable address is the agent's `name` when it has one, otherwise `workspaceLabel/tabLabel`. `paneId` is the exact one; under herdr-app it holds the terminal address, such as `t3m`. It is the only handle guaranteed unique, because two tabs in one workspace may share a label. Every failure message already prints both, so pass the fullest fragment you have and let the error correct you. Run `list` only when the user asks who is open.
+The readable address is the agent's `name` when it has one, otherwise `workspaceLabel/tabLabel`. `paneId` is the exact one; under herdr-app it holds the terminal address, such as `t3m`, and under rex the full block ID, such as `block:01a24c9f-…`. It is the only handle guaranteed unique, because two tabs in one workspace may share a label. Every failure message already prints both, so pass the fullest fragment you have and let the error correct you. Run `list` only when the user asks who is open.
 
 ## No live agent? `tell` looks further before giving up
 
 Zero live matches does not mean stop. An absolute path to an existing folder resolves to that folder. Otherwise `tell` next checks the herdr-workbench project registry (`~/.local/state/herdr-projects/registry.json` — projects it or another herdr client has seen, open or not), then zoxide's frecency index. Same unique/ambiguous/zero rule as live agents, candidates listed by path instead of pane id.
 
-A registry/zoxide hit is a **path**, not a running agent. `tell` checks that path against every live agent's cwd first — a tab renamed away from its project's label can still be reachable there — and only when nothing answers does it spawn a fresh workspace (a new space under herdr-app) at that path, starting the harness with the text as its first prompt. The result's `spawned` field is set exactly when this happened; **report it** alongside `matched`.
+A registry/zoxide hit is a **path**, not a running agent. `tell` checks that path against every live agent's cwd first — a tab renamed away from its project's label can still be reachable there — and only when nothing answers does it spawn a fresh workspace (a new space under herdr-app, a new session under rex) at that path, starting the harness with the text as its first prompt. The result's `spawned` field is set exactly when this happened; **report it** alongside `matched`. Under rex the new session opens in the background, so tell the person to open it from the sidebar.
 
 ## Rules
 
@@ -86,6 +88,6 @@ Put those candidates to the user through the harness's own question tool. On Cla
 
 **Your own pane is excluded.** Telling your own project label finds a sibling, or nothing. Never yourself.
 
-**A blocked agent takes nothing.** On `agent_blocked`, or under herdr-app `has not reported a status yet` (a startup dialog such as folder trust), report it; do not retry, and do not answer another project's dialog on their behalf.
+**A blocked agent takes nothing.** On `agent_blocked`, or under herdr-app or rex `has not reported a status yet` (a startup dialog such as folder trust), report it; do not retry, and do not answer another project's dialog on their behalf.
 
 For the rest of the wrapper (`spawn`, `send`, `keys`, `wait`, `read`, `close`), see the `herdr` skill.
