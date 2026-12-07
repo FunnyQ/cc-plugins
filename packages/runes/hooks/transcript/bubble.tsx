@@ -295,10 +295,7 @@ export const bubble = (
       </Box>
     );
   const frame = (
-    <Box
-      flexDirection="column"
-      {...(side === "left" ? { flexGrow: 1, marginLeft: 1 } : {})}
-    >
+    <Box flexDirection="column" {...(side === "left" ? { flexGrow: 1 } : {})}>
       {header}
       {/* each row is one terminal line, so the side borders are one glyph tall */}
       {rows.map(([k, child]) =>
@@ -323,14 +320,15 @@ export const bubble = (
       </Box>
     </Box>
   );
-  // an empty Box stretches to its row's height, so the bar follows the bubble
+  // a glyph, not a background fill, so the bar stays thin in terminals with wide cells
   const strip = (
-    <Box
-      width={1}
-      flexShrink={0}
-      marginLeft={side === "right" ? 1 : 0}
-      backgroundColor={bar ? color : undefined}
-    />
+    <Box flexDirection="column" width={1} flexShrink={0}>
+      {Array.from({ length: rows.length + 2 }, (_, i) => (
+        <Text key={String(i)} {...ink}>
+          {bar ? (side === "left" ? "🮉" : "▋") : " "}
+        </Text>
+      ))}
+    </Box>
   );
   return (
     <Box

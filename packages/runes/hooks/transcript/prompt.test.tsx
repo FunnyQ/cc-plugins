@@ -161,16 +161,12 @@ test("side: left puts the prompt's bar first, in the configured colour", async (
     on,
     'prompt:\n  side: left\n  color: "#00ff00"\n',
   );
-  expect(bubble?.children?.[0]).toMatchObject({
-    props: { backgroundColor: "#00ff00" },
-  });
+  expect(bubble?.children?.[0]?.children?.[0]?.props.color).toBe("#00ff00");
 });
 
 test("the prompt's bar sits on the right by default", async ($, on) => {
   const { bubble } = await drawPrompt($, on, "");
-  expect(bubble?.children?.at(-1)).toMatchObject({
-    props: { backgroundColor: "#1b5ea6" },
-  });
+  expect(bubble?.children?.at(-1)?.children?.[0]?.props.color).toBe("#1b5ea6");
 });
 
 test("enabled.prompt: false hands the row to the engine", async ($, on) => {

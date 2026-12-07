@@ -105,9 +105,7 @@ test("a peer card sits two columns in and rests dim, frame and text alike", asyn
   const row = await $.ui.mount(PEER("plain note"));
   const card = await row.find({ key: "peer" });
   expect(card?.props.marginLeft).toBe(2);
-  expect(card?.children?.[0]).toMatchObject({
-    props: { backgroundColor: mute("#9b7fd1") },
-  });
+  expect(card?.children?.[0]?.children?.[0]?.props.color).toBe(mute("#9b7fd1"));
   expect(await row.find({ key: "body:0" })).toBeDefined();
   const body = await row.find({ type: "Text", text: /^plain note$/ });
   expect(body?.props.dimColor).toBe(true);

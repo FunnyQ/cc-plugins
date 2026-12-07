@@ -140,9 +140,7 @@ test("side: right moves the reply's bar after the bubble", async ($, on) => {
   const row = await $.ui.mount(REPLY("x"));
   const bubble = await row.find({ key: "reply" });
   await row.unmount();
-  expect(bubble?.children?.at(-1)).toMatchObject({
-    props: { backgroundColor: "#d97757" },
-  });
+  expect(bubble?.children?.at(-1)?.children?.[0]?.props.color).toBe("#d97757");
 });
 
 test("a drawn bubble still runs the chain, so a plugin beneath sees the row", async ($, on) => {
