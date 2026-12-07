@@ -1,5 +1,12 @@
 # Changelog
 
+## [runes 0.15.1] - 2026-12-07
+
+_tracks tag `runes-v0.15.1`_
+
+### Fixed
+- The bubble's side bar is now thin on terminals with wide cells such as Rex.app, instead of drawing as a thick block, and it sits flush against the border.
+
 ## [herdr 0.10.0] - 2026-12-07
 
 _tracks tag `herdr-v0.10.0`_
