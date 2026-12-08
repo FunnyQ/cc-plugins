@@ -181,13 +181,21 @@ If the command exits non-zero, note that the monitor is unavailable and fly anyw
 
 ## Step 3 — Call Workflow with the wave-loop orchestrator
 
-Bake `references/orchestrator.md`, the canonical script, with `$OWN/bake-orchestrator.ts`. Its `CFG` block is the authoritative field list. Pipe every scouted value in as one JSON object keyed by `CFG` field name, with JSON types (`true`, `3`, `null`, strings):
+Bake `references/orchestrator.md`, the canonical script, with `$OWN/bake-orchestrator.ts`. Its `CFG` block is the authoritative field list. Write every scouted value as one JSON object keyed by `CFG` field name, with JSON types (`true`, `3`, `null`, strings), to `<plan dir>/.flightlog/cfg.json`, then pass that absolute path with `--cfg`:
+
+```bash
+bun "$OWN"/bake-orchestrator.ts --cfg /abs/repo/docs/my-plan/.flightlog/cfg.json
+```
+
+Prefer `--cfg` whenever you drive the shell from a tool, a REPL included. When `cfg.json` already exists from an earlier bake, Read it before you overwrite it, because Write refuses to overwrite a file it has not read. In a plain shell, a quoted heredoc works too:
 
 ```bash
 bun "$OWN"/bake-orchestrator.ts <<'EOF'
 { "slug": "my-plan", "repoRoot": "/abs/repo", "tasksDir": "/abs/repo/docs/my-plan/tasks", ... }
 EOF
 ```
+
+Without `--cfg`, the script exits 1 with its usage when stdin is a terminal, is empty, or stays silent for 3 seconds. Never redirect `< /dev/stdin` with nothing attached.
 
 The script requires `slug`, `repoRoot`, `tasksDir`, `planPath`, `logFile`, `planGoal`, `scriptsDir`, and `baseRef`. It rejects a relative path and any key the `CFG` block does not carry. It derives `planDir` from `planPath`, so a plan nested deeper than `docs/<slug>/` — a waypoints leg — keeps its own Status edits out of the worktree leak check. Omit a field you did not scout, and it keeps the block's default. It writes `<plan dir>/.flightlog/orchestrator.js`, drops the `.flightlog/` self-ignore, and prints that absolute path. On a non-zero exit, fix the reported field and re-run.
 

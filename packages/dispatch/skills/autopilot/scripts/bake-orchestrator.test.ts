@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   bakeConfig,
   bakedScriptPath,
   bakeOrchestrator,
+  readPipedInput,
 } from "./bake-orchestrator";
 
 const SCRIPT = join(import.meta.dir, "bake-orchestrator.ts");
@@ -162,4 +163,110 @@ test("CLI exits 1 with the reason on bad input", async () => {
   ]);
   expect(code).toBe(1);
   expect(stderr).toContain("missing required CFG fields");
+});
+
+const silent = () => new ReadableStream<Uint8Array>({ start() {} });
+const closed = (text: string) =>
+  new ReadableStream<Uint8Array>({
+    start(controller) {
+      if (text) controller.enqueue(new TextEncoder().encode(text));
+      controller.close();
+    },
+  });
+
+describe("readPipedInput", () => {
+  test("returns piped text", async () => {
+    expect(await readPipedInput(closed('{"a":1}'), false, 50)).toBe('{"a":1}');
+  });
+
+  test("refuses a terminal, which would wait for typing forever", async () => {
+    await expect(readPipedInput(closed("{}"), true, 50)).rejects.toThrow(
+      "stdin is a terminal",
+    );
+  });
+
+  test("refuses an open pipe that stays silent", async () => {
+    await expect(readPipedInput(silent(), false, 50)).rejects.toThrow(
+      "no CFG JSON on stdin",
+    );
+  });
+
+  test("refuses a closed, empty stdin", async () => {
+    await expect(readPipedInput(closed("  \n"), false, 50)).rejects.toThrow(
+      "stdin is empty",
+    );
+  });
+});
+
+async function runCli(args: string[], stdin: "pipe" | Blob) {
+  const proc = Bun.spawn(["bun", SCRIPT, ...args], {
+    stdin,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  return { stdout, stderr, code };
+}
+
+test("CLI exits 1 with the usage when stdin is an open pipe that never writes", async () => {
+  const { stderr, code } = await runCli([], "pipe");
+  expect(code).toBe(1);
+  expect(stderr).toContain("no CFG JSON on stdin");
+  expect(stderr).toContain("--cfg <file>");
+}, 15_000);
+
+test("CLI exits 1 with the usage on an empty stdin", async () => {
+  const { stderr, code } = await runCli([], new Blob([""]));
+  expect(code).toBe(1);
+  expect(stderr).toContain("stdin is empty");
+  expect(stderr).toContain("--cfg <file>");
+});
+
+describe("CLI --cfg", () => {
+  test("reads the CFG from the file and ignores a silent stdin", async () => {
+    const root = await mkdtemp(join(tmpdir(), "bake-orchestrator-"));
+    try {
+      const cfg = join(root, "cfg.json");
+      await writeFile(cfg, JSON.stringify(scouted(root)));
+      const { stdout, code } = await runCli(["--cfg", cfg], "pipe");
+      expect(code).toBe(0);
+      expect(stdout.trim()).toBe(
+        join(root, "docs", "my-plan", ".flightlog", "orchestrator.js"),
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("exits 1 when the flag has no value", async () => {
+    const { stderr, code } = await runCli(["--cfg"], "pipe");
+    expect(code).toBe(1);
+    expect(stderr).toContain("--cfg <file>");
+  });
+
+  test("exits 1 when the file is missing", async () => {
+    const { stderr, code } = await runCli(
+      ["--cfg", "/nonexistent/q-lab/cfg.json"],
+      "pipe",
+    );
+    expect(code).toBe(1);
+    expect(stderr).toContain("/nonexistent/q-lab/cfg.json");
+  });
+
+  test("exits 1 when the file is not JSON", async () => {
+    const root = await mkdtemp(join(tmpdir(), "bake-orchestrator-"));
+    try {
+      const cfg = join(root, "cfg.json");
+      await writeFile(cfg, "{ slug: ");
+      const { stderr, code } = await runCli(["--cfg", cfg], "pipe");
+      expect(code).toBe(1);
+      expect(stderr).toContain("CFG is not JSON");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });

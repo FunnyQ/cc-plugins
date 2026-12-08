@@ -7,15 +7,21 @@
  * self-ignored `.flightlog/`, for `Workflow({ scriptPath })`. The file must sit
  * inside the working directory: scriptPath rejects a `/tmp` path.
  *
+ *   bun bake-orchestrator.ts --cfg /abs/repo/docs/my-plan/.flightlog/cfg.json
  *   bun bake-orchestrator.ts <<'EOF'
  *   { "slug": "my-plan", "repoRoot": "/abs/repo", ... }
  *   EOF
+ *
+ * Without `--cfg`, a terminal or a stdin silent for 3s exits 1 with the usage,
+ * because a stdin nobody writes to and nobody closes otherwise blocks forever.
  *
  * Prints the absolute path of the baked script.
  */
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
+import { isatty } from "node:tty";
+import { parseArgs } from "node:util";
 import { FLIGHTLOG_DIRNAME } from "../../flightplan/scripts/lib/flightlog";
 
 const ORCHESTRATOR = join(
@@ -46,6 +52,42 @@ const PATHS = [
   "resumeTaskPath",
   "attestationFile",
 ];
+
+const STDIN_WAIT_MS = 3000;
+
+const USAGE = `usage: bun bake-orchestrator.ts --cfg <file>
+       bun bake-orchestrator.ts <<'EOF'
+       { "slug": ..., "repoRoot": ..., ... }
+       EOF`;
+
+export async function readPipedInput(
+  stream: ReadableStream<Uint8Array>,
+  isTTY: boolean,
+  waitMs = STDIN_WAIT_MS,
+): Promise<string> {
+  if (isTTY)
+    throw new Error(`stdin is a terminal; pass the CFG JSON\n${USAGE}`);
+  const reader = stream.getReader();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const first = await Promise.race([
+    reader.read(),
+    new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), waitMs);
+    }),
+  ]);
+  clearTimeout(timer);
+  if (first === null) {
+    await reader.cancel();
+    throw new Error(`no CFG JSON on stdin after ${waitMs / 1000}s\n${USAGE}`);
+  }
+  const chunks: Uint8Array[] = [];
+  for (let chunk = first; !chunk.done; chunk = await reader.read()) {
+    chunks.push(chunk.value);
+  }
+  const text = Buffer.concat(chunks).toString("utf-8");
+  if (text.trim() === "") throw new Error(`stdin is empty\n${USAGE}`);
+  return text;
+}
 
 export function extractScript(doc: string): string {
   const start = doc.indexOf("```javascript");
@@ -114,10 +156,22 @@ export function bakedScriptPath(planPath: string): string {
 
 if (import.meta.main) {
   try {
-    const values = JSON.parse(await Bun.stdin.text()) as Record<
-      string,
-      unknown
-    >;
+    let cfgPath: string | undefined;
+    try {
+      cfgPath = parseArgs({ options: { cfg: { type: "string" } } }).values.cfg;
+    } catch (error) {
+      throw new Error(`${(error as Error).message}\n${USAGE}`);
+    }
+    const raw =
+      cfgPath === undefined
+        ? await readPipedInput(Bun.stdin.stream(), isatty(0))
+        : await readFile(cfgPath, "utf-8");
+    let values: Record<string, unknown>;
+    try {
+      values = JSON.parse(raw);
+    } catch (error) {
+      throw new Error(`CFG is not JSON: ${(error as Error).message}`);
+    }
     const script = bakeOrchestrator(
       await readFile(ORCHESTRATOR, "utf-8"),
       values,
