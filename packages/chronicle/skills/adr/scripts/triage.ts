@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { isatty } from "node:tty";
 import { logRoot, STALE_MS } from "../../../shared/scripts/cockpit-trail";
 import { TEMP_ROOT } from "../../../shared/scripts/temp-payload";
 import {
@@ -539,6 +540,46 @@ export function mergeTriage(
   };
 }
 
+const STDIN_WAIT_MS = 3000;
+
+const RECORD_USAGE = `usage: bun triage.ts record --batch <batch.json> <<'JSON'
+       { "candidates": [...], "conflicts": [...] }
+       JSON`;
+
+export async function readPipedInput(
+  stream: ReadableStream<Uint8Array>,
+  isTTY: boolean,
+  waitMs = STDIN_WAIT_MS,
+): Promise<string> {
+  if (isTTY) {
+    throw new Error(
+      `stdin is a terminal; pipe the judgment JSON\n${RECORD_USAGE}`,
+    );
+  }
+  const reader = stream.getReader();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const first = await Promise.race([
+    reader.read(),
+    new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), waitMs);
+    }),
+  ]);
+  clearTimeout(timer);
+  if (first === null) {
+    await reader.cancel();
+    throw new Error(
+      `no judgment JSON on stdin after ${waitMs / 1000}s\n${RECORD_USAGE}`,
+    );
+  }
+  const chunks: Uint8Array[] = [];
+  for (let chunk = first; !chunk.done; chunk = await reader.read()) {
+    chunks.push(chunk.value);
+  }
+  const text = Buffer.concat(chunks).toString("utf-8");
+  if (text.trim() === "") throw new Error(`stdin is empty\n${RECORD_USAGE}`);
+  return text;
+}
+
 function usage(): string {
   return [
     "Usage:",
@@ -712,9 +753,10 @@ async function record(argv: string[]): Promise<void> {
     );
   }
 
+  const raw = await readPipedInput(Bun.stdin.stream(), isatty(0));
   let input: unknown;
   try {
-    input = JSON.parse(await Bun.stdin.text());
+    input = JSON.parse(raw);
   } catch (error) {
     throw new Error(
       `stdin is not JSON: ${error instanceof Error ? error.message : String(error)}`,

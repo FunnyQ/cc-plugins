@@ -24,6 +24,7 @@ import {
   mergeTriage,
   planBatches,
   prescreen,
+  readPipedInput,
   validateJudgment,
   type Batch,
   type BatchResult,
@@ -848,5 +849,42 @@ describe("CLI", () => {
     directories.push(evidence.runDir);
     expect(evidence).toMatchObject({ prescreened: 0, clusters: 1 });
     expect(evidence.batches).toHaveLength(1);
+  });
+});
+
+describe("record stdin", () => {
+  const triage = join(import.meta.dir, "triage.ts");
+  const batchPath = join(tmpdir(), "q-lab-triage-no-batch", "batch-1.json");
+
+  test("refuses a terminal, which would wait for typing forever", async () => {
+    const stream = new ReadableStream<Uint8Array>({ start: (c) => c.close() });
+    await expect(readPipedInput(stream, true, 50)).rejects.toThrow(
+      "stdin is a terminal",
+    );
+  });
+
+  test("exits 1 with the usage when stdin is an open pipe that never writes", async () => {
+    const proc = Bun.spawn(
+      [process.execPath, triage, "record", "--batch", batchPath],
+      { stdin: "pipe", stdout: "pipe", stderr: "pipe" },
+    );
+    const [stderr, code] = await Promise.all([
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+    expect(code).toBe(1);
+    expect(stderr).toContain("no judgment JSON on stdin");
+    expect(stderr).toContain("bun triage.ts record --batch");
+  }, 15_000);
+
+  test("exits 1 with the usage on an empty stdin", () => {
+    const result = spawnSync(
+      process.execPath,
+      [triage, "record", "--batch", batchPath],
+      { encoding: "utf8", input: "" },
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("stdin is empty");
+    expect(result.stderr).toContain("bun triage.ts record --batch");
   });
 });
