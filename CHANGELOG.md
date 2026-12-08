@@ -1,5 +1,19 @@
 # Changelog
 
+## [dispatch 5.12.7] - 2026-12-09
+
+_tracks tag `dispatch-v5.12.7`_
+
+### Fixed
+- Autopilot no longer hangs when `bake-orchestrator.ts` is run with no input on stdin; it exits with a usage message on a TTY, empty, or silent stdin, and a new `--cfg <file>` option passes the config directly.
+
+## [chronicle 0.26.1] - 2026-12-09
+
+_tracks tag `chronicle-v0.26.1`_
+
+### Fixed
+- `triage.ts record` no longer hangs when nothing is written to its stdin; it exits with a usage message on a TTY, empty, or silent stdin instead of blocking the run.
+
 ## [runes 0.15.1] - 2026-12-07
 
 _tracks tag `runes-v0.15.1`_
