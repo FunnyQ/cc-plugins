@@ -59,6 +59,7 @@ export function baseEnv(h: Homes, extra: Env = {}): Env {
         "CLAUDE_PROJECT_DIR",
         "PLUGIN_ROOT",
         "RELAY_DELEGATED",
+        "WINGMAN_DELEGATED",
         "Q_DELEGATION_HOME",
       ].includes(key) ||
       key.startsWith("OPENCODE_") ||

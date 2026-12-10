@@ -8,7 +8,9 @@ pub fn is_codex(env: &Env) -> bool {
 }
 
 pub fn should_skip(env: &Env, input: &HookInput, now_ms: i64) -> bool {
-    if env.get("RELAY_DELEGATED").is_some_and(|value| value == "1")
+    if ["RELAY_DELEGATED", "WINGMAN_DELEGATED"]
+        .iter()
+        .any(|key| env.get(*key).is_some_and(|value| value == "1"))
         || env
             .get("CLAUDE_CODE_ENTRYPOINT")
             .is_some_and(|value| value.starts_with("sdk"))
@@ -63,6 +65,7 @@ mod tests {
         let input = HookInput::default();
         for (key, value) in [
             ("RELAY_DELEGATED", "1"),
+            ("WINGMAN_DELEGATED", "1"),
             ("CLAUDE_CODE_ENTRYPOINT", "sdk-cli"),
         ] {
             assert!(should_skip(
