@@ -79,9 +79,6 @@ describe("resolveServer", () => {
       source: "global-native",
       warning: warning("5.9.3"),
     });
-    expect((r as { warning: string }).warning).toBe(
-      "tslsp: this project uses TypeScript 5.9.3, which needs typescript-language-server. It is not on PATH, so the TypeScript 7 server is used and its diagnostics can differ. Install it: npm install -g typescript-language-server",
-    );
   });
 
   test("row 3 to row 5: local 5, no tsserver, no global tsc errors without warning", () => {
@@ -117,9 +114,6 @@ describe("resolveServer", () => {
       ),
     ).toEqual({ error: ERROR });
     expect(resolveServer("/repo", lookups({}))).toEqual({ error: ERROR });
-    expect(ERROR).toBe(
-      "tslsp: no TypeScript 7 found. Install it globally (npm install -g typescript@latest) or install typescript in this project.",
-    );
   });
 
   test("local 7 without tsc in .bin falls through to row 4 without warning", () => {

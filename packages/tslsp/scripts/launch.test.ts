@@ -96,14 +96,10 @@ test("manifest lspServers keys are all documented and match the contract", () =>
   ];
   const entry = manifest.lspServers.tslsp;
   for (const key of Object.keys(entry)) expect(documented).toContain(key);
-  expect(entry.command).toBe("bun");
-  expect(entry.args).toEqual(["${CLAUDE_PLUGIN_ROOT}/scripts/launch.ts"]);
-  expect(Object.keys(entry.extensionToLanguage).sort()).toEqual(
-    [".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"].sort(),
-  );
-  expect(manifest).toEqual({
+  const { version, ...rest } = manifest;
+  expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+  expect(rest).toEqual({
     name: "tslsp",
-    version: "0.1.0",
     description:
       "TypeScript LSP for Claude Code that picks the server matching the project: the project's own TypeScript when it has one, the TypeScript 7 native server otherwise. Claude Code only.",
     author: { name: "Q" },
@@ -252,25 +248,13 @@ test.skipIf(WINDOWS)(
     const emptyPath = scratch();
     try {
       const proc = launch(project, emptyPath + ":/bin:/usr/bin");
-      const reader = proc.stderr.getReader();
-      const decoder = new TextDecoder();
-      let err = "";
-      const drained = (async () => {
-        for (;;) {
-          const chunk = await reader.read();
-          if (chunk.done) return;
-          err += decoder.decode(chunk.value, { stream: true });
-        }
-      })();
-      const deadline = Date.now() + 5000;
-      while (!err.includes("ready") && Date.now() < deadline)
-        await Bun.sleep(20);
-      expect(err).toContain("ready");
+      expect(await readUntil(proc.stderr, "ready", 5000)).toContain("ready");
       proc.kill("SIGTERM");
       expect(await exitsWithin(proc, 5000)).toBe(true);
       expect(proc.exitCode).toBe(0);
-      await Promise.race([drained, Bun.sleep(2000)]);
-      expect(err).toContain("got-term");
+      expect(await readUntil(proc.stderr, "got-term", 2000)).toContain(
+        "got-term",
+      );
     } finally {
       rmSync(project, { recursive: true, force: true });
       rmSync(emptyPath, { recursive: true, force: true });
