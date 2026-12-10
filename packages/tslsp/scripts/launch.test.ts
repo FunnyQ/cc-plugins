@@ -184,7 +184,7 @@ function realTsc7(): boolean {
   }
 }
 
-test.skipIf(!realTsc7())(
+test.skipIf(process.env.TSLSP_REQUIRE_TSC7 === undefined && !realTsc7())(
   "only with global tsc 7 on PATH: the real server answers initialize and stops on SIGTERM",
   async () => {
     const project = scratch();
@@ -217,6 +217,47 @@ test.skipIf(!realTsc7())(
         await proc.exited;
       }
       rmSync(project, { recursive: true, force: true });
+    }
+  },
+  30000,
+);
+
+const LOCAL_TS7 = process.env.TSLSP_LOCAL_TS7_PROJECT ?? "";
+
+test.skipIf(LOCAL_TS7 === "")(
+  "only with TSLSP_LOCAL_TS7_PROJECT: a real local TypeScript 7 answers initialize and exits after shutdown, exit and stdin close",
+  async () => {
+    const proc = Bun.spawn([process.execPath, LAUNCH], {
+      env: { ...process.env, CLAUDE_PROJECT_DIR: LOCAL_TS7 },
+      stdin: "pipe",
+      stdout: "pipe",
+      stderr: "ignore",
+    });
+    const send = (message: object) => {
+      const body = JSON.stringify({ jsonrpc: "2.0", ...message });
+      proc.stdin.write(
+        `Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`,
+      );
+    };
+    try {
+      send({
+        id: 1,
+        method: "initialize",
+        params: { processId: null, rootUri: null, capabilities: {} },
+      });
+      await proc.stdin.flush();
+      expect(await readUntil(proc.stdout, "typescript-go", 10000)).toContain(
+        "typescript-go",
+      );
+      send({ id: 2, method: "shutdown" });
+      send({ method: "exit" });
+      await proc.stdin.end();
+      expect(await exitsWithin(proc, 5000)).toBe(true);
+    } finally {
+      if (proc.exitCode === null && proc.signalCode === null) {
+        proc.kill("SIGKILL");
+        await proc.exited;
+      }
     }
   },
   30000,
