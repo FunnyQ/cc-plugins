@@ -9,7 +9,7 @@
 >
 > **Depends on**: none — foundation task
 > **Blocks**: review/01
-> **Status**: todo
+> **Status**: done
 
 ## Goal
 
@@ -88,21 +88,21 @@ Run the launcher as `[process.execPath, <absolute path of launch.ts built from i
 
 ## Acceptance criteria
 
-- [ ] `packages/tslsp/.claude-plugin/plugin.json` parses as JSON and equals the contract's manifest value for value.
-- [ ] `packages/tslsp/scripts/resolve.ts` has no `import` statement other than `import type`, and names neither `process` nor `Bun`.
-- [ ] `resolve.test.ts` holds the 11 cases listed above and asserts both message texts character for character.
-- [ ] `launch.test.ts` holds the 7 cases listed above; cases 1 and 2 run on every platform.
-- [ ] `launch.ts` contains no `console.log`, `console.info`, `console.debug`, `process.stdout` or `Bun.stdout`.
-- [ ] The five declared files exist. This task creates nothing else under `packages/tslsp/`; a `README.md` there belongs to a sibling task and is not this task's concern.
+- [x] `packages/tslsp/.claude-plugin/plugin.json` parses as JSON and equals the contract's manifest value for value.
+- [x] `packages/tslsp/scripts/resolve.ts` has no `import` statement other than `import type`, and names neither `process` nor `Bun`.
+- [x] `resolve.test.ts` holds the 11 cases listed above and asserts both message texts character for character.
+- [x] `launch.test.ts` holds the 7 cases listed above; cases 1 and 2 run on every platform.
+- [x] `launch.ts` contains no `console.log`, `console.info`, `console.debug`, `process.stdout` or `Bun.stdout`.
+- [x] The five declared files exist. This task creates nothing else under `packages/tslsp/`; a `README.md` there belongs to a sibling task and is not this task's concern.
 
 ## Verification
 
-- [ ] `bun test packages/tslsp` exits 0 and reports 0 failing tests. The pass count depends on the platform: 18 with TypeScript 7 on `PATH`, 17 on POSIX without it, 13 on Windows without it; the rest are skips.
-- [ ] `bunx --bun tsc --noEmit` exits 0 and prints nothing.
-- [ ] `claude plugin validate packages/tslsp` exits 0.
-- [ ] `! grep -q -E 'console\.(log|info|debug)|process\.stdout|Bun\.stdout' packages/tslsp/scripts/launch.ts` exits 0.
-- [ ] `! grep -q -E '^import [^t]|process\.|Bun\.' packages/tslsp/scripts/resolve.ts` exits 0.
-- [ ] `test -f packages/tslsp/.claude-plugin/plugin.json && test -f packages/tslsp/scripts/resolve.ts && test -f packages/tslsp/scripts/resolve.test.ts && test -f packages/tslsp/scripts/launch.ts && test -f packages/tslsp/scripts/launch.test.ts` exits 0.
+- [x] `bun test packages/tslsp` exits 0 and reports 0 failing tests. The pass count depends on the platform: 18 with TypeScript 7 on `PATH`, 17 on POSIX without it, 13 on Windows without it; the rest are skips.
+- [x] `bunx --bun tsc --noEmit` exits 0 and prints nothing.
+- [x] `claude plugin validate packages/tslsp` exits 0.
+- [x] `! grep -q -E 'console\.(log|info|debug)|process\.stdout|Bun\.stdout' packages/tslsp/scripts/launch.ts` exits 0.
+- [x] `! grep -q -E '^import [^t]|process\.|Bun\.' packages/tslsp/scripts/resolve.ts` exits 0.
+- [x] `test -f packages/tslsp/.claude-plugin/plugin.json && test -f packages/tslsp/scripts/resolve.ts && test -f packages/tslsp/scripts/resolve.test.ts && test -f packages/tslsp/scripts/launch.ts && test -f packages/tslsp/scripts/launch.test.ts` exits 0.
 
 ## Eval rubric
 
