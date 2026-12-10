@@ -218,12 +218,15 @@ test.skipIf(process.env.TSLSP_REQUIRE_TSC7 === undefined && !realTsc7())(
       }
       // On Windows SIGTERM ends only the launcher; the native server holds the project as its cwd until its stdin closes.
       await proc.stdin.end();
-      rmSync(project, {
-        recursive: true,
-        force: true,
-        maxRetries: 20,
-        retryDelay: 250,
-      });
+      for (let attempt = 0; ; attempt++) {
+        try {
+          rmSync(project, { recursive: true, force: true });
+          break;
+        } catch (error) {
+          if (attempt === 20) throw error;
+          await Bun.sleep(250);
+        }
+      }
     }
   },
   30000,
