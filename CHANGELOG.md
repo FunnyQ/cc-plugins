@@ -1,5 +1,22 @@
 # Changelog
 
+## [monitor 8.7.3] - 2026-12-11
+
+_tracks tag `monitor-v8.7.3`_
+
+### Added
+- Cockpit hooks now stay silent in sessions delegated by wingman, which sets WINGMAN_DELEGATED=1, just as they already do for RELAY_DELEGATED=1.
+
+## [tslsp 0.1.0] - 2026-12-11
+
+_tracks tag `tslsp-v0.1.0`_
+
+### Added
+- New tslsp plugin for Claude Code: a Bun launcher that picks the right TypeScript language server for each project and forwards signals and exit codes.
+
+### Fixed
+- The tslsp real-server tests now clean up their scratch project reliably on Windows, no longer failing with EBUSY while the language server still holds the directory.
+
 ## [dispatch 5.12.7] - 2026-12-09
 
 _tracks tag `dispatch-v5.12.7`_
