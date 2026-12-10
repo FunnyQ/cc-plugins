@@ -72,10 +72,10 @@ jobs:
       - run: tsc --version && bun test packages/tslsp
         env:
           TSLSP_REQUIRE_TSC7: 1
-      - if: runner.os == 'Windows'
+      - if: always() && runner.os == 'Windows'
         run: |
           sleep 3
-          tasklist
+          tasklist | grep -i -E '^(tsc|tsgo|node|cmd|bun)' || true
           if tasklist | grep -i -E '^(tsc|tsgo)'; then exit 1; fi
       - if: runner.os != 'Windows'
         run: |
