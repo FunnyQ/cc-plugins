@@ -125,6 +125,16 @@
       ]
     },
     {
+      "name": "tslsp",
+      "path": "packages/tslsp",
+      "versionFiles": [
+        {
+          "path": "packages/tslsp/.claude-plugin/plugin.json",
+          "kind": "json"
+        }
+      ]
+    },
+    {
       "name": "atelier",
       "path": "packages/atelier",
       "versionFiles": [
