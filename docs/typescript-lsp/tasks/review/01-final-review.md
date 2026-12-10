@@ -8,7 +8,7 @@
 > - `../_context/baseline.md`
 >
 > **Depends on**: work/01, work/02
-> **Status**: todo
+> **Status**: done
 > **Final review**: true
 
 ## Goal
@@ -54,27 +54,27 @@ Fix a finding in the file that is wrong; when the code and a doc disagree, the c
 
 ## Acceptance criteria
 
-- [ ] The six seams above hold.
-- [ ] Under `packages/tslsp`, `.claude-plugin`, `.chronicle`, `.github`, `README.md` and `CLAUDE.md`, only the eleven listed paths changed since the base; `.agents`, `CHANGELOG.md`, `opencode` and `packages/runes` did not change.
-- [ ] No doc claims a real-machine run on Linux or Windows, and none claims Claude Code displays the stderr warning.
-- [ ] No version bump, tag or `CHANGELOG.md` entry was made.
-- [ ] (debrief) In the cc-plugins repo (no local TypeScript), with `tslsp` enabled and the official plugin disabled, the LSP tool's goToDefinition on the `resolveServer` call in `packages/tslsp/scripts/launch.ts` answers with a location in `packages/tslsp/scripts/resolve.ts`, and `/plugin` Errors shows nothing for `tslsp`.
-- [ ] (debrief) In a scratch project outside the repo with `typescript@5.9.3` installed locally and `typescript-language-server` on `PATH`, after an edit that adds `const n: number = "x";` to a `.ts` file, the diagnostic Claude gets carries code 2322 on that line, the same code and line `npx tsc --noEmit` prints.
-- [ ] (debrief) With `typescript-lsp@claude-plugins-official` disabled, `/plugin` Errors has no `is not used for .ts files` line.
-- [ ] (debrief) On a Linux machine and on a Windows machine with TypeScript 7 on `PATH`, `bun test packages/tslsp` passes with the real-server case not skipped; on Windows, also in a project with TypeScript 7 installed locally, the launcher starts `node_modules\.bin\tsc.cmd` and answers `initialize`. On Windows, after the Claude Code session ends, no `tsc.exe` process started by that session remains.
+- [x] The six seams above hold.
+- [x] Under `packages/tslsp`, `.claude-plugin`, `.chronicle`, `.github`, `README.md` and `CLAUDE.md`, only the eleven listed paths changed since the base; `.agents`, `CHANGELOG.md`, `opencode` and `packages/runes` did not change.
+- [x] No doc claims a real-machine run on Linux or Windows, and none claims Claude Code displays the stderr warning.
+- [x] No version bump, tag or `CHANGELOG.md` entry was made.
+- [x] (debrief) In the cc-plugins repo (no local TypeScript), with `tslsp` enabled and the official plugin disabled, the LSP tool's goToDefinition on the `resolveServer` call in `packages/tslsp/scripts/launch.ts` answers with a location in `packages/tslsp/scripts/resolve.ts`, and `/plugin` Errors shows nothing for `tslsp`.
+- [x] (debrief) In a scratch project outside the repo with `typescript@5.9.3` installed locally and `typescript-language-server` on `PATH`, after an edit that adds `const n: number = "x";` to a `.ts` file, the diagnostic Claude gets carries code 2322 on that line, the same code and line `npx tsc --noEmit` prints.
+- [x] (debrief) With `typescript-lsp@claude-plugins-official` disabled, `/plugin` Errors has no `is not used for .ts files` line.
+- [x] (debrief) On a Linux machine and on a Windows machine with TypeScript 7 on `PATH`, `bun test packages/tslsp` passes with the real-server case not skipped; on Windows, also in a project with TypeScript 7 installed locally, the launcher starts `node_modules\.bin\tsc.cmd` and answers `initialize`. On Windows, after the Claude Code session ends, no `tsc.exe` process started by that session remains.
 
 ## Verification
 
-- [ ] `bun test packages/tslsp` exits 0 with none failing.
-- [ ] `d=$(mktemp -d) && ln -s "$(command -v bun)" "$d/bun" && env PATH="$d:/usr/bin:/bin" bun test packages/tslsp` exits 0 with none failing, which shows the suite does not need TypeScript 7 on `PATH`.
-- [ ] `test $(find packages/tslsp -type f | wc -l) -eq 6` exits 0.
-- [ ] `bunx --bun tsc --noEmit` exits 0 and prints nothing.
-- [ ] `claude plugin validate packages/tslsp` exits 0.
-- [ ] `test $(git diff --name-only <baseRef> -- packages/tslsp .claude-plugin .chronicle .github README.md CLAUDE.md | wc -l) -eq 11` exits 0.
-- [ ] `git diff --name-only <baseRef> -- .agents CHANGELOG.md opencode packages/runes` prints nothing.
-- [ ] `bun -e 'const m = await Bun.file(".claude-plugin/marketplace.json").json(); const r = await Bun.file(".chronicle/release.json").json(); const p = await Bun.file("packages/tslsp/.claude-plugin/plugin.json").json(); const e = m.plugins.find((x) => x.source === "./packages/tslsp"); const c = r.components.find((x) => x.name === "tslsp"); if (!e || e.name !== p.name || p.version !== "0.1.0" || c.versionFiles[0].path !== "packages/tslsp/.claude-plugin/plugin.json") process.exit(1)'` exits 0.
-- [ ] `test -f packages/tslsp/scripts/resolve.ts && test -f packages/tslsp/scripts/launch.ts && grep -q -F 'scripts/resolve.ts' CLAUDE.md && grep -q -F 'one TypeScript version per session' packages/tslsp/README.md` exits 0.
-- [ ] `grep -c -F 'tslsp: no TypeScript 7 found. Install it globally (npm install -g typescript@latest) or install typescript in this project.' packages/tslsp/scripts/resolve.ts` prints `1`.
+- [x] `bun test packages/tslsp` exits 0 with none failing.
+- [x] `d=$(mktemp -d) && ln -s "$(command -v bun)" "$d/bun" && env PATH="$d:/usr/bin:/bin" bun test packages/tslsp` exits 0 with none failing, which shows the suite does not need TypeScript 7 on `PATH`.
+- [x] `test $(find packages/tslsp -type f | wc -l) -eq 6` exits 0.
+- [x] `bunx --bun tsc --noEmit` exits 0 and prints nothing.
+- [x] `claude plugin validate packages/tslsp` exits 0.
+- [x] `test $(git diff --name-only <baseRef> -- packages/tslsp .claude-plugin .chronicle .github README.md CLAUDE.md | wc -l) -eq 11` exits 0.
+- [x] `git diff --name-only <baseRef> -- .agents CHANGELOG.md opencode packages/runes` prints nothing.
+- [x] `bun -e 'const m = await Bun.file(".claude-plugin/marketplace.json").json(); const r = await Bun.file(".chronicle/release.json").json(); const p = await Bun.file("packages/tslsp/.claude-plugin/plugin.json").json(); const e = m.plugins.find((x) => x.source === "./packages/tslsp"); const c = r.components.find((x) => x.name === "tslsp"); if (!e || e.name !== p.name || p.version !== "0.1.0" || c.versionFiles[0].path !== "packages/tslsp/.claude-plugin/plugin.json") process.exit(1)'` exits 0.
+- [x] `test -f packages/tslsp/scripts/resolve.ts && test -f packages/tslsp/scripts/launch.ts && grep -q -F 'scripts/resolve.ts' CLAUDE.md && grep -q -F 'one TypeScript version per session' packages/tslsp/README.md` exits 0.
+- [x] `grep -c -F 'tslsp: no TypeScript 7 found. Install it globally (npm install -g typescript@latest) or install typescript in this project.' packages/tslsp/scripts/resolve.ts` prints `1`.
 
 ## Eval rubric
 

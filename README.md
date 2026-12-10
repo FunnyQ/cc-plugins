@@ -105,7 +105,7 @@ Only `home` is required. Write `home` and `globalRules.dir` as absolute or `~/` 
 
 **runes** has no skill. It is a Claude Code function-hooks mod, toggled with `/runes on|off|status` or `/runes <rune> on|off`; its first rune is the Clawd mascot. It has no Codex manifest.
 
-**tslsp** has no skill. It is a Claude Code LSP plugin that starts the TypeScript language server matching the project. It needs `bun` and TypeScript 7 on `PATH`. Disable the official `typescript-lsp` plugin before you use it. See [`packages/tslsp/README.md`](./packages/tslsp/README.md).
+**tslsp** has no skill. It is a Claude Code LSP plugin that starts the TypeScript language server matching the project. It needs `bun` on `PATH` and TypeScript 7, as the global `tsc` or installed in the project; a project on TypeScript 6 or earlier needs `typescript-language-server` on `PATH` instead. Disable the official `typescript-lsp` plugin before you use it. See [`packages/tslsp/README.md`](./packages/tslsp/README.md).
 
 ## Claude Code Installation
 
