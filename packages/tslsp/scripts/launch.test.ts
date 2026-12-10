@@ -216,7 +216,14 @@ test.skipIf(process.env.TSLSP_REQUIRE_TSC7 === undefined && !realTsc7())(
         if (!(await exitsWithin(proc, 3000))) proc.kill("SIGKILL");
         await proc.exited;
       }
-      rmSync(project, { recursive: true, force: true });
+      // On Windows SIGTERM ends only the launcher; the native server holds the project as its cwd until its stdin closes.
+      await proc.stdin.end();
+      rmSync(project, {
+        recursive: true,
+        force: true,
+        maxRetries: 20,
+        retryDelay: 250,
+      });
     }
   },
   30000,
