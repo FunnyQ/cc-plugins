@@ -44,6 +44,44 @@ jobs:
       - run: (cd packages/runes && bun test ./hooks/platform.spec.ts ./hooks/explain/themes.spec.ts)
       - run: bun .github/scripts/browser-smoke.ts
 
+  # Its own job: a TypeScript 7 tsc on PATH must not reach the typecheck in required.
+  tslsp:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: |
+          if command -v tsc; then tsc --version; fi
+          if command -v tsc && tsc --version | grep -q 'Version 7'; then exit 1; fi
+          mkdir "$RUNNER_TEMP/tslsp-ts7"
+          cd "$RUNNER_TEMP/tslsp-ts7"
+          npm init -y
+          npm install typescript@7.0.2 --no-audit --no-fund
+          ls node_modules/.bin
+      # No TypeScript 7 is on PATH yet, so only node_modules/.bin/tsc can answer.
+      - run: bun test packages/tslsp
+        env:
+          TSLSP_LOCAL_TS7_PROJECT: ${{ runner.temp }}/tslsp-ts7
+      - run: echo "$RUNNER_TEMP/tslsp-ts7/node_modules/.bin" >> "$GITHUB_PATH"
+      - run: tsc --version && bun test packages/tslsp
+        env:
+          TSLSP_REQUIRE_TSC7: 1
+      - if: runner.os == 'Windows'
+        run: |
+          sleep 3
+          tasklist
+          if tasklist | grep -i -E '^(tsc|tsgo)'; then exit 1; fi
+      - if: runner.os != 'Windows'
+        run: |
+          sleep 3
+          if pgrep -fl -- '--lsp --stdio'; then exit 1; fi
+
   smoke:
     strategy:
       fail-fast: false
