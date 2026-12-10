@@ -1,0 +1,25 @@
+{
+  "name": "tslsp",
+  "version": "0.1.0",
+  "description": "TypeScript LSP for Claude Code that picks the server matching the project: the project's own TypeScript when it has one, the TypeScript 7 native server otherwise. Claude Code only.",
+  "author": { "name": "Q" },
+  "license": "MIT",
+  "keywords": ["typescript", "lsp", "language-server", "tsc"],
+  "lspServers": {
+    "tslsp": {
+      "command": "bun",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/launch.ts"],
+      "extensionToLanguage": {
+        ".ts": "typescript",
+        ".tsx": "typescriptreact",
+        ".js": "javascript",
+        ".jsx": "javascriptreact",
+        ".mts": "typescript",
+        ".cts": "typescript",
+        ".mjs": "javascript",
+        ".cjs": "javascript"
+      },
+      "maxRestarts": 1
+    }
+  }
+}
