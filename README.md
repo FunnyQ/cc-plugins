@@ -1,6 +1,6 @@
 # cc-plugins
 
-A local Claude Code, Codex, and OpenCode plugin marketplace for a personal coding workflow. It ships ten plugins: **monitor** turns local traces into useful dashboards — the _usage-dashboard_ skill is the rear-view mirror for usage history, and the _cockpit_ skill is the windshield for the session currently in flight; **dispatch** is interview-driven planning you can then execute — spec the work, write a blueprint to disk, and fly it with a quality loop, or map a whole project into milestone legs and plan each one just-in-time; **relay** delegates a task _out_ to another harness's CLI (codex, opencode, or claude) — delegate work, request a review, or generate an image — then captures the result and reports back; **chronicle** authors your git history — ADRs from the cockpit decision trail, commits (auto simple/atomic), reviewer-legible PRs/MRs, and config-first releases that bump versions, write the changelog, and cut the tag; **herdr** is reference plus orchestration for driving agents across panes in the [Herdr](https://herdr.dev) terminal workspace manager, herdr-app and [Rex](https://www.superlogical.com/rex); **guard** turns coding rules into hooks the harness enforces, plus an on-demand comment sweep; **browsers** drives Firefox, Zen, Chrome, and Safari from the terminal; **atelier** tunes visual effects with live controls; **mimir** keeps a knowledge wiki in your home repo and reflects on sessions; **runes** is a set of switchable UI mods for Claude Code only.
+A local Claude Code, Codex, and OpenCode plugin marketplace for a personal coding workflow. It ships eleven plugins: **monitor** turns local traces into useful dashboards — the _usage-dashboard_ skill is the rear-view mirror for usage history, and the _cockpit_ skill is the windshield for the session currently in flight; **dispatch** is interview-driven planning you can then execute — spec the work, write a blueprint to disk, and fly it with a quality loop, or map a whole project into milestone legs and plan each one just-in-time; **relay** delegates a task _out_ to another harness's CLI (codex, opencode, or claude) — delegate work, request a review, or generate an image — then captures the result and reports back; **chronicle** authors your git history — ADRs from the cockpit decision trail, commits (auto simple/atomic), reviewer-legible PRs/MRs, and config-first releases that bump versions, write the changelog, and cut the tag; **herdr** is reference plus orchestration for driving agents across panes in the [Herdr](https://herdr.dev) terminal workspace manager, herdr-app and [Rex](https://www.superlogical.com/rex); **guard** turns coding rules into hooks the harness enforces, plus an on-demand comment sweep; **browsers** drives Firefox, Zen, Chrome, and Safari from the terminal; **atelier** tunes visual effects with live controls; **mimir** keeps a knowledge wiki in your home repo and reflects on sessions; **runes** is a set of switchable UI mods for Claude Code only; **tslsp** is a TypeScript LSP for Claude Code only that starts the server matching the project.
 
 ## Development Workflow
 
@@ -105,6 +105,8 @@ Only `home` is required. Write `home` and `globalRules.dir` as absolute or `~/` 
 
 **runes** has no skill. It is a Claude Code function-hooks mod, toggled with `/runes on|off|status` or `/runes <rune> on|off`; its first rune is the Clawd mascot. It has no Codex manifest.
 
+**tslsp** has no skill. It is a Claude Code LSP plugin that starts the TypeScript language server matching the project. It needs `bun` and TypeScript 7 on `PATH`. Disable the official `typescript-lsp` plugin before you use it. See [`packages/tslsp/README.md`](./packages/tslsp/README.md).
+
 ## Claude Code Installation
 
 ### CLI
@@ -112,7 +114,7 @@ Only `home` is required. Write `home` and `globalRules.dir` as absolute or `~/` 
 ```bash
 claude plugins marketplace add FunnyQ/cc-plugins
 claude plugins install monitor@q-lab-marketplace
-# Any of these plugin ids works: monitor, dispatch, relay, chronicle, herdr, guard, browsers, atelier, mimir, runes
+# Any of these plugin ids works: monitor, dispatch, relay, chronicle, herdr, guard, browsers, atelier, mimir, runes, tslsp
 ```
 
 ### TUI
@@ -132,12 +134,12 @@ bun $CLAUDE_PLUGIN_ROOT/skills/install/scripts/install.ts
 
 ## Codex Installation
 
-Codex reads this marketplace from `.agents/plugins/marketplace.json`. The registry lists nine plugins, every one but runes, and each is installed by id.
+Codex reads this marketplace from `.agents/plugins/marketplace.json`. The registry lists nine plugins, every one but runes and tslsp, and each is installed by id.
 
 ```bash
 codex plugin marketplace add FunnyQ/cc-plugins
 codex plugin add monitor@q-lab-marketplace
-# Any of these plugin ids works: monitor, dispatch, relay, chronicle, herdr, guard, browsers, atelier, mimir (runes is Claude Code only)
+# Any of these plugin ids works: monitor, dispatch, relay, chronicle, herdr, guard, browsers, atelier, mimir (runes and tslsp are Claude Code only)
 ```
 
 Check the install:
@@ -210,7 +212,7 @@ Claude Code inside WSL is expected to behave like Linux, but is not yet verified
 
 **Requirements on native Windows:**
 
-- Put `bun` on `PATH`. monitor, guard, runes, and Chronicle/Dispatch's Codex hooks call it.
+- Put `bun` on `PATH`. monitor, guard, runes, tslsp, and Chronicle/Dispatch's Codex hooks call it.
 - Install Git for Windows (recommended). Without it, Claude Code runs hooks through PowerShell, which these plugins also tolerate.
 - If you use OpenCode, put Git for Windows' `bash` on `PATH`. The OpenCode flightplan lint hook spawns `flightplan-lint.sh` through `bash`.
 - If you use Chronicle's Codex branch guard, put `bash` and `jq` on `PATH`. Review and trust the plugin hooks in Codex before relying on them.

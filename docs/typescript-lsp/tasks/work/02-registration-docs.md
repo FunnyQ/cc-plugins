@@ -9,7 +9,7 @@
 >
 > **Depends on**: none — foundation task
 > **Blocks**: review/01
-> **Status**: todo
+> **Status**: done
 
 ## Goal
 
@@ -87,29 +87,29 @@ An H1 title, one opening paragraph saying what it is and why (the official plugi
 
 ## Acceptance criteria
 
-- [ ] `.claude-plugin/marketplace.json` and `.chronicle/release.json` parse as JSON and hold the two objects above, value for value.
-- [ ] The marketplace has 11 entries and no entry has a `version` field.
-- [ ] `.agents/plugins/marketplace.json` is unchanged and does not name `tslsp`.
-- [ ] `README.md` and `CLAUDE.md` say eleven plugins for Claude Code and nine for Codex, and the phrase `ten plugins` no longer appears in either.
-- [ ] `packages/tslsp/README.md` holds the six `##` sections in order, is under 90 lines, states that Linux and Windows have no real-machine run, and claims no behaviour the contract does not state.
-- [ ] `.github/workflows/ci.yml` names `packages/tslsp` exactly once, on the parallel `bun test` line, and nothing else in the file changed.
+- [x] `.claude-plugin/marketplace.json` and `.chronicle/release.json` parse as JSON and hold the two objects above, value for value.
+- [x] The marketplace has 11 entries and no entry has a `version` field.
+- [x] `.agents/plugins/marketplace.json` is unchanged and does not name `tslsp`.
+- [x] `README.md` and `CLAUDE.md` say eleven plugins for Claude Code and nine for Codex, and the phrase `ten plugins` no longer appears in either.
+- [x] `packages/tslsp/README.md` holds the six `##` sections in order, is under 90 lines, states that Linux and Windows have no real-machine run, and claims no behaviour the contract does not state.
+- [x] `.github/workflows/ci.yml` names `packages/tslsp` exactly once, on the parallel `bun test` line, and nothing else in the file changed.
 
 ## Verification
 
-- [ ] `bun -e 'const m = await Bun.file(".claude-plugin/marketplace.json").json(); const r = await Bun.file(".chronicle/release.json").json(); const e = m.plugins.at(-1); const c = r.components.find((x) => x.name === "tslsp"); const ok = m.plugins.length === 11 && !m.plugins.some((p) => "version" in p) && e.name === "tslsp" && e.source === "./packages/tslsp" && e.description.endsWith("Claude Code only.") && Bun.deepEquals(c, { name: "tslsp", path: "packages/tslsp", versionFiles: [{ path: "packages/tslsp/.claude-plugin/plugin.json", kind: "json" }] }); if (!ok) process.exit(1)'` exits 0.
-- [ ] `grep -c 'packages/mimir packages/tslsp opencode/' .github/workflows/ci.yml` prints `1`.
-- [ ] `test $(grep -c 'packages/tslsp' .github/workflows/ci.yml) -eq 1` exits 0.
-- [ ] `! grep -q -i 'ten plugins' README.md CLAUDE.md` exits 0.
-- [ ] `grep -q 'eleven plugins' README.md` exits 0, and `grep -q 'eleven plugins' CLAUDE.md` exits 0.
-- [ ] `test $(grep -c 'runes and tslsp' README.md) -ge 2 && grep -q -F 'mimir, runes, tslsp' README.md && grep -q -F 'guard, runes, tslsp' README.md` exits 0.
-- [ ] `for p in 'all eleven plugins; no version field' 'all but runes and tslsp; no version field' '| **tslsp**' '- **tslsp**' 'scripts/resolve.ts' 'bun test packages/tslsp' 'claude plugin validate packages/tslsp'; do grep -q -F -- "$p" CLAUDE.md || exit 1; done` exits 0.
-- [ ] `grep -q -E 'tslsp. have only the first' CLAUDE.md` exits 0.
-- [ ] `for p in 'claude plugin install tslsp@q-lab-marketplace' 'claude plugin disable typescript-lsp@claude-plugins-official' 'claude plugin disable tslsp@q-lab-marketplace' 'claude plugin enable typescript-lsp@claude-plugins-official' 'npm install -g typescript-language-server' 'npm install -g typescript@latest'; do grep -q -F -- "$p" packages/tslsp/README.md || exit 1; done` exits 0.
-- [ ] `test "$(grep -E '^## ' packages/tslsp/README.md | tr '\n' '|')" = "## Requirements|## Install|## How it picks a server|## Limits|## Platforms|## Rollback|"` exits 0.
-- [ ] `test $(wc -l < packages/tslsp/README.md) -lt 90 && grep -q -F 'one TypeScript version per session' packages/tslsp/README.md && grep -q -F 'stderr' packages/tslsp/README.md` exits 0.
-- [ ] `grep -q -i 'no real-machine' packages/tslsp/README.md` exits 0.
-- [ ] `! grep -q 'tslsp' .agents/plugins/marketplace.json CHANGELOG.md` exits 0.
-- [ ] `test -f packages/tslsp/README.md` exits 0.
+- [x] `bun -e 'const m = await Bun.file(".claude-plugin/marketplace.json").json(); const r = await Bun.file(".chronicle/release.json").json(); const e = m.plugins.at(-1); const c = r.components.find((x) => x.name === "tslsp"); const ok = m.plugins.length === 11 && !m.plugins.some((p) => "version" in p) && e.name === "tslsp" && e.source === "./packages/tslsp" && e.description.endsWith("Claude Code only.") && Bun.deepEquals(c, { name: "tslsp", path: "packages/tslsp", versionFiles: [{ path: "packages/tslsp/.claude-plugin/plugin.json", kind: "json" }] }); if (!ok) process.exit(1)'` exits 0.
+- [x] `grep -c 'packages/mimir packages/tslsp opencode/' .github/workflows/ci.yml` prints `1`.
+- [x] `test $(grep -c 'packages/tslsp' .github/workflows/ci.yml) -eq 1` exits 0.
+- [x] `! grep -q -i 'ten plugins' README.md CLAUDE.md` exits 0.
+- [x] `grep -q 'eleven plugins' README.md` exits 0, and `grep -q 'eleven plugins' CLAUDE.md` exits 0.
+- [x] `test $(grep -c 'runes and tslsp' README.md) -ge 2 && grep -q -F 'mimir, runes, tslsp' README.md && grep -q -F 'guard, runes, tslsp' README.md` exits 0.
+- [x] `for p in 'all eleven plugins; no version field' 'all but runes and tslsp; no version field' '| **tslsp**' '- **tslsp**' 'scripts/resolve.ts' 'bun test packages/tslsp' 'claude plugin validate packages/tslsp'; do grep -q -F -- "$p" CLAUDE.md || exit 1; done` exits 0.
+- [x] `grep -q -E 'tslsp. have only the first' CLAUDE.md` exits 0.
+- [x] `for p in 'claude plugin install tslsp@q-lab-marketplace' 'claude plugin disable typescript-lsp@claude-plugins-official' 'claude plugin disable tslsp@q-lab-marketplace' 'claude plugin enable typescript-lsp@claude-plugins-official' 'npm install -g typescript-language-server' 'npm install -g typescript@latest'; do grep -q -F -- "$p" packages/tslsp/README.md || exit 1; done` exits 0.
+- [x] `test "$(grep -E '^## ' packages/tslsp/README.md | tr '\n' '|')" = "## Requirements|## Install|## How it picks a server|## Limits|## Platforms|## Rollback|"` exits 0.
+- [x] `test $(wc -l < packages/tslsp/README.md) -lt 90 && grep -q -F 'one TypeScript version per session' packages/tslsp/README.md && grep -q -F 'stderr' packages/tslsp/README.md` exits 0.
+- [x] `grep -q -i 'no real-machine' packages/tslsp/README.md` exits 0.
+- [x] `! grep -q 'tslsp' .agents/plugins/marketplace.json CHANGELOG.md` exits 0.
+- [x] `test -f packages/tslsp/README.md` exits 0.
 
 ## Eval rubric
 

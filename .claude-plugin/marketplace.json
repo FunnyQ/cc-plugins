@@ -56,6 +56,11 @@
       "name": "mimir",
       "source": "./packages/mimir",
       "description": "A knowledge wiki in your home repo, and session reflections that route what to keep."
+    },
+    {
+      "name": "tslsp",
+      "source": "./packages/tslsp",
+      "description": "TypeScript LSP that picks the server matching the project: its own TypeScript when it has one, the TypeScript 7 native server otherwise. Claude Code only."
     }
   ]
 }
