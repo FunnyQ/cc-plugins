@@ -333,6 +333,19 @@ test("Concurrent lock", async () => {
   expect(existsSync(lock)).toBe(true);
 }, 35000);
 
+test("Waiter retries once the lock holder fails", async () => {
+  const f = fixture({ missing: true, delay: 600 });
+  const started = performance.now();
+  const results = await Promise.all([f.run(), f.run()]);
+  expect(performance.now() - started).toBeLessThan(5000);
+  for (const result of results)
+    expect(result).toEqual({
+      code: 1,
+      stdout: "",
+      stderr: `cockpit: binary for 9.9.9/${target} unavailable (download failed); retry later or set COCKPIT_BIN\n`,
+    });
+}, 35000);
+
 // musl build needs cargo-zigbuild; covered by CI.
 test.skipIf(!hasCargo || os !== "Darwin")(
   "release script assets are shim-compatible",
