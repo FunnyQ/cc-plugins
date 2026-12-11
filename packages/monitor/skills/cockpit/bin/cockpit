@@ -72,16 +72,15 @@ download() {
         rmdir "$BIN_DIR.lock" 2>/dev/null || :
         if mkdir "$BIN_DIR.lock" 2>/dev/null; then LOCK_HELD=1; fi
     fi
-    if [ "$LOCK_HELD" = 0 ]; then
-        while [ ! -x "$BIN" ]; do
-            if [ "$(date +%s)" -ge "$DEADLINE" ]; then
-                REASON='timed out waiting for another download'
-                return 1
-            fi
-            sleep 0.5
-        done
-        return 0
-    fi
+    while [ "$LOCK_HELD" = 0 ]; do
+        [ ! -x "$BIN" ] || return 0
+        if [ "$(date +%s)" -ge "$DEADLINE" ]; then
+            REASON='timed out waiting for another download'
+            return 1
+        fi
+        sleep 0.5
+        if mkdir "$BIN_DIR.lock" 2>/dev/null; then LOCK_HELD=1; fi
+    done
     # A competing installer may have finished between the cache check and lock acquisition.
     [ ! -x "$BIN" ] || return 0
     TEMP_DIR=$(mktemp -d "$BIN_DIR.tmp.XXXXXX") || return 1
