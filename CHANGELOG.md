@@ -1,5 +1,12 @@
 # Changelog
 
+## [monitor 8.7.4] - 2026-12-11
+
+_tracks tag `monitor-v8.7.4`_
+
+### Fixed
+- The cockpit shim no longer hangs until its timeout when the download lock holder fails: waiting callers now retry the lock and fail or succeed on their own attempt, so a failed download reports back in seconds instead of 30 seconds (600 seconds for a hook's background download).
+
 ## [monitor 8.7.3] - 2026-12-11
 
 _tracks tag `monitor-v8.7.3`_
