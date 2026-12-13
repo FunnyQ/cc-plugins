@@ -1,5 +1,22 @@
 # Changelog
 
+## [guard 0.9.5] - 2026-12-13
+
+_tracks tag `guard-v0.9.5`_
+
+### Added
+
+- The scan now prints Workflow args and script, so you can see exactly what a workflow will run.
+- Reviewer verdicts are now delivered only when they are actionable, which cuts noise from non-actionable feedback.
+
+### Changed
+
+- Flightlog calls are now batched with agent tool calls, improving performance.
+
+### Fixed
+
+- Comment lines brought in by a pull or merge are now skipped instead of being processed.
+
 ## [monitor 8.7.4] - 2026-12-11
 
 _tracks tag `monitor-v8.7.4`_
