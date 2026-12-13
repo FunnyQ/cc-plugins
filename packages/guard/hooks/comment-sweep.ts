@@ -27,6 +27,7 @@ import {
   readBaseline,
   readReported,
   writeBaseline,
+  type Baseline,
 } from "./sweep-state.ts";
 
 const MAX_FILES = 20;
@@ -64,6 +65,51 @@ function worktreeTree(root: string): string | null {
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
+}
+
+function headOf(root: string): string | null {
+  return git(root, ["rev-parse", "-q", "--verify", "HEAD"])?.trim() || null;
+}
+
+export function linesFromOlderCommits(
+  root: string,
+  baseline: Baseline,
+  head: string | null,
+  files: string[],
+): Map<string, Map<string, number>> {
+  const pool = new Map<string, Map<string, number>>();
+  if (!baseline.head || !baseline.at || !head || head === baseline.head) {
+    return pool;
+  }
+  const log = git(root, [
+    "log",
+    "--no-merges",
+    "--format=",
+    "-p",
+    "-U0",
+    "--no-renames",
+    "--no-ext-diff",
+    "--no-textconv",
+    `--until=@${Math.floor(baseline.at / 1000) - 1}`,
+    `${baseline.head}..${head}`,
+    "--",
+    ...files,
+  ]);
+  for (const section of (log ?? "").split(/^diff --git /m).slice(1)) {
+    const file = [/^\+\+\+ b\/(.*)$/m, /^--- a\/(.*)$/m]
+      .map((re) => re.exec(section)?.[1]?.replace(/"$/, ""))
+      .find(Boolean);
+    if (!file) continue;
+    const counts = pool.get(file) ?? new Map<string, number>();
+    const { added, removed } = patchLines(parseHunks(section));
+    for (const { text } of added) counts.set(text, (counts.get(text) ?? 0) + 1);
+    for (const text of removed) counts.set(text, (counts.get(text) ?? 0) - 1);
+    pool.set(file, counts);
+  }
+  for (const counts of pool.values()) {
+    for (const [text, n] of counts) if (n <= 0) counts.delete(text);
+  }
+  return pool;
 }
 
 export function parseHunks(diff: string): Hunk[] {
@@ -125,8 +171,14 @@ export async function snapshot(payload: Payload): Promise<void> {
   const root =
     payload.cwd && git(payload.cwd, ["rev-parse", "--show-toplevel"])?.trim();
   const tree = root ? worktreeTree(root) : null;
-  if (root && tree) writeBaseline(sessionId, { root, tree });
-  else clearBaseline(sessionId);
+  if (root && tree) {
+    writeBaseline(sessionId, {
+      root,
+      tree,
+      head: headOf(root),
+      at: Date.now(),
+    });
+  } else clearBaseline(sessionId);
 }
 
 type SweepOutput = {
@@ -163,7 +215,8 @@ export async function collect(
   if (!tree || tree === baseline.tree) return null;
 
   const reported = readReported(sessionId);
-  writeBaseline(sessionId, { root, tree });
+  const head = headOf(root);
+  writeBaseline(sessionId, { root, tree, head, at: Date.now() });
   clearReported(sessionId);
 
   const names = git(root, [
@@ -194,6 +247,8 @@ export async function collect(
     ]) ?? "",
   );
 
+  const older = linesFromOlderCommits(root, baseline, head, files);
+
   const found: { file: string; text: string; blocks: CommentBlock[] }[] = [];
   for (const file of files) {
     const diff = git(root, [
@@ -221,12 +276,16 @@ export async function collect(
     const lines = text.split("\n").map((l) => l.trim());
     const added = without(
       without(
-        resolveAdded(hunks, lines),
+        without(
+          resolveAdded(hunks, lines),
+          lines,
+          reported.size ? reported.get(ledgerKey(abs)) : undefined,
+        ),
         lines,
-        reported.size ? reported.get(ledgerKey(abs)) : undefined,
+        moved,
       ),
       lines,
-      moved,
+      older.get(file),
     );
     if (added instanceof Set ? added.size === 0 : added.length === 0) continue;
 

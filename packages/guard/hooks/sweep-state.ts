@@ -15,7 +15,12 @@ import {
   fileNameSafeSessionId,
 } from "./ledger.ts";
 
-export type Baseline = { root: string; tree: string };
+export type Baseline = {
+  root: string;
+  tree: string;
+  head?: string | null;
+  at?: number;
+};
 
 function dir(): string {
   const path =

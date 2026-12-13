@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, realpathSync, symlinkSync } from "node:fs";
+import { mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ASK } from "./comment-core.ts";
@@ -210,6 +210,80 @@ describe("comment-guard records what it reported", () => {
     });
     expect(await proc.exited).toBe(2);
     expect(await sweep(payload)).toBeNull();
+  });
+});
+
+describe("lines the turn did not write", () => {
+  const OLD = "2020-01-01T00:00:00Z";
+  const gitAt = (date: string, ...args: string[]) =>
+    Bun.spawnSync(["git", "-C", repo, ...args], {
+      stdout: "pipe",
+      env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date },
+    });
+  const base = () => {
+    writeFileSync(join(repo, "base.ts"), "export {};\n");
+    git("add", "-A");
+    gitAt(OLD, "commit", "-qm", "base");
+  };
+  const upstream = () => {
+    git("checkout", "-qb", "up");
+    writeFileSync(join(repo, "app.ts"), BLOCK);
+    git("add", "-A");
+    gitAt(OLD, "commit", "-qm", "upstream");
+    git("checkout", "-q", "-");
+  };
+
+  test("a comment the turn writes and commits is still reported", async () => {
+    base();
+    await snapshot(payload);
+    await Bun.write(join(repo, "app.ts"), BLOCK);
+    git("add", "-A");
+    git("commit", "-qm", "mine");
+    expect((await collect(payload))?.report).toContain("+ 2  // one");
+  });
+
+  test("a comment the turn adds by amending an older commit is still reported", async () => {
+    base();
+    await snapshot(payload);
+    await Bun.write(join(repo, "app.ts"), BLOCK);
+    git("add", "-A");
+    git("commit", "-q", "--amend", "--no-edit");
+    expect((await collect(payload))?.report).toContain("+ 2  // one");
+  });
+
+  test("a block upstream added and then removed does not hide the same block the turn writes", async () => {
+    base();
+    git("checkout", "-qb", "up");
+    writeFileSync(join(repo, "app.ts"), BLOCK);
+    git("add", "-A");
+    gitAt(OLD, "commit", "-qm", "add");
+    writeFileSync(join(repo, "app.ts"), "export {};\n");
+    git("add", "-A");
+    gitAt(OLD, "commit", "-qm", "remove");
+    git("checkout", "-q", "-");
+    await snapshot(payload);
+    git("merge", "-q", "--ff-only", "up");
+    await Bun.write(join(repo, "app.ts"), BLOCK);
+    expect((await collect(payload))?.report).toContain("+ 2  // one");
+  });
+
+  test("a comment a fast-forward pull brings in is not reported", async () => {
+    base();
+    upstream();
+    await snapshot(payload);
+    git("merge", "-q", "--ff-only", "up");
+    expect(await collect(payload)).toBeNull();
+  });
+
+  test("a comment a merge brings in is not reported, but one the turn adds beside it is", async () => {
+    base();
+    upstream();
+    await snapshot(payload);
+    git("merge", "-q", "--no-ff", "--no-edit", "up");
+    await Bun.write(join(repo, "mine.ts"), BLOCK);
+    const report = (await collect(payload))?.report ?? "";
+    expect(report).toContain("in mine.ts");
+    expect(report).not.toContain("in app.ts");
   });
 });
 
