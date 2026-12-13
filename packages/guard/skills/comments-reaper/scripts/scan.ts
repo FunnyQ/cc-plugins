@@ -10,13 +10,13 @@
  * Prints a one-line summary and one `report <path> verdicts <path>` line per
  * shard, never a report. A file and its test always share a shard. Past
  * WAVE_SHARDS shards, a `wave N of M` line heads each group of at most
- * WAVE_SHARDS reports. `--workflow` prints only the shard count, the scan
- * directory and a flightdeck graph for reap.workflow.js.
+ * WAVE_SHARDS reports. `--workflow` prints instead the shard count, the scan
+ * directory, a flightdeck graph, the Workflow args, and reap.workflow.js itself.
  */
 
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import {
   flaggedBlocks,
   formatReason,
@@ -182,6 +182,23 @@ export function writeDeck(
   return dir;
 }
 
+export function dispatchRoot(configDir: string): string | null {
+  try {
+    const installed = JSON.parse(
+      readFileSync(
+        join(configDir, "plugins", "installed_plugins.json"),
+        "utf8",
+      ),
+    ) as { plugins?: Record<string, { installPath?: string }[]> };
+    return (
+      installed.plugins?.["dispatch@q-lab-marketplace"]?.[0]?.installPath ??
+      null
+    );
+  } catch {
+    return null;
+  }
+}
+
 if (import.meta.main) {
   const workflow = process.argv.includes("--workflow");
   const paths = process.argv.slice(2).filter((a) => a !== "--workflow");
@@ -211,6 +228,30 @@ if (import.meta.main) {
     const deck = writeDeck(dataHome, root, basename(dir), out.reports.length);
     console.log(`shards ${out.reports.length} in ${dir}`);
     console.log(deck ? `deck ${deck}` : "deck none: over 99 shards");
+    const dispatch = dispatchRoot(
+      process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"),
+    );
+    const trail = dispatch && deck;
+    if (trail) {
+      console.log(
+        `flightdeck bun "${dispatch}/skills/autopilot/scripts/flightdeck.ts" --plan "${deck}"`,
+      );
+    }
+    const args = {
+      root,
+      dir,
+      shards: out.reports.length,
+      skillDir: dirname(import.meta.dir),
+      flightlog: trail
+        ? `${dispatch}/skills/flightplan/scripts/flightlog.ts`
+        : null,
+      deck: trail ? deck : null,
+    };
+    console.log(`args ${JSON.stringify(args)}`);
+    console.log("script");
+    console.log(
+      readFileSync(join(import.meta.dir, "reap.workflow.js"), "utf8"),
+    );
     process.exit(0);
   }
   const waves = Math.ceil(out.reports.length / WAVE_SHARDS);

@@ -189,6 +189,69 @@ describe("writeDeck", () => {
     expect(lines.some((l) => l.startsWith("report "))).toBe(false);
   });
 
+  const runWorkflow = (env: Record<string, string>) => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), "reaper-deck-")));
+    const config = realpathSync(mkdtempSync(join(tmpdir(), "reaper-config-")));
+    const out = Bun.spawnSync(
+      ["bun", join(import.meta.dir, "scan.ts"), "--workflow", "src"],
+      {
+        cwd: repo,
+        stdout: "pipe",
+        env: {
+          ...process.env,
+          XDG_DATA_HOME: home,
+          CLAUDE_CONFIG_DIR: config,
+          ...env,
+        },
+      },
+    ).stdout.toString();
+    return { out, config };
+  };
+  const argsOf = (out: string) =>
+    JSON.parse(/^args (.*)$/m.exec(out)![1]!) as Record<string, unknown>;
+
+  test("--workflow prints the Workflow args and script, so the caller reads no other file", () => {
+    const { out } = runWorkflow({});
+    const args = argsOf(out);
+    expect(args).toMatchObject({
+      root: repo,
+      shards: 1,
+      skillDir: join(import.meta.dir, ".."),
+      flightlog: null,
+      deck: null,
+    });
+    expect(String(args.dir)).toStartWith(scanRoot());
+    expect(out).not.toContain("flightdeck bun");
+    expect(out.split(/^script$/m)[1]!.trim()).toBe(
+      readFileSync(join(import.meta.dir, "reap.workflow.js"), "utf8").trim(),
+    );
+  });
+
+  test("--workflow with dispatch installed prints the flightdeck command and its trail paths", () => {
+    const config = realpathSync(mkdtempSync(join(tmpdir(), "reaper-config-")));
+    mkdirSync(join(config, "plugins"));
+    writeFileSync(
+      join(config, "plugins", "installed_plugins.json"),
+      JSON.stringify({
+        version: 2,
+        plugins: {
+          "dispatch@q-lab-marketplace": [
+            { scope: "user", installPath: "/dispatch" },
+          ],
+        },
+      }),
+    );
+    const { out } = runWorkflow({ CLAUDE_CONFIG_DIR: config });
+    const args = argsOf(out);
+    expect(args.flightlog).toBe(
+      "/dispatch/skills/flightplan/scripts/flightlog.ts",
+    );
+    expect(String(args.deck)).toContain("comments-reaper-scan-");
+    expect(out).toContain(
+      `flightdeck bun "/dispatch/skills/autopilot/scripts/flightdeck.ts" --plan "${args.deck}"`,
+    );
+  });
+
   test("past 99 shards writes no deck, since a flightdeck ref holds two digits", () => {
     const home = realpathSync(mkdtempSync(join(tmpdir(), "reaper-deck-")));
     expect(writeDeck(home, repo, "scan-big", 100)).toBeNull();

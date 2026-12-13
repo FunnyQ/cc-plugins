@@ -45,21 +45,7 @@ Spawn reviewers that did not write the comments. Act on the verdicts they return
 
 ## Workflow run
 
-The scan prints `shards <N> in <dir>` and `deck <path>` (or `deck none`). A workflow then reviews and applies every shard, so no report or verdict reaches this conversation.
+The scan prints `shards <N> in <dir>`, a `deck` line, a `flightdeck <command>` line when dispatch is installed, an `args <json>` line, and, after a `script` line, the workflow script. A workflow then reviews and applies every shard, so no report or verdict reaches this conversation.
 
-1. Read `installPath` of `dispatch@q-lab-marketplace` from `~/.claude/plugins/installed_plugins.json`. With it and a `deck <path>` line, open flightdeck:
-
-   ```bash
-   bun "<installPath>/skills/autopilot/scripts/flightdeck.ts" --plan "<deck path>"
-   ```
-
-   Without dispatch or a deck, skip this step and pass `flightlog` and `deck` as `null` below.
-
-2. Read `{SKILL_DIR}/scripts/reap.workflow.js` and call Workflow with its full text as `script`, not as `scriptPath`, which refuses a file outside the working directory. Pass these `args`, every path absolute:
-
-   ```json
-   { "root": "<repository root>", "dir": "<dir>", "shards": <N>, "skillDir": "{SKILL_DIR}",
-     "flightlog": "<installPath>/skills/flightplan/scripts/flightlog.ts", "deck": "<deck path>" }
-   ```
-
-3. Report as in step 6 from the returned counts and `open` list. Name the count of `failed` shards when it is not 0.
+1. Call Workflow with the text after the `script` line as `script` and the JSON of the `args` line as `args`. Pass the text, not a `scriptPath`, which refuses a file outside the working directory. When the scan printed a `flightdeck` line, run its command with Bash in the same message.
+2. Report as in step 6 from the returned counts and `open` list. Name the count of `failed` shards when it is not 0.
