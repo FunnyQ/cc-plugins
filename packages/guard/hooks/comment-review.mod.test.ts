@@ -1,6 +1,6 @@
 import type { On } from "claude-code";
 import { expect, mock, test } from "claude-code/testing";
-import { CLEAN, MARK } from "./reviewer.ts";
+import { MARK } from "./reviewer.ts";
 
 const REPORT = "🧹 comment-sweep: 1 comment block(s), 3 lines, in app.ts.";
 const turn = { turnId: "t", text: "go" };
@@ -218,7 +218,7 @@ test("a running reviewer stays pinned under the prompt until it answers", async 
   await $.turn.start(turn);
   await $.turn.complete(end);
   expect(w.statuses).toEqual([`${MARK}: reviewing 1 comment block(s)…`]);
-  await $.turn.complete({ ...end, agentId: "r1", answer: CLEAN });
+  await $.turn.complete({ ...end, agentId: "r1", answer: "CLEAN" });
   expect(w.statuses.at(-1)).toBeUndefined();
 });
 
@@ -240,8 +240,34 @@ test("a reviewer that keeps every line submits nothing", async ($, on) => {
   const w = world(on, { report: REPORT });
   await $.turn.start(turn);
   await $.turn.complete(end);
-  await $.turn.complete({ ...end, agentId: "r1", answer: CLEAN });
+  await $.turn.complete({ ...end, agentId: "r1", answer: "CLEAN" });
   expect(w.submitted).toHaveLength(0);
+});
+
+test("a reviewer that lists every line as KEEP submits nothing", async ($, on) => {
+  const w = world(on, { report: REPORT });
+  await $.turn.start(turn);
+  await $.turn.complete(end);
+  await $.turn.complete({
+    ...end,
+    agentId: "r1",
+    answer: "app.ts:2 KEEP — vendor quirk\napp.ts:3 KEEP — measured",
+  });
+  expect(w.submitted).toHaveLength(0);
+});
+
+test("only the DELETE and MUST KILL verdicts reach the main agent", async ($, on) => {
+  const w = world(on, { report: REPORT });
+  await $.turn.start(turn);
+  await $.turn.complete(end);
+  await $.turn.complete({
+    ...end,
+    agentId: "r1",
+    answer: "app.ts:2 KEEP — vendor quirk\napp.ts:3 DELETE — restates",
+  });
+  expect(w.submitted).toHaveLength(1);
+  expect(w.submitted[0]).toContain("app.ts:3 DELETE — restates");
+  expect(w.submitted[0]).not.toContain("vendor quirk");
 });
 
 test("another agent's turn end is not mistaken for the reviewer's", async ($, on) => {

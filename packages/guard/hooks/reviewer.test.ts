@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { CLEAN, promptBody } from "./reviewer.ts";
+import { actionable, promptBody } from "./reviewer.ts";
 
 const agentFile = await Bun.file(
   `${import.meta.dir}/../agents/comments-reaper.md`,
@@ -15,8 +15,24 @@ test("the reviewer is told to skip a + line that is not a comment", () => {
   expect(promptBody(agentFile)).toContain("not a comment");
 });
 
-test("the agent file's all-clear reply is the one the mod matches", () => {
-  expect(promptBody(agentFile)).toContain(
-    `your verdicts are exactly: ${CLEAN}`,
-  );
+test("only DELETE and MUST KILL verdict lines are actionable", () => {
+  expect(
+    actionable(
+      [
+        "app.ts:2 KEEP — vendor quirk",
+        "app.ts:3 DELETE — restates `total`",
+        "src/a b.ts:9-12 MUST KILL parse test — pins the order",
+        "CLEAN",
+      ].join("\n"),
+    ),
+  ).toEqual([
+    "app.ts:3 DELETE — restates `total`",
+    "src/a b.ts:9-12 MUST KILL parse test — pins the order",
+  ]);
+});
+
+test("a KEEP whose reason names another line's DELETE stays a KEEP", () => {
+  expect(
+    actionable("app.ts:2 KEEP — unlike app.ts:4 DELETE, it says why"),
+  ).toEqual([]);
 });

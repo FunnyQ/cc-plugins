@@ -6,7 +6,7 @@
 
 import type { EngineInterface, Register } from "claude-code";
 import {
-  CLEAN,
+  actionable,
   deliverPrompt,
   MARK,
   promptBody,
@@ -117,10 +117,10 @@ export const register: Register = (on) => {
       if (agents.find((a) => a.id === e.agentId)?.type !== AGENT) return ran;
       await $.state.set(REVIEW, null);
       $.ui.status(undefined);
-      const verdicts = e.answer.trim();
-      if (e.reason !== "answer" || !verdicts || verdicts === CLEAN) return ran;
+      const verdicts = actionable(e.answer);
+      if (e.reason !== "answer" || verdicts.length === 0) return ran;
       // Not awaited: it resolves only once the queued turn starts.
-      void $.prompt.submit({ text: deliverPrompt(verdicts) });
+      void $.prompt.submit({ text: deliverPrompt(verdicts.join("\n")) });
       return ran;
     }
 

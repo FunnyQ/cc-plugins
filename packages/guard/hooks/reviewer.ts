@@ -8,7 +8,14 @@
 // The delivery turn's text carries it, which is how the mod knows a turn is its own; `includes`, since a plugin's prompt may arrive framed.
 export const MARK = "🔎 comment-reviewer";
 
-export const CLEAN = "CLEAN";
+const ACTIONABLE = /^[^\s:][^:]*:\d+(?:-\d+)? (?:DELETE|MUST KILL)\b/;
+
+export function actionable(verdicts: string): string[] {
+  return verdicts
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => ACTIONABLE.test(line));
+}
 
 export function promptBody(agentFile: string): string {
   return agentFile.replace(/^---\n[\s\S]*?\n---\n/, "").trim();
