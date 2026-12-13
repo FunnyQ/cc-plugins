@@ -15,12 +15,11 @@ function trail(n, role) {
   const log = `bun ${flightlog} log ${file} --task ${ref} --role ${role} --attempt 1 --agent "${label}"`;
   const state = (s) =>
     `bun ${flightlog} state ${file} --task ${ref} --state ${s} --agent "${label}"`;
+  const end = `${log} --phase end --message "<one-line outcome>"`;
   return {
     label,
-    open: `This run's identifier is ${runId} .\nBefore anything else, run with Bash:\n${log} --phase start\n\n`,
-    close: (when) =>
-      `\n\nLast, run with Bash:\n${log} --phase end --message "<one-line outcome>"\n` +
-      when(state),
+    open: `This run's identifier is ${runId} .\nIn the same message as your first Read, run with Bash:\n${log} --phase start\n\n`,
+    close: (when) => "\n\n" + when(end, state),
   };
 }
 
@@ -47,8 +46,8 @@ const review = async (n) => {
     `Write your verdicts to ${dir}/verdicts-${n}.txt. ` +
     `Paths in the report are relative to the repository root, ${root}.` +
     t.close(
-      (state) =>
-        `Then, only when every verdict is KEEP or CLEAN, run:\n${state("done")}\nRun no other Bash command.`,
+      (end, state) =>
+        `In the same message as your Write of the verdicts, run with Bash, when every verdict is KEEP or CLEAN:\n${end} && ${state("done")}\nOtherwise run:\n${end}\nRun no other Bash command.`,
     );
   const opts = {
     label: t.label,
@@ -70,8 +69,8 @@ const apply = (counts, n) => {
       `Edit only the files the report names and their tests. Never stash or commit. ` +
       `Return each open MUST KILL as its verdict line.` +
       t.close(
-        (state) =>
-          `Then run ${state("done")} --message "<n> open MUST KILL", or with no --message when nothing is open.`,
+        (end, state) =>
+          `Last, run with Bash:\n${end} && ${state("done")} --message "<n> open MUST KILL"\nLeave out that final --message when nothing is open.`,
       ),
     {
       label: t.label,

@@ -65,6 +65,24 @@ test("each prompt carries the flightdeck join key and the run id at a boundary",
   expect(fix.opts).toMatchObject({ model: "opus", effort: "low" });
 });
 
+test("each agent's trail rides two Bash calls: the start beside its first read, the end chained to its state", async () => {
+  const { calls } = await run(ARGS, (c) =>
+    String(c.opts.label).startsWith("verify")
+      ? { delete: 1, mustKill: 0 }
+      : { deleted: 1, fixed: 0, rejected: 0, open: [] },
+  );
+  for (const label of ["verify:shard/01#1", "fix:shard/01#1"]) {
+    const prompt = calls.find((c) => c.opts.label === label)!.prompt;
+    expect(prompt.match(/run with Bash/g)).toHaveLength(2);
+    expect(prompt).toMatch(
+      /same message as your first Read[^\n]*\n[^\n]*--phase start/,
+    );
+    expect(prompt).toMatch(/--phase end --message "[^"]*" && bun \S+ state /);
+  }
+  const review = calls.find((c) => c.opts.label === "verify:shard/01#1")!;
+  expect(review.prompt).toContain("same message as your Write of the verdicts");
+});
+
 test("an applier marks its shard done even with open MUST KILLs, since the result lists them", async () => {
   const { calls } = await run(ARGS, (c) =>
     String(c.opts.label).startsWith("verify")
