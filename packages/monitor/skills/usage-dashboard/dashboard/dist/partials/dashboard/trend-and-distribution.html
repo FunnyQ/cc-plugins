@@ -1,7 +1,10 @@
 <section class="row activity-row">
   <div class="panel wide trend-command-panel">
     <div class="panel-head">
-      <h2>{{ trendChartTitle }}</h2>
+      <h2>
+        {{ trendChartTitle }}
+        <span v-if="trendByDevice" class="muted by-device">by device</span>
+      </h2>
       <div class="trend-controls">
         <div class="segmented-control" aria-label="Daily trend model scope">
           <button

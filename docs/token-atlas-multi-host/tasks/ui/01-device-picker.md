@@ -9,7 +9,7 @@
 >
 > **Depends on**: engine/03
 > **Blocks**: review/01
-> **Status**: todo
+> **Status**: done
 
 ## Goal
 
@@ -87,28 +87,28 @@ Every new element carries `v-if="hasHosts"` (or a getter that implies it). With 
 
 ## Acceptance criteria
 
-- [ ] With a two-host stats fixture (local + one remote), `hostOptions` is All plus the two hosts, local first (test in `dashboard-app.test.ts`).
-- [ ] With a fixture lacking `hosts`, `hasHosts` is false, `hostKey` resets to `"all"`, and `refresh()` fetches exactly `/api/stats` (test stubs `fetch` and records URLs).
-- [ ] With `hostKey` set to a remote id, `refresh()` fetches `/api/stats?host=<encoded id>`; a pseudo-host id `unattributed:a,b` is URL-encoded (test).
-- [ ] A response whose `hosts[]` no longer contains the saved `hostKey`, or a 400 `unknown host`, resets `hostKey` to `"all"` and refetches once, without setting `error` (test).
-- [ ] `onHostChange` called while a request for the previous host is in flight ends with `stats` from the new host's response, and the stale response is never applied (test with a deferred `fetch` stub).
-- [ ] `isHostStale`: local → false; `lastSuccessMs: null` → true; 14 min ago → false; 16 min ago → true (test with a fixed `Date.now`).
-- [ ] With no live sessions, an applied `refresh()` response sets `nowTick` to the current `Date.now()` (test: advance the stubbed clock, refresh, read `nowTick`).
-- [ ] The stacked trend builds one dataset per host from `dailyByHost` (missing pairs → 0) only when `hasHosts`, `hostKey === "all"`, cost mode and a daily range; otherwise the per-model datasets are unchanged (test the dataset builder, factored out of `renderTrend()` as a pure function on the app).
-- [ ] `hostKey` round-trips through `savePrefs` / `normalizePrefs` (test).
-- [ ] With a one-host payload (no `hosts`), `hasHosts` is false, `hostOptions` is empty, and no host-related getter (`hostSyncLabel`, the per-host dataset builder, the "This machine only" condition) produces output (test in `dashboard-app.test.ts`).
-- [ ] (debrief) Every new element in the four partials under `dist/partials/dashboard/` sits inside an element carrying `v-if="hasHosts"` or a condition that includes it; with one host the rendered DOM holds no picker, chip or "This machine only" node.
-- [ ] No new colour literal in `controls-and-charts.css`: `git diff -U0 -- packages/monitor/skills/usage-dashboard/dashboard/dist/styles/controls-and-charts.css | rg "^\+.*(:\s*#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|oklch\(|color-mix\()"` prints nothing.
-- [ ] (debrief) With a real two-or-three-host payload, in both light and dark themes, check the device picker, the host chips (stale badge included), the stacked daily chart and the "This machine only" labels: each renders legibly with no overlap or clipping; with one host the dashboard looks exactly as before.
+- [x] With a two-host stats fixture (local + one remote), `hostOptions` is All plus the two hosts, local first (test in `dashboard-app.test.ts`).
+- [x] With a fixture lacking `hosts`, `hasHosts` is false, `hostKey` resets to `"all"`, and `refresh()` fetches exactly `/api/stats` (test stubs `fetch` and records URLs).
+- [x] With `hostKey` set to a remote id, `refresh()` fetches `/api/stats?host=<encoded id>`; a pseudo-host id `unattributed:a,b` is URL-encoded (test).
+- [x] A response whose `hosts[]` no longer contains the saved `hostKey`, or a 400 `unknown host`, resets `hostKey` to `"all"` and refetches once, without setting `error` (test).
+- [x] `onHostChange` called while a request for the previous host is in flight ends with `stats` from the new host's response, and the stale response is never applied (test with a deferred `fetch` stub).
+- [x] `isHostStale`: local → false; `lastSuccessMs: null` → true; 14 min ago → false; 16 min ago → true (test with a fixed `Date.now`).
+- [x] With no live sessions, an applied `refresh()` response sets `nowTick` to the current `Date.now()` (test: advance the stubbed clock, refresh, read `nowTick`).
+- [x] The stacked trend builds one dataset per host from `dailyByHost` (missing pairs → 0) only when `hasHosts`, `hostKey === "all"`, cost mode and a daily range; otherwise the per-model datasets are unchanged (test the dataset builder, factored out of `renderTrend()` as a pure function on the app).
+- [x] `hostKey` round-trips through `savePrefs` / `normalizePrefs` (test).
+- [x] With a one-host payload (no `hosts`), `hasHosts` is false, `hostOptions` is empty, and no host-related getter (`hostSyncLabel`, the per-host dataset builder, the "This machine only" condition) produces output (test in `dashboard-app.test.ts`).
+- [x] (debrief) Every new element in the four partials under `dist/partials/dashboard/` sits inside an element carrying `v-if="hasHosts"` or a condition that includes it; with one host the rendered DOM holds no picker, chip or "This machine only" node.
+- [x] No new colour literal in `controls-and-charts.css`: `git diff -U0 -- packages/monitor/skills/usage-dashboard/dashboard/dist/styles/controls-and-charts.css | rg "^\+.*(:\s*#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|oklch\(|color-mix\()"` prints nothing.
+- [x] (debrief) With a real two-or-three-host payload, in both light and dark themes, check the device picker, the host chips (stale badge included), the stacked daily chart and the "This machine only" labels: each renders legibly with no overlap or clipping; with one host the dashboard looks exactly as before.
 
 ## Verification
 
-- [ ] `bun test packages/monitor/skills/usage-dashboard/dashboard/dashboard-app.test.ts` passes.
-- [ ] `bun test packages/monitor/skills/usage-dashboard/contract/` passes (the golden suite pins the single-host payload; run `cargo build --release --manifest-path packages/monitor/cockpit-rs/Cargo.toml` first if the release binary is stale).
-- [ ] `bunx --bun tsc --noEmit` prints nothing.
-- [ ] `cd packages/monitor/cockpit-rs && cargo test` passes (no Rust change expected; guards against an accidental one).
-- [ ] `git diff --quiet -- packages/monitor/skills/usage-dashboard/dashboard/dist/index.html` exits 0 (no new sheet, no new link).
-- [ ] (debrief) Open the dashboard against a two-host setup and toggle the theme; in light and dark, the device picker, the host chips, the stacked daily chart and the "This machine only" labels each render legibly with no overlap or clipping.
+- [x] `bun test packages/monitor/skills/usage-dashboard/dashboard/dashboard-app.test.ts` passes.
+- [x] `bun test packages/monitor/skills/usage-dashboard/contract/` passes (the golden suite pins the single-host payload; run `cargo build --release --manifest-path packages/monitor/cockpit-rs/Cargo.toml` first if the release binary is stale).
+- [x] `bunx --bun tsc --noEmit` prints nothing.
+- [x] `cd packages/monitor/cockpit-rs && cargo test` passes (no Rust change expected; guards against an accidental one).
+- [x] `git diff --quiet -- packages/monitor/skills/usage-dashboard/dashboard/dist/index.html` exits 0 (no new sheet, no new link).
+- [x] (debrief) Open the dashboard against a two-host setup and toggle the theme; in light and dark, the device picker, the host chips, the stacked daily chart and the "This machine only" labels each render legibly with no overlap or clipping.
 
 ## Eval rubric
 

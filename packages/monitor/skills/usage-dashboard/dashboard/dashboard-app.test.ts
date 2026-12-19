@@ -169,3 +169,242 @@ test("the 24h session ledger leaves out temp-dir sessions too", () => {
   expect(app.filteredLedger.map((r: { id: string }) => r.id)).toEqual(["app"]);
   expect(app.rollingLedgerRows(1, 0)).toHaveLength(2);
 });
+
+const LOCAL = {
+  id: "L",
+  name: "Mac",
+  local: true,
+  lastSuccessMs: null,
+  error: null,
+};
+const REMOTE = {
+  id: "R",
+  name: "Box",
+  local: false,
+  lastSuccessMs: 0,
+  error: null,
+};
+const PSEUDO = {
+  id: "unattributed:a,b",
+  name: "Unattributed (A, B)",
+  local: false,
+  lastSuccessMs: null,
+  error: null,
+};
+
+type Reply = { status?: number; body: unknown };
+function stubFetch(reply: (url: string) => Reply | Promise<Reply>) {
+  const urls: string[] = [];
+  g.window.setTimeout = () => 0;
+  g.window.clearTimeout = () => {};
+  g.fetch = async (url: string) => {
+    urls.push(url);
+    const r = await reply(url);
+    const status = r.status ?? 200;
+    return { ok: status < 400, status, json: async () => r.body };
+  };
+  return urls;
+}
+
+function hostApp(prefs: Record<string, unknown> = {}) {
+  let stored = JSON.stringify(prefs);
+  g.localStorage = g.window.localStorage = {
+    getItem: () => stored,
+    setItem: (_k: string, v: string) => (stored = v),
+  };
+  const app = App();
+  app.$nextTick = async () => {};
+  return { app, saved: () => JSON.parse(stored) };
+}
+
+test("hostOptions is All plus every host, local first", () => {
+  const { app } = hostApp();
+  app.stats = { hosts: [REMOTE, LOCAL] };
+  expect(app.hasHosts).toBe(true);
+  expect(app.hostOptions.map((h: { id: string }) => h.id)).toEqual([
+    "all",
+    "L",
+    "R",
+  ]);
+});
+
+test("a payload without hosts resets a saved pick and fetches exactly /api/stats", async () => {
+  const { app, saved } = hostApp({ hostKey: "R" });
+  expect(app.hostKey).toBe("R");
+  const urls = stubFetch(() => ({ body: { daily: [] } }));
+  await app.refresh();
+  expect(urls).toEqual(["/api/stats"]);
+  expect(app.hasHosts).toBe(false);
+  expect(app.hostKey).toBe("all");
+  expect(saved().hostKey).toBe("all");
+  expect(app.hostOptions).toEqual([]);
+  expect(app.hostSyncLabel(REMOTE)).toBe("");
+  expect(app.trendByDevice).toBe(false);
+  app.trendMode = "cost";
+  app.rangeKey = "30";
+  expect(app.hostTrendDatasets(["2026-01-01"])).toBeNull();
+});
+
+test("a remote or pseudo-host pick fetches /api/stats?host=<encoded id>", async () => {
+  const { app } = hostApp();
+  const body = { hosts: [LOCAL, REMOTE, PSEUDO] };
+  const urls = stubFetch(() => ({ body }));
+  await app.refresh();
+  await app.onHostChange("R");
+  await app.onHostChange("unattributed:a,b");
+  expect(urls).toEqual([
+    "/api/stats",
+    "/api/stats?host=R",
+    "/api/stats?host=unattributed%3Aa%2Cb",
+  ]);
+});
+
+test("a saved pick listed by the first payload is fetched next", async () => {
+  const { app } = hostApp({ hostKey: "R" });
+  const urls = stubFetch(() => ({ body: { hosts: [LOCAL, REMOTE] } }));
+  await app.refresh();
+  expect(urls).toEqual(["/api/stats", "/api/stats?host=R"]);
+  expect(app.hostKey).toBe("R");
+});
+
+test("a removed host resets to all and refetches once without an error", async () => {
+  const { app } = hostApp();
+  let body: unknown = { hosts: [LOCAL, REMOTE] };
+  const urls = stubFetch(() => ({ body }));
+  await app.refresh();
+  body = { hosts: [LOCAL, PSEUDO], marker: 1 };
+  await app.onHostChange("R");
+  expect(urls).toEqual(["/api/stats", "/api/stats?host=R", "/api/stats"]);
+  expect(app.hostKey).toBe("all");
+  expect(app.error).toBeNull();
+  expect(app.stats.marker).toBe(1);
+});
+
+test("a 400 unknown host resets to all and refetches once without an error", async () => {
+  const { app } = hostApp();
+  const urls = stubFetch((url) =>
+    url.includes("host=")
+      ? { status: 400, body: { error: "unknown host" } }
+      : { body: { hosts: [LOCAL, REMOTE] } },
+  );
+  await app.refresh();
+  await app.onHostChange("R");
+  expect(urls).toEqual(["/api/stats", "/api/stats?host=R", "/api/stats"]);
+  expect(app.hostKey).toBe("all");
+  expect(app.error).toBeNull();
+});
+
+test("a host change during a request discards the stale response and fetches the new host", async () => {
+  const { app } = hostApp();
+  const hosts = [LOCAL, REMOTE, PSEUDO];
+  let release: () => void = () => {};
+  const urls = stubFetch((url) => {
+    if (url === "/api/stats?host=R") {
+      return new Promise<Reply>((resolve) => {
+        release = () => resolve({ body: { hosts, from: "R" } });
+      });
+    }
+    return { body: { hosts, from: url } };
+  });
+  await app.refresh();
+  const first = app.onHostChange("R");
+  await app.onHostChange("unattributed:a,b");
+  const seen: unknown[] = [];
+  const watch = setInterval(() => seen.push(app.stats.from), 0);
+  release();
+  await first;
+  clearInterval(watch);
+  expect(seen).not.toContain("R");
+  expect(app.stats.from).toBe("/api/stats?host=unattributed%3Aa%2Cb");
+  expect(urls.at(-1)).toBe("/api/stats?host=unattributed%3Aa%2Cb");
+  expect(app.hostKey).toBe("unattributed:a,b");
+});
+
+test("isHostStale flags remotes unsynced for over 15 minutes", () => {
+  const { app } = hostApp();
+  const now = 100 * 60_000;
+  app.nowTick = now;
+  expect(app.isHostStale(LOCAL)).toBe(false);
+  expect(app.isHostStale({ ...REMOTE, lastSuccessMs: null })).toBe(true);
+  expect(app.isHostStale({ ...REMOTE, lastSuccessMs: now - 14 * 60_000 })).toBe(
+    false,
+  );
+  expect(app.isHostStale({ ...REMOTE, lastSuccessMs: now - 16 * 60_000 })).toBe(
+    true,
+  );
+  expect(app.isHostStale(PSEUDO)).toBe(false);
+});
+
+test("hostSyncLabel names the machine, the sync age, never-synced and a truncated error", () => {
+  const { app } = hostApp();
+  app.stats = { hosts: [LOCAL, REMOTE] };
+  app.nowTick = 10 * 60_000;
+  expect(app.hostSyncLabel(LOCAL)).toBe("This machine");
+  expect(app.hostSyncLabel({ ...REMOTE, lastSuccessMs: 7 * 60_000 })).toBe(
+    "Synced 3 min ago",
+  );
+  expect(app.hostSyncLabel({ ...REMOTE, lastSuccessMs: null })).toBe(
+    "Never synced",
+  );
+  const long = "x".repeat(80);
+  expect(app.hostSyncLabel({ ...REMOTE, error: long }).length).toBe(40);
+});
+
+test("an applied response sets nowTick to the current time with no live session", async () => {
+  const { app } = hostApp();
+  stubFetch(() => ({ body: { daily: [] } }));
+  const realNow = Date.now;
+  try {
+    Date.now = () => 1_000;
+    app.nowTick = 0;
+    app.liveSessions = [];
+    Date.now = () => 5_000;
+    await app.refresh();
+    expect(app.nowTick).toBe(5_000);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test("the daily cost trend stacks one dataset per host only for all devices, cost and a daily range", () => {
+  const { app } = hostApp();
+  app.stats = {
+    hosts: [REMOTE, LOCAL, PSEUDO],
+    dailyByHost: {
+      "2026-01-01": { L: 1, R: 2 },
+      "2026-01-02": { "unattributed:a,b": 3 },
+    },
+  };
+  app.trendMode = "cost";
+  app.rangeKey = "30";
+  const sets = app.hostTrendDatasets(["2026-01-01", "2026-01-02"]);
+  expect(sets.map((s: { label: string }) => s.label)).toEqual([
+    "Mac",
+    "Box",
+    "Unattributed (A, B)",
+  ]);
+  expect(sets.map((s: { data: number[] }) => s.data)).toEqual([
+    [1, 0],
+    [2, 0],
+    [0, 3],
+  ]);
+  expect(new Set(sets.map((s: { color: string }) => s.color)).size).toBe(3);
+
+  app.trendMode = "tokens";
+  expect(app.hostTrendDatasets(["2026-01-01"])).toBeNull();
+  app.trendMode = "cost";
+  app.rangeKey = "24h";
+  expect(app.hostTrendDatasets(["2026-01-01"])).toBeNull();
+  app.rangeKey = "30";
+  app.hostKey = "R";
+  expect(app.hostTrendDatasets(["2026-01-01"])).toBeNull();
+});
+
+test("hostKey round-trips through savePrefs and normalizePrefs", () => {
+  const { app, saved } = hostApp();
+  app.hostKey = "unattributed:a,b";
+  app.savePrefs();
+  expect(saved().hostKey).toBe("unattributed:a,b");
+  expect(app.loadPrefs().hostKey).toBe("unattributed:a,b");
+  expect(hostApp({ hostKey: 7 }).app.hostKey).toBe("all");
+});

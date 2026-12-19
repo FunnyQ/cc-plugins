@@ -12,6 +12,7 @@ import {
   PROJECT_EXPORT_HEADERS,
   TOKEN_BUCKETS,
   colorFor,
+  OTHER_COLOR,
   cssVar,
   detectInitialTheme,
   enrichProjectRow,
@@ -27,6 +28,7 @@ import {
   providerLabel,
   saveStoredPrefs,
   saveStoredTheme,
+  seriesColor,
   shortModel,
 } from "./dashboard-utils.js";
 
@@ -41,13 +43,20 @@ const TEMP_PATH = /^(\/private)?\/(tmp|var\/folders)(\/|$)/;
 const RANGE_KEY_PULSE_HOLD_MS = 1_840;
 const LOADER_EXIT_MS = 800;
 const MIN_ELAPSED_PCT_FOR_PROJECTION = 5;
+const STALE_AFTER_MS = 15 * 60 * 1000;
+const PSEUDO_HOST_PREFIX = "unattributed:";
 
 async function fetchJsonWithTimeout(path, timeoutMs) {
   const ctrl = new AbortController();
   const timer = window.setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const res = await fetch(path, { signal: ctrl.signal });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+      const err = new Error(`HTTP ${res.status}`);
+      err.status = res.status;
+      err.body = await res.json().catch(() => null);
+      throw err;
+    }
     const data = await res.json();
     if (data.error) throw new Error(data.error);
     return data;
@@ -74,6 +83,7 @@ export function App() {
     rangeKey: initialPrefs.rangeKey ?? "24h",
     rangeOffset: 0,
     providerKey: initialPrefs.providerKey ?? "all",
+    hostKey: initialPrefs.hostKey ?? "all",
     trendMode: initialPrefs.trendMode ?? "tokens",
     trendModelScope: initialPrefs.trendModelScope ?? "all",
     topProjectMode: initialPrefs.topProjectMode ?? "tokens",
@@ -223,15 +233,35 @@ export function App() {
     async refresh(options = {}) {
       if (this.refreshInFlight) return;
       const quiet = options.quiet === true && this.stats;
+      const requestedHost = this.stats ? this.hostKey : "all";
+      let refetch = false;
       this.refreshInFlight = true;
       if (!quiet) this.loading = true;
       if (!quiet) this.error = null;
       try {
         const data = await fetchJsonWithTimeout(
-          "/api/stats",
+          requestedHost === "all"
+            ? "/api/stats"
+            : `/api/stats?host=${encodeURIComponent(requestedHost)}`,
           STATS_REFRESH_TIMEOUT_MS,
         );
+        const listed =
+          Array.isArray(data.hosts) &&
+          data.hosts.some((host) => host.id === this.hostKey);
+        if (this.hostKey !== "all" && !listed) {
+          this.hostKey = "all";
+          this.savePrefs();
+          if (requestedHost !== "all") {
+            refetch = true;
+            return;
+          }
+        }
+        if (requestedHost !== this.hostKey) {
+          refetch = true;
+          if (this.stats) return;
+        }
         this.stats = data;
+        this.nowTick = Date.now();
         this.ledgerEarliestByProvider = this.buildLedgerEarliestByProvider();
         this.dailyUsageIndexesByProvider =
           this.buildDailyUsageIndexesByProvider();
@@ -248,7 +278,16 @@ export function App() {
           }, LOADER_EXIT_MS);
         }
       } catch (err) {
-        if (quiet) {
+        if (
+          requestedHost !== this.hostKey ||
+          (err.status === 400 && err.body?.error === "unknown host")
+        ) {
+          if (requestedHost === this.hostKey) {
+            this.hostKey = "all";
+            this.savePrefs();
+          }
+          refetch = true;
+        } else if (quiet) {
           console.warn("Auto refresh failed", err);
         } else {
           this.error = err.message ?? String(err);
@@ -256,6 +295,7 @@ export function App() {
       } finally {
         this.refreshInFlight = false;
         if (!quiet) this.loading = false;
+        if (refetch) await this.refresh(options);
       }
     },
 
@@ -378,6 +418,82 @@ export function App() {
         this.rangeKeyPulse = null;
         this.rangeKeyPulseTimer = null;
       }, RANGE_KEY_PULSE_HOLD_MS);
+    },
+
+    onHostChange(id) {
+      this.hostKey = id;
+      this.savePrefs();
+      return this.refresh();
+    },
+
+    get hasHosts() {
+      return Array.isArray(this.stats?.hosts) && this.stats.hosts.length > 1;
+    },
+
+    get hostOptions() {
+      if (!this.hasHosts) return [];
+      const hosts = this.stats.hosts;
+      return [
+        { id: "all", name: "All devices" },
+        ...hosts.filter((host) => host.local),
+        ...hosts.filter((host) => !host.local),
+      ];
+    },
+
+    get hostChips() {
+      return this.hostOptions.filter(
+        (host) => host.id !== "all" && !host.id.startsWith(PSEUDO_HOST_PREFIX),
+      );
+    },
+
+    isHostStale(host) {
+      if (host.local || host.id.startsWith(PSEUDO_HOST_PREFIX)) return false;
+      return (
+        host.lastSuccessMs == null ||
+        this.nowTick - host.lastSuccessMs > STALE_AFTER_MS
+      );
+    },
+
+    hostSyncLabel(host) {
+      if (!this.hasHosts) return "";
+      if (host.local) return "This machine";
+      if (host.error) {
+        return host.error.length > 40
+          ? `${host.error.slice(0, 39)}…`
+          : host.error;
+      }
+      if (host.lastSuccessMs == null) return "Never synced";
+      const minutes = Math.max(
+        0,
+        Math.floor((this.nowTick - host.lastSuccessMs) / 60_000),
+      );
+      if (minutes < 1) return "Synced just now";
+      if (minutes < 60) return `Synced ${minutes} min ago`;
+      if (minutes < 1440) return `Synced ${Math.floor(minutes / 60)} h ago`;
+      return `Synced ${Math.floor(minutes / 1440)} d ago`;
+    },
+
+    get trendByDevice() {
+      return (
+        this.hasHosts &&
+        this.hostKey === "all" &&
+        this.trendMode === "cost" &&
+        this.rangeKey !== "24h"
+      );
+    },
+
+    hostTrendDatasets(labels) {
+      if (!this.trendByDevice) return null;
+      const byDay = this.stats.dailyByHost ?? {};
+      return this.hostOptions
+        .filter((host) => host.id !== "all")
+        .map((host, index) => ({
+          label: host.name,
+          data: labels.map((day) => byDay[day]?.[host.id] ?? 0),
+          color: host.id.startsWith(PSEUDO_HOST_PREFIX)
+            ? OTHER_COLOR
+            : seriesColor(index),
+        }));
     },
 
     onProviderChange(provider) {
@@ -1681,6 +1797,7 @@ export function App() {
     savePrefs() {
       saveStoredPrefs({
         providerKey: this.providerKey,
+        hostKey: this.hostKey,
         rangeKey: this.rangeKey,
         trendMode: this.trendMode,
         trendModelScope: this.trendModelScope,
@@ -2495,16 +2612,22 @@ export function App() {
       const chartGrid = cssVar("--chart-grid");
       const chartAxis = cssVar("--chart-axis");
 
-      const datasets = activeModels.map((m) => ({
-        label: shortModel(m),
-        provider: providerForModel(m),
-        data: trendBuckets.map((d) =>
-          isCost
-            ? (d.usageByModel?.[m]?.costUSD ?? 0)
-            : (d.tokensByModel?.[m] ?? 0),
-        ),
-        borderColor: colorFor(m),
-        backgroundColor: colorFor(m),
+      const series =
+        this.hostTrendDatasets(labels) ??
+        activeModels.map((m) => ({
+          label: shortModel(m),
+          provider: providerForModel(m),
+          data: trendBuckets.map((d) =>
+            isCost
+              ? (d.usageByModel?.[m]?.costUSD ?? 0)
+              : (d.tokensByModel?.[m] ?? 0),
+          ),
+          color: colorFor(m),
+        }));
+      const datasets = series.map(({ color, ...set }) => ({
+        ...set,
+        borderColor: color,
+        backgroundColor: color,
         borderWidth: 0,
         borderRadius: 3,
         borderSkipped: false,

@@ -500,3 +500,42 @@
     0 0 0 2px oklch(100% 0.005 50 / 0.04),
     0 0 0 1px color-mix(in oklch, var(--positive) 35%, transparent);
 }
+
+.host-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.host-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-glass);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.host-chip strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.host-chip.is-stale {
+  border-color: var(--warn);
+}
+
+.by-device {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.local-only {
+  margin-left: 6px;
+  font-size: 12px;
+}

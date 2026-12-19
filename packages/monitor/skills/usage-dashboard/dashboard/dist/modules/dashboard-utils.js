@@ -50,6 +50,9 @@ const OPENCODE_PALETTE = [
 ];
 
 const OTHER_COLOR = "oklch(64% 0.014 50)";
+function seriesColor(index) {
+  return CLAUDE_PALETTE[index % CLAUDE_PALETTE.length];
+}
 const CLAUDE_FAMILY_COLORS = {
   haiku: "oklch(78% 0.16 78)",
   sonnet: "oklch(66% 0.20 25)",
@@ -337,6 +340,9 @@ function normalizePrefs(raw) {
     }
     prefs.selectedModels = selectedModels;
   }
+  if (typeof raw.hostKey === "string" && raw.hostKey) {
+    prefs.hostKey = raw.hostKey;
+  }
   return prefs;
 }
 
@@ -399,6 +405,8 @@ function enrichProjectRow(p, value, claudeValue, codexValue, total, fmt) {
 export {
   loadChartJs,
   colorFor,
+  OTHER_COLOR,
+  seriesColor,
   fmtNum,
   fmtTokens,
   fmtUSD,

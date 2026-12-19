@@ -46,6 +46,16 @@
           </button>
         </div>
         <select
+          v-if="hasHosts"
+          v-model="hostKey"
+          @change="onHostChange(hostKey)"
+          aria-label="Device"
+        >
+          <option v-for="host in hostOptions" :key="host.id" :value="host.id">
+            {{ host.name }}
+          </option>
+        </select>
+        <select
           v-model="rangeKey"
           @change="onRangeChange"
           aria-label="Usage range"
@@ -87,6 +97,18 @@
           </div>
         </details>
       </div>
+    </div>
+    <div v-if="hasHosts" class="host-chips" aria-label="Device sync">
+      <span
+        v-for="host in hostChips"
+        :key="host.id"
+        class="host-chip"
+        :class="{ 'is-stale': isHostStale(host) }"
+        :title="host.error || null"
+      >
+        <strong>{{ host.name }}</strong>
+        <span>{{ hostSyncLabel(host) }}</span>
+      </span>
     </div>
     <div v-if="stats" class="hero-metric">
       <div class="hero-metric-label">

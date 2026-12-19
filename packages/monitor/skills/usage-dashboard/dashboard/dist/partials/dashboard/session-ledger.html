@@ -3,6 +3,7 @@
     <div>
       <h2>Session ledger</h2>
       <span class="muted">{{ ledgerSummaryLabel }}</span>
+      <span v-if="hasHosts" class="muted local-only">This machine only</span>
     </div>
     <div class="segmented-control" aria-label="Session ledger sort">
       <button
