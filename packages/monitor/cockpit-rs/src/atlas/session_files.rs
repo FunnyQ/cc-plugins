@@ -56,8 +56,10 @@ pub fn read_session_files() -> Vec<ClaudeSessionFile> {
     let Ok(entries) = std::fs::read_dir(super::paths::sessions_dir()) else {
         return Vec::new();
     };
+    let mut entries: Vec<_> = entries.flatten().collect();
+    entries.sort_by_key(|entry| entry.file_name());
     let mut out = Vec::new();
-    for entry in entries.flatten() {
+    for entry in entries {
         if !entry.file_name().to_string_lossy().ends_with(".json") {
             continue;
         }
@@ -101,6 +103,22 @@ mod tests {
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].session_id, "s");
         assert_eq!(files[0].kind, Some(Value::from("interactive")));
+    }
+
+    #[test]
+    fn reads_files_in_name_order() {
+        let env = TestEnv::new();
+        let dir = env.dir.path().join(".claude/sessions");
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["9", "1", "5"] {
+            std::fs::write(
+                dir.join(format!("{name}.json")),
+                format!(r#"{{"sessionId":"{name}","cwd":"/r","startedAt":5}}"#),
+            )
+            .unwrap();
+        }
+        let ids: Vec<String> = read_session_files().into_iter().map(|f| f.session_id).collect();
+        assert_eq!(ids, ["1", "5", "9"]);
     }
 
     fn read_one(text: &str) -> Vec<ClaudeSessionFile> {

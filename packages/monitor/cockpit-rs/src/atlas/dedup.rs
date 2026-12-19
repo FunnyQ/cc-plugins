@@ -2,12 +2,13 @@ use jiff::{Timestamp, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-// Same order as Bun's readdirSync: raw OS directory order, unsorted.
 pub fn walk_files(dir: &Path, ext: &str, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
-    for entry in entries.flatten() {
+    let mut entries: Vec<_> = entries.flatten().collect();
+    entries.sort_by_key(|entry| entry.file_name());
+    for entry in entries {
         let path = entry.path();
         let Ok(file_type) = entry.file_type() else {
             continue;
@@ -216,7 +217,7 @@ mod tests {
     }
 
     #[test]
-    fn walk_files_filters_by_extension_recursively() {
+    fn walk_files_filters_by_extension_recursively_in_name_order() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join("a/b")).unwrap();
         std::fs::write(dir.path().join("a/b/x.jsonl"), "").unwrap();
@@ -224,7 +225,6 @@ mod tests {
         std::fs::write(dir.path().join("z.json"), "").unwrap();
         let mut out = Vec::new();
         walk_files(dir.path(), ".jsonl", &mut out);
-        out.sort();
         assert_eq!(
             out,
             vec![dir.path().join("a/b/x.jsonl"), dir.path().join("y.jsonl")]
