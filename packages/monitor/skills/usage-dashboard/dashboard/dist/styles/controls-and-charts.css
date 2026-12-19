@@ -152,7 +152,7 @@
   max-width: min(420px, calc(100dvw - 36px));
   border-color: color-mix(in oklch, oklch(99% 0.005 60) 12%, transparent);
   border-radius: var(--radius-pill);
-  background: color-mix(in oklch, var(--surface) 22%, transparent);
+  background: color-mix(in oklch, var(--surface) 92%, transparent);
   -webkit-backdrop-filter: blur(22px);
   backdrop-filter: blur(22px);
   box-shadow:
@@ -171,7 +171,7 @@
 
 .floating-window-pill:not(:disabled):hover {
   border-color: color-mix(in oklch, oklch(99% 0.005 60) 20%, transparent);
-  background: color-mix(in oklch, var(--surface) 28%, transparent);
+  background: var(--surface);
   color: color-mix(in oklch, var(--accent) 42%, var(--text));
 }
 
@@ -527,6 +527,25 @@
 
 .host-chip.is-stale {
   border-color: var(--warn);
+}
+
+.host-chip-badge {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--warn);
+  color: oklch(25% 0.03 60);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.device-legend-item {
+  display: inline-flex;
+  color: var(--text);
+  font-size: var(--fs-base);
+  align-items: center;
+  gap: 6px;
 }
 
 .by-device {

@@ -12,7 +12,6 @@ import {
   PROJECT_EXPORT_HEADERS,
   TOKEN_BUCKETS,
   colorFor,
-  OTHER_COLOR,
   cssVar,
   detectInitialTheme,
   enrichProjectRow,
@@ -28,7 +27,6 @@ import {
   providerLabel,
   saveStoredPrefs,
   saveStoredTheme,
-  seriesColor,
   shortModel,
 } from "./dashboard-utils.js";
 
@@ -45,6 +43,8 @@ const LOADER_EXIT_MS = 800;
 const MIN_ELAPSED_PCT_FOR_PROJECTION = 5;
 const STALE_AFTER_MS = 15 * 60 * 1000;
 const PSEUDO_HOST_PREFIX = "unattributed:";
+const DEVICE_COLOR_VARS = ["--cyan", "--green", "--violet", "--blue"];
+const DEVICE_OTHER_VAR = "--chart-axis";
 
 async function fetchJsonWithTimeout(path, timeoutMs) {
   const ctrl = new AbortController();
@@ -482,18 +482,30 @@ export function App() {
       );
     },
 
-    hostTrendDatasets(labels) {
-      if (!this.trendByDevice) return null;
-      const byDay = this.stats.dailyByHost ?? {};
+    get hostSeries() {
       return this.hostOptions
         .filter((host) => host.id !== "all")
         .map((host, index) => ({
-          label: host.name,
-          data: labels.map((day) => byDay[day]?.[host.id] ?? 0),
-          color: host.id.startsWith(PSEUDO_HOST_PREFIX)
-            ? OTHER_COLOR
-            : seriesColor(index),
+          id: host.id,
+          name: host.name,
+          colorVar: host.id.startsWith(PSEUDO_HOST_PREFIX)
+            ? DEVICE_OTHER_VAR
+            : DEVICE_COLOR_VARS[index % DEVICE_COLOR_VARS.length],
         }));
+    },
+
+    hostTitle(host) {
+      return host.error || this.hostSyncLabel(host);
+    },
+
+    hostTrendDatasets(labels) {
+      if (!this.trendByDevice) return null;
+      const byDay = this.stats.dailyByHost ?? {};
+      return this.hostSeries.map((host) => ({
+        label: host.name,
+        data: labels.map((day) => byDay[day]?.[host.id] ?? 0),
+        colorVar: host.colorVar,
+      }));
     },
 
     onProviderChange(provider) {
@@ -2624,10 +2636,10 @@ export function App() {
           ),
           color: colorFor(m),
         }));
-      const datasets = series.map(({ color, ...set }) => ({
+      const datasets = series.map(({ color, colorVar, ...set }) => ({
         ...set,
-        borderColor: color,
-        backgroundColor: color,
+        borderColor: colorVar ? cssVar(colorVar) : color,
+        backgroundColor: colorVar ? cssVar(colorVar) : color,
         borderWidth: 0,
         borderRadius: 3,
         borderSkipped: false,

@@ -48,7 +48,16 @@
       <span class="trend-reference-line"></span>
       <span>{{ previousTrendLabel }}</span>
     </div>
-    <div v-if="trendModels.length" class="model-toggles">
+    <div v-if="trendByDevice" class="model-toggles device-legend">
+      <span v-for="h in hostSeries" :key="h.id" class="device-legend-item">
+        <span
+          class="dot"
+          :style="{ background: 'var(' + h.colorVar + ')' }"
+        ></span>
+        {{ h.name }}
+      </span>
+    </div>
+    <div v-else-if="trendModels.length" class="model-toggles">
       <label
         v-for="m in trendModels"
         :key="m"

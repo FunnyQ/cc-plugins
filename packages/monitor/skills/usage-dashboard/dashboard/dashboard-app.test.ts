@@ -388,7 +388,9 @@ test("the daily cost trend stacks one dataset per host only for all devices, cos
     [2, 0],
     [0, 3],
   ]);
-  expect(new Set(sets.map((s: { color: string }) => s.color)).size).toBe(3);
+  expect(new Set(sets.map((s: { colorVar: string }) => s.colorVar)).size).toBe(
+    3,
+  );
 
   app.trendMode = "tokens";
   expect(app.hostTrendDatasets(["2026-01-01"])).toBeNull();
@@ -398,6 +400,36 @@ test("the daily cost trend stacks one dataset per host only for all devices, cos
   app.rangeKey = "30";
   app.hostKey = "R";
   expect(app.hostTrendDatasets(["2026-01-01"])).toBeNull();
+});
+
+test("a device legend names every host with its own colour token, matching the chart datasets", () => {
+  const { app } = hostApp();
+  app.stats = { hosts: [REMOTE, LOCAL, PSEUDO], dailyByHost: {} };
+  const legend = app.hostSeries;
+  expect(legend.map((h: { name: string }) => h.name)).toEqual([
+    "Mac",
+    "Box",
+    "Unattributed (A, B)",
+  ]);
+  expect(
+    new Set(legend.map((h: { colorVar: string }) => h.colorVar)).size,
+  ).toBe(3);
+  app.trendMode = "cost";
+  app.rangeKey = "30";
+  expect(
+    app.hostTrendDatasets([]).map((s: { colorVar: string }) => s.colorVar),
+  ).toEqual(legend.map((h: { colorVar: string }) => h.colorVar));
+});
+
+test("a host chip title is never null: an error wins, else the sync label", () => {
+  const { app } = hostApp();
+  app.stats = { hosts: [LOCAL, REMOTE] };
+  app.nowTick = 10 * 60_000;
+  expect(app.hostTitle(LOCAL)).toBe("This machine");
+  expect(app.hostTitle({ ...REMOTE, lastSuccessMs: 7 * 60_000 })).toBe(
+    "Synced 3 min ago",
+  );
+  expect(app.hostTitle({ ...REMOTE, error: "boom" })).toBe("boom");
 });
 
 test("hostKey round-trips through savePrefs and normalizePrefs", () => {

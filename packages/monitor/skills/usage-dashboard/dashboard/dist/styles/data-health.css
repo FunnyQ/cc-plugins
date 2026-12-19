@@ -169,6 +169,7 @@
 
 .footer {
   margin-top: var(--s-22);
+  padding-bottom: 72px;
   color: var(--text-faint);
   font-size: var(--fs-sm);
   text-align: center;

@@ -104,10 +104,11 @@
         :key="host.id"
         class="host-chip"
         :class="{ 'is-stale': isHostStale(host) }"
-        :title="host.error || null"
+        :title="hostTitle(host)"
       >
         <strong>{{ host.name }}</strong>
         <span>{{ hostSyncLabel(host) }}</span>
+        <span v-if="isHostStale(host)" class="host-chip-badge">Stale</span>
       </span>
     </div>
     <div v-if="stats" class="hero-metric">
