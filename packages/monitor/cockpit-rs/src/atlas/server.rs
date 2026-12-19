@@ -1,5 +1,5 @@
 use super::model::{Ctx, now_ms};
-use super::{live, pricing, rollup_db, stats};
+use super::{export, host, live, measure, pricing, rollup_db, stats};
 use crate::server::{json_error, json_response, static_files};
 use crate::{paths, process_alive};
 use axum::Router;
@@ -9,6 +9,7 @@ use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde_json::{Number, Value, json};
 use std::future::Future;
+use std::net::SocketAddr;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
@@ -17,6 +18,8 @@ use std::time::Duration;
 use tokio::sync::OnceCell;
 
 const DEFAULT_PORT: u16 = 5938;
+
+const LISTEN_RETRY: Duration = Duration::from_secs(30);
 
 fn parse_port(args: &[String]) -> u16 {
     args.iter()
@@ -172,6 +175,15 @@ impl App {
 
 async fn dispatch(State(app): State<Arc<App>>, req: Request) -> Response {
     let path = req.uri().path();
+    if path == export::EXPORT_PATH && req.method() == Method::GET {
+        return export::handle(
+            app.ctx(),
+            req.headers(),
+            req.uri().query(),
+            measure::nudge_rollup,
+        )
+        .await;
+    }
     let result = if path == "/api/stats" {
         handle_stats(&app, req.headers()).await
     } else if path == "/api/live" {
@@ -273,6 +285,64 @@ async fn models_or_cached(
         .clone())
 }
 
+async fn export_only(State(app): State<Arc<App>>, req: Request) -> Response {
+    if req.uri().path() != export::EXPORT_PATH || req.method() != Method::GET {
+        return json_error(StatusCode::NOT_FOUND, "not found");
+    }
+    export::handle(
+        app.ctx(),
+        req.headers(),
+        req.uri().query(),
+        measure::nudge_rollup,
+    )
+    .await
+}
+
+fn listen_addr(config: &host::Config) -> Option<SocketAddr> {
+    let listen = config.listen.as_ref()?;
+    if !host::listen_token_valid(&listen.token) {
+        return None;
+    }
+    match listen.addr.parse() {
+        Ok(addr) => Some(addr),
+        Err(_) => {
+            eprintln!("atlas: cannot parse listen address {}", listen.addr);
+            None
+        }
+    }
+}
+
+async fn bind_with_retry(
+    addr: SocketAddr,
+    retry: Duration,
+    mut log: impl FnMut(String),
+) -> tokio::net::TcpListener {
+    let mut logged = false;
+    loop {
+        match tokio::net::TcpListener::bind(addr).await {
+            Ok(listener) => return listener,
+            Err(error) => {
+                if !logged {
+                    log(format!(
+                        "atlas: cannot listen on {addr}: {error} — retrying every {}s",
+                        retry.as_secs()
+                    ));
+                    logged = true;
+                }
+                tokio::time::sleep(retry).await;
+            }
+        }
+    }
+}
+
+async fn serve_export_listener(addr: SocketAddr, app: Arc<App>) {
+    let listener = bind_with_retry(addr, LISTEN_RETRY, |line| eprintln!("{line}")).await;
+    let router = Router::new().fallback(export_only).with_state(app);
+    if let Err(error) = axum::serve(listener, router).await {
+        eprintln!("atlas: {error}");
+    }
+}
+
 fn write_atlas_info(home: &Path, port: u16, root: &str) -> std::io::Result<()> {
     std::fs::create_dir_all(home)?;
     let info = json!({
@@ -310,6 +380,9 @@ async fn serve(port: u16, plugin_root: PathBuf, my_root: String, no_open: bool) 
         boot_id: uuid::Uuid::new_v4().simple().to_string(),
         stats: Mutex::new(None),
     });
+    if let Some(addr) = listen_addr(&host::load_config()) {
+        tokio::spawn(serve_export_listener(addr, app.clone()));
+    }
     let router = Router::new().fallback(dispatch).with_state(app);
     let url = format!("http://localhost:{port}");
     println!("Claude Stats Dashboard → {url}");
@@ -616,6 +689,51 @@ mod tests {
                 .unwrap();
             assert_eq!(given, ["x"]);
         });
+    }
+
+    #[test]
+    fn no_valid_listen_config_binds_no_second_socket() {
+        assert_eq!(listen_addr(&host::Config::default()), None);
+        let listen = |addr: &str, token: &str| host::Config {
+            listen: Some(host::Listen {
+                addr: addr.into(),
+                token: token.into(),
+            }),
+            ..host::Config::default()
+        };
+        let token = "a".repeat(64);
+        assert_eq!(listen_addr(&listen("127.0.0.1:5939", "short")), None);
+        assert_eq!(listen_addr(&listen("not an addr", &token)), None);
+        assert_eq!(
+            listen_addr(&listen("127.0.0.1:5939", &token)),
+            Some("127.0.0.1:5939".parse().unwrap())
+        );
+    }
+
+    #[test]
+    fn a_taken_listen_address_logs_once_and_binds_once_freed() {
+        let blocker = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = blocker.local_addr().unwrap();
+        let logs = Arc::new(Mutex::new(Vec::<String>::new()));
+        let sink = logs.clone();
+        runtime().block_on(async {
+            let bound = tokio::spawn(bind_with_retry(
+                addr,
+                Duration::from_millis(50),
+                move |line| sink.lock().unwrap().push(line),
+            ));
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            assert!(!bound.is_finished());
+            drop(blocker);
+            let listener = tokio::time::timeout(Duration::from_secs(5), bound)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(listener.local_addr().unwrap(), addr);
+        });
+        let logs = logs.lock().unwrap();
+        assert_eq!(logs.len(), 1, "{logs:?}");
+        assert!(logs[0].starts_with(&format!("atlas: cannot listen on {addr}: ")));
     }
 
     #[test]

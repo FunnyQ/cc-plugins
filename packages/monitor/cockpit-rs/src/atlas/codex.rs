@@ -85,20 +85,20 @@ pub(super) struct CodexTokenUsage {
 #[serde(rename_all = "camelCase")]
 pub(super) struct CodexTokenEvent {
     pub(super) timestamp_ms: i64,
-    usage: CodexTokenUsage,
+    pub(super) usage: CodexTokenUsage,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct CodexSessionSummary {
     pub(super) id: Option<String>,
-    timestamp_ms: i64,
-    cwd: String,
-    model: Option<String>,
+    pub(super) timestamp_ms: i64,
+    pub(super) cwd: String,
+    pub(super) model: Option<String>,
     pub(super) token_usage: Option<CodexTokenUsage>,
     pub(super) token_events: Vec<CodexTokenEvent>,
-    user_messages: i64,
-    tool_calls: i64,
+    pub(super) user_messages: i64,
+    pub(super) tool_calls: i64,
 }
 
 fn json_i64(value: &Value) -> Option<i64> {
@@ -369,11 +369,11 @@ fn prune_cache(db: &mut Connection, present: &Summaries) -> anyhow::Result<()> {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct IndexRow {
-    created_at: Option<i64>,
-    updated_at: Option<i64>,
-    cwd: Option<String>,
-    model: Option<String>,
-    tokens_used: Option<i64>,
+    pub(super) created_at: Option<i64>,
+    pub(super) updated_at: Option<i64>,
+    pub(super) cwd: Option<String>,
+    pub(super) model: Option<String>,
+    pub(super) tokens_used: Option<i64>,
 }
 
 pub(super) struct CodexThreadRow {
@@ -584,7 +584,14 @@ pub fn load(_ctx: &Ctx) -> anyhow::Result<CodexSource> {
         Err(_) => IndexMap::new(),
     };
     merge_archived(&mut threads, archived);
+    Ok(source_from_threads(&rows, &threads, walked_count))
+}
 
+pub(super) fn source_from_threads(
+    rows: &[CodexThreadRow],
+    threads: &IndexMap<String, Thread>,
+    walked_count: usize,
+) -> CodexSource {
     let mut usage = ProviderUsage::default();
     let mut project_activity: IndexMap<String, CodexProjectActivity> = IndexMap::new();
     let mut daily_activity: IndexMap<String, CodexDailyActivity> = IndexMap::new();
@@ -702,7 +709,7 @@ pub fn load(_ctx: &Ctx) -> anyhow::Result<CodexSource> {
         });
     }
 
-    for full_row in &rows {
+    for full_row in rows {
         if non_empty(full_row.rollout_path.as_deref()).is_some()
             || full_row
                 .id
@@ -757,7 +764,7 @@ pub fn load(_ctx: &Ctx) -> anyhow::Result<CodexSource> {
         });
     }
 
-    Ok(CodexSource {
+    CodexSource {
         usage,
         project_activity,
         daily_activity,
@@ -769,7 +776,80 @@ pub fn load(_ctx: &Ctx) -> anyhow::Result<CodexSource> {
         ledger,
         codex_session_file_count: walked_count,
         codex_thread_row_count: rows.len(),
-    })
+    }
+}
+
+fn record_i64(value: &Value, key: &str) -> Option<i64> {
+    value.get(key).and_then(Value::as_i64)
+}
+
+fn record_str(value: &Value, key: &str) -> Option<String> {
+    value.get(key).and_then(Value::as_str).map(str::to_owned)
+}
+
+fn record_token_usage(value: Option<&Value>) -> Option<CodexTokenUsage> {
+    value
+        .filter(|usage| usage.is_object())
+        .and_then(|usage| serde_json::from_value(usage.clone()).ok())
+}
+
+fn whole_seconds(ms: i64) -> Option<i64> {
+    (ms != 0 && ms % 1000 == 0).then_some(ms / 1000)
+}
+
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the stats merge rebuilds imported threads with it"
+    )
+)]
+pub(super) fn thread_from_record(id: &str, record: &Value) -> (CodexThreadRow, Thread) {
+    let session = record
+        .get("summary")
+        .filter(|summary| summary.is_object())
+        .map(|summary| CodexSessionSummary {
+            id: Some(id.to_owned()),
+            timestamp_ms: record_i64(summary, "timestampMs").unwrap_or(0),
+            cwd: record_str(summary, "cwd").unwrap_or_default(),
+            model: record_str(summary, "model"),
+            token_usage: record_token_usage(summary.get("tokenUsage")),
+            token_events: summary
+                .get("tokenEvents")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|event| {
+                    Some(CodexTokenEvent {
+                        timestamp_ms: record_i64(event, "timestampMs")?,
+                        usage: record_token_usage(event.get("usage"))?,
+                    })
+                })
+                .collect(),
+            user_messages: record_i64(summary, "userMessages").unwrap_or(0),
+            tool_calls: record_i64(summary, "toolCalls").unwrap_or(0),
+        });
+    let index = IndexRow {
+        created_at: record_i64(record, "createdMs").and_then(whole_seconds),
+        updated_at: record_i64(record, "updatedMs").and_then(whole_seconds),
+        cwd: record_str(record, "cwd"),
+        model: record_str(record, "model"),
+        tokens_used: record_i64(record, "tokensUsed"),
+    };
+    let row = CodexThreadRow {
+        id: Some(id.to_owned()),
+        rollout_path: None,
+        index: index.clone(),
+    };
+    let thread = Thread {
+        id: id.to_owned(),
+        row_id: Some(id.to_owned()),
+        index: Some(index),
+        session,
+        source: None,
+        files: Vec::new(),
+    };
+    (row, thread)
 }
 
 enum JsonRead {

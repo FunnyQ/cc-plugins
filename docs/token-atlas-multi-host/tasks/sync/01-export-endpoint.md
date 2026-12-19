@@ -10,7 +10,7 @@
 >
 > **Depends on**: engine/01, engine/02, mod/01
 > **Blocks**: sync/02, engine/03
-> **Status**: todo
+> **Status**: done
 
 ## Goal
 
@@ -226,27 +226,27 @@ Cases:
 
 ## Acceptance criteria
 
-- [ ] Missing or wrong token → 401 `{"error":"unauthorized"}`, on both listeners; no `listen` config or a token that is not 64 hex characters → 401 always.
-- [ ] Auth runs before the backfill gate: a tokenless request during backfill gets 401, an authorized one gets 503 `{"error":"backfill pending"}`.
-- [ ] `since` returns only rows with `seq > since` (`full: false`), including an old hour ingested late; a generation mismatch, a missing generation, or `since > request_seq` returns every row with `full: true`.
-- [ ] `cursor` equals `meta.request_seq` (0 when unset) and is read in the same read transaction as the rows.
-- [ ] Every exported project path is home-relative; `marks` hold only the local host's marks; nothing is read from `hosts/*.db`.
-- [ ] Codex `record` objects carry exactly `createdMs, updatedMs, cwd, model, tokensUsed, summary`; no title, rollout path or message text appears anywhere in the payload; a thread whose id contains `/` or `\` is not exported (unit test in `export.rs`).
-- [ ] No `listen` config → no socket beyond 127.0.0.1; with `listen.addr` set, that socket serves `/api/export` only (other paths 404); a failed bind logs once, keeps 127.0.0.1 serving and retries every 30 s.
-- [ ] A token removed from config stops exports at once without a restart (contract test: second request on the same server → 401).
-- [ ] `codex::thread_from_record(id, record)` rebuilds a `(CodexThreadRow, Thread)` whose re-projection equals the original `record` (unit test).
-- [ ] `codex::load` output is unchanged after `source_from_threads` is extracted (golden suite green).
-- [ ] `mod.rs` gains only `pub mod export;`.
+- [x] Missing or wrong token → 401 `{"error":"unauthorized"}`, on both listeners; no `listen` config or a token that is not 64 hex characters → 401 always.
+- [x] Auth runs before the backfill gate: a tokenless request during backfill gets 401, an authorized one gets 503 `{"error":"backfill pending"}`.
+- [x] `since` returns only rows with `seq > since` (`full: false`), including an old hour ingested late; a generation mismatch, a missing generation, or `since > request_seq` returns every row with `full: true`.
+- [x] `cursor` equals `meta.request_seq` (0 when unset) and is read in the same read transaction as the rows.
+- [x] Every exported project path is home-relative; `marks` hold only the local host's marks; nothing is read from `hosts/*.db`.
+- [x] Codex `record` objects carry exactly `createdMs, updatedMs, cwd, model, tokensUsed, summary`; no title, rollout path or message text appears anywhere in the payload; a thread whose id contains `/` or `\` is not exported (unit test in `export.rs`).
+- [x] No `listen` config → no socket beyond 127.0.0.1; with `listen.addr` set, that socket serves `/api/export` only (other paths 404); a failed bind logs once, keeps 127.0.0.1 serving and retries every 30 s.
+- [x] A token removed from config stops exports at once without a restart (contract test: second request on the same server → 401).
+- [x] `codex::thread_from_record(id, record)` rebuilds a `(CodexThreadRow, Thread)` whose re-projection equals the original `record` (unit test).
+- [x] `codex::load` output is unchanged after `source_from_threads` is extracted (golden suite green).
+- [x] `mod.rs` gains only `pub mod export;`.
 
 ## Verification
 
-- [ ] `cd packages/monitor/cockpit-rs && cargo test`
-- [ ] `cd packages/monitor/cockpit-rs && cargo test export::` — the new unit tests run and pass.
-- [ ] `cargo build --release --manifest-path packages/monitor/cockpit-rs/Cargo.toml`
-- [ ] `bun test packages/monitor/skills/usage-dashboard/contract/` — includes `export.contract.test.ts` and the unchanged golden suite.
-- [ ] `bunx --bun tsc --noEmit` prints nothing.
-- [ ] `rg -n "pub mod export;" packages/monitor/cockpit-rs/src/atlas/mod.rs` finds the line.
-- [ ] `rg -n "fn source_from_threads|fn thread_from_record" packages/monitor/cockpit-rs/src/atlas/codex.rs` finds both functions.
+- [x] `cd packages/monitor/cockpit-rs && cargo test`
+- [x] `cd packages/monitor/cockpit-rs && cargo test export::` — the new unit tests run and pass.
+- [x] `cargo build --release --manifest-path packages/monitor/cockpit-rs/Cargo.toml`
+- [x] `bun test packages/monitor/skills/usage-dashboard/contract/` — includes `export.contract.test.ts` and the unchanged golden suite.
+- [x] `bunx --bun tsc --noEmit` prints nothing.
+- [x] `rg -n "pub mod export;" packages/monitor/cockpit-rs/src/atlas/mod.rs` finds the line.
+- [x] `rg -n "fn source_from_threads|fn thread_from_record" packages/monitor/cockpit-rs/src/atlas/codex.rs` finds both functions.
 
 ## Eval rubric
 

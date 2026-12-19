@@ -2,6 +2,7 @@ pub mod claude;
 pub mod codex;
 pub mod codex_archive;
 pub mod dedup;
+pub mod export;
 pub mod host;
 pub mod jsonl;
 pub mod live;
