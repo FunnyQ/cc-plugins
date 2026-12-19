@@ -9,7 +9,7 @@
 >
 > **Depends on**: engine/01, engine/02
 > **Blocks**: sync/01, engine/03
-> **Status**: todo
+> **Status**: done
 
 ## Goal
 
@@ -78,24 +78,24 @@ pub(crate) fn nudge_rollup() -> Option<std::process::Child>;  // the existing th
 
 ## Acceptance criteria
 
-- [ ] Recording a mark for `{"sessionId":"s1"}` against a v6 `rollup.db` leaves exactly one `session_origin` row `("s1", <host_id()>, ts)` (Rust unit test through the testable core, with no real nudge spawned).
-- [ ] A payload without `sessionId` (`{}`, `{"rate_limits":{…}}`, `{"sessionId":""}`, not-JSON) records no mark, and a truthy `rate_limits` payload still produces the rate-limit record (Rust unit tests).
-- [ ] A payload `{"sessionId":"s1"}` with no `rate_limits` produces no rate-limit record (Rust unit test).
-- [ ] `mark_ts`: a `ts` 30 s before `now_ms` is kept; a `ts` 61 s before or after `now_ms`, a missing `ts`, a string `ts` and a non-integer `ts` each give `now_ms` (Rust unit test).
-- [ ] A `rollup.db` at schema v5 gets no mark and is left byte-identical (no migration, no `.bak`, `schema_version` still `5`) (Rust unit test).
-- [ ] A missing `rollup.db` gets no mark and is not created (Rust unit test).
-- [ ] `nudge_rollup` is `pub(crate)`, returns `Option<std::process::Child>`, and keeps the 5-minute throttle (`rg -n "pub\(crate\) fn nudge_rollup\(\) -> Option<" packages/monitor/cockpit-rs/src/atlas/measure.rs` matches; the existing `nudge_throttle_boundary` test still passes).
-- [ ] `session.measure` sends `{ rate_limits: {…}, sessionId, ts }` and, with no windows, `{ sessionId, ts }`, where `ts` is the stubbed `Date.now()` value (mod test).
-- [ ] A `turn.start` runs `cockpit atlas measure` once with stdin exactly `{"sessionId":"<id>","ts":<stubbed Date.now()>}` and returns without awaiting it (a `process.run` stub that never resolves does not block the handler) (mod test).
-- [ ] A rejected `process.run` does not make either handler throw (mod test).
+- [x] Recording a mark for `{"sessionId":"s1"}` against a v6 `rollup.db` leaves exactly one `session_origin` row `("s1", <host_id()>, ts)` (Rust unit test through the testable core, with no real nudge spawned).
+- [x] A payload without `sessionId` (`{}`, `{"rate_limits":{…}}`, `{"sessionId":""}`, not-JSON) records no mark, and a truthy `rate_limits` payload still produces the rate-limit record (Rust unit tests).
+- [x] A payload `{"sessionId":"s1"}` with no `rate_limits` produces no rate-limit record (Rust unit test).
+- [x] `mark_ts`: a `ts` 30 s before `now_ms` is kept; a `ts` 61 s before or after `now_ms`, a missing `ts`, a string `ts` and a non-integer `ts` each give `now_ms` (Rust unit test).
+- [x] A `rollup.db` at schema v5 gets no mark and is left byte-identical (no migration, no `.bak`, `schema_version` still `5`) (Rust unit test).
+- [x] A missing `rollup.db` gets no mark and is not created (Rust unit test).
+- [x] `nudge_rollup` is `pub(crate)`, returns `Option<std::process::Child>`, and keeps the 5-minute throttle (`rg -n "pub\(crate\) fn nudge_rollup\(\) -> Option<" packages/monitor/cockpit-rs/src/atlas/measure.rs` matches; the existing `nudge_throttle_boundary` test still passes).
+- [x] `session.measure` sends `{ rate_limits: {…}, sessionId, ts }` and, with no windows, `{ sessionId, ts }`, where `ts` is the stubbed `Date.now()` value (mod test).
+- [x] A `turn.start` runs `cockpit atlas measure` once with stdin exactly `{"sessionId":"<id>","ts":<stubbed Date.now()>}` and returns without awaiting it (a `process.run` stub that never resolves does not block the handler) (mod test).
+- [x] A rejected `process.run` does not make either handler throw (mod test).
 
 ## Verification
 
-- [ ] `cd packages/monitor/cockpit-rs && cargo test`
-- [ ] `cd packages/monitor/cockpit-rs && cargo test measure`
-- [ ] `bunx --bun tsc --noEmit` prints nothing.
-- [ ] `cargo build --release --manifest-path packages/monitor/cockpit-rs/Cargo.toml` then `bun test packages/monitor/skills/usage-dashboard/contract/`
-- [ ] `d=$(mktemp -d) && cp -R packages/monitor/.claude-plugin packages/monitor/hooks "$d" && claude plugin test "$d"; rm -rf "$d"`
+- [x] `cd packages/monitor/cockpit-rs && cargo test`
+- [x] `cd packages/monitor/cockpit-rs && cargo test measure`
+- [x] `bunx --bun tsc --noEmit` prints nothing.
+- [x] `cargo build --release --manifest-path packages/monitor/cockpit-rs/Cargo.toml` then `bun test packages/monitor/skills/usage-dashboard/contract/`
+- [x] `d=$(mktemp -d) && cp -R packages/monitor/.claude-plugin packages/monitor/hooks "$d" && claude plugin test "$d"; rm -rf "$d"`
 
 ## Eval rubric
 

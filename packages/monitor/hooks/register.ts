@@ -143,6 +143,8 @@ export const register: Register = (on) => {
         string,
         { used_percentage: number; resets_at?: number }
       >;
+      sessionId?: string;
+      ts?: number;
     } = {};
     if (e.rateLimits.length > 0) {
       payload.rate_limits = Object.fromEntries(
@@ -158,12 +160,31 @@ export const register: Register = (on) => {
         ]),
       );
     }
-    await $.process.run(
-      [`${$.plugin.root}/skills/cockpit/bin/cockpit`, "atlas", "measure"],
-      {
-        stdin: JSON.stringify(payload),
-      },
-    );
+    payload.sessionId = await $.session.id();
+    payload.ts = await $.clock.now();
+    try {
+      await $.process.run(
+        [`${$.plugin.root}/skills/cockpit/bin/cockpit`, "atlas", "measure"],
+        {
+          stdin: JSON.stringify(payload),
+        },
+      );
+    } catch {}
+    return result;
+  });
+
+  on("turn.start", async ($, e, next) => {
+    const result = next(e);
+    if ((e as typeof e & { agentId?: string }).agentId) return result;
+    const sessionId = await $.session.id();
+    const ts = await $.clock.now();
+    // Not awaited: the origin mark must never delay the turn's first model call.
+    void $.process
+      .run(
+        [`${$.plugin.root}/skills/cockpit/bin/cockpit`, "atlas", "measure"],
+        { stdin: JSON.stringify({ sessionId, ts }) },
+      )
+      .catch(() => {});
     return result;
   });
 
