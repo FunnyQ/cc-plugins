@@ -1,19 +1,22 @@
-use super::claude::{ClaudeSource, HistoryDay, NewerRollupSchema, StatsCacheDailyActivity};
+use super::claude::{
+    ClaudeSource, History, HistoryDay, NewerRollupSchema, StatsCache, StatsCacheDailyActivity,
+};
 use super::codex::CodexSource;
+use super::merge::{self, HostUsage};
 use super::model::{
-    Ctx, HourlyUsageBucket, InternalLedgerRow, LedgerCostBasis, ModelUsage, Provider, UsageLimits,
-    add_hourly_usage, display_path, fmt_date, iso_ms, model_key, model_usage_total, now_ms,
-    project_name, provider_from_model_key, raw_model_from_key,
+    Ctx, HourlyUsageBucket, InternalLedgerRow, LedgerCostBasis, ModelUsage, Provider,
+    ProviderUsage, UsageLimits, add_hourly_usage, display_path, fmt_date, iso_ms, model_key,
+    model_usage_total, now_ms, project_name, provider_from_model_key, raw_model_from_key,
 };
 use super::opencode::OpenCodeSource;
 use super::pricing::{PricingLoad, PricingTable};
 use super::session_files::{ClaudeSessionFile, read_session_files};
-use super::{claude, codex, dedup, opencode, paths, pricing};
+use super::{claude, codex, dedup, host, opencode, paths, pricing, remote};
 use indexmap::{IndexMap, IndexSet};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::cmp::Ordering;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, SystemTime};
@@ -26,17 +29,21 @@ fn budget_config_path() -> PathBuf {
     paths::home().join(".config/cc-dashboard/budget.json")
 }
 
-pub async fn build(ctx: &Ctx) -> anyhow::Result<Value> {
+pub async fn build(ctx: &Ctx, host: Option<&str>) -> anyhow::Result<Value> {
     let (pricing_load, codex_usage_limits) = tokio::join!(
         pricing::load_pricing_with_meta(ctx),
         codex::read_codex_usage_limits(ctx)
     );
     let pricing_load = pricing_load?;
     let ctx = ctx.clone();
+    let host = host.map(str::to_owned);
     tokio::task::spawn_blocking(move || -> anyhow::Result<Value> {
         wait_for_test_barrier();
-        let loaded = load_sources(&ctx)?;
-        Ok(assemble(loaded, &pricing_load, codex_usage_limits))
+        if merge::remote_db_ids().is_empty() {
+            let loaded = load_sources(&ctx)?;
+            return Ok(assemble(loaded, &pricing_load, codex_usage_limits));
+        }
+        build_merged(&ctx, host.as_deref(), &pricing_load, codex_usage_limits)
     })
     .await?
 }
@@ -64,6 +71,7 @@ struct Loaded {
     budget: BudgetMeta,
     usage_limits: UsageLimits,
     data_health: DataHealth,
+    projects_from_usage: bool,
 }
 
 fn load_sources(ctx: &Ctx) -> anyhow::Result<Loaded> {
@@ -73,6 +81,24 @@ fn load_sources(ctx: &Ctx) -> anyhow::Result<Loaded> {
     let usage_limits = claude::read_usage_limits(ctx);
     let codex = codex::load(ctx)?;
     let opencode = opencode::load(ctx)?;
+    Ok(loaded(
+        claude,
+        codex,
+        opencode,
+        sessions,
+        budget,
+        usage_limits,
+    ))
+}
+
+fn loaded(
+    claude: ClaudeSource,
+    codex: CodexSource,
+    opencode: OpenCodeSource,
+    sessions: Vec<ClaudeSessionFile>,
+    budget: BudgetMeta,
+    usage_limits: UsageLimits,
+) -> Loaded {
     let data_health = build_data_health(
         DataHealthCounts {
             claude_transcript_files: claude.transcript_file_count,
@@ -85,7 +111,7 @@ fn load_sources(ctx: &Ctx) -> anyhow::Result<Loaded> {
         },
         claude.rollup_schema_newer.clone(),
     );
-    Ok(Loaded {
+    Loaded {
         claude,
         codex,
         opencode,
@@ -93,7 +119,150 @@ fn load_sources(ctx: &Ctx) -> anyhow::Result<Loaded> {
         budget,
         usage_limits,
         data_health,
-    })
+        projects_from_usage: false,
+    }
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HostEntry {
+    id: String,
+    name: String,
+    local: bool,
+    last_success_ms: Option<i64>,
+    error: Option<String>,
+}
+
+fn host_entries(hosts: &[HostUsage]) -> Vec<HostEntry> {
+    let state = remote::read_state();
+    hosts
+        .iter()
+        .map(|host| {
+            let synced = state.get(&host.id).filter(|_| !host.local);
+            HostEntry {
+                id: host.id.clone(),
+                name: host.name.clone(),
+                local: host.local,
+                last_success_ms: synced.and_then(|s| s.last_success_ms),
+                error: synced.and_then(|s| s.last_error.clone()),
+            }
+        })
+        .collect()
+}
+
+fn daily_by_host(
+    hosts: &[HostUsage],
+    table: &PricingTable,
+) -> BTreeMap<String, IndexMap<String, f64>> {
+    let mut days: BTreeMap<String, IndexMap<String, f64>> = BTreeMap::new();
+    for host in hosts {
+        let namespaced = [
+            &host.codex.usage.daily_model_usage,
+            &host.opencode.daily_model_usage,
+        ];
+        let costs = host
+            .claude
+            .daily_model_usage
+            .iter()
+            .flat_map(|(date, by_model)| {
+                by_model
+                    .iter()
+                    .map(move |(model, usage)| (date, usage_cost(usage, model, table)))
+            })
+            .chain(
+                namespaced
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|(date, by_model)| {
+                        by_model.iter().map(move |(model, usage)| {
+                            (date, usage_cost(usage, raw_model_from_key(model), table))
+                        })
+                    }),
+            );
+        for (date, cost) in costs {
+            *days
+                .entry(date.clone())
+                .or_default()
+                .entry(host.id.clone())
+                .or_insert(0.0) += cost;
+        }
+    }
+    days
+}
+
+fn build_merged(
+    ctx: &Ctx,
+    host: Option<&str>,
+    pricing_load: &PricingLoad,
+    codex_usage_limits: UsageLimits,
+) -> anyhow::Result<Value> {
+    let local_id = host::host_id()?;
+    let mut claude = claude::load(ctx)?;
+    let merged = merge::merge_hosts(ctx, &local_id)?;
+    let selected: Vec<&HostUsage> = merged
+        .hosts
+        .iter()
+        .filter(|candidate| host.is_none_or(|id| candidate.id == id))
+        .collect();
+    if selected.is_empty() {
+        anyhow::bail!("unknown host");
+    }
+    let with_local = selected.iter().any(|candidate| candidate.local);
+
+    claude.usage = ProviderUsage::default();
+    for candidate in &selected {
+        merge::add_usage(&mut claude.usage, &candidate.claude);
+    }
+    if with_local {
+        merge::rekey_history(&mut claude.history);
+        claude.stats_cache.model_usage = None;
+        claude.stats_cache.daily_model_tokens = None;
+    } else {
+        claude.history = History::default();
+        claude.stats_cache = StatsCache {
+            version: claude.stats_cache.version,
+            last_computed_date: claude.stats_cache.last_computed_date.take(),
+            ..StatsCache::default()
+        };
+    }
+
+    let local_codex = merged.local_codex_as_loaded;
+    let mut codex = merge::empty_codex();
+    for candidate in &selected {
+        merge::add_codex(&mut codex, &candidate.codex);
+    }
+    codex.ledger = local_codex.ledger;
+    codex.codex_session_file_count = local_codex.codex_session_file_count;
+    codex.codex_thread_row_count = local_codex.codex_thread_row_count;
+
+    let mut opencode = merged.local_opencode_without_usage;
+    if !with_local {
+        opencode.project_activity.clear();
+        opencode.daily_activity.clear();
+        opencode.week_hour_matrix = [[0; 24]; 7];
+        opencode.daily_hour_counts.clear();
+        opencode.total_sessions = 0;
+        opencode.total_interactions = 0;
+        opencode.total_tool_calls = 0;
+    }
+    for candidate in &selected {
+        merge::add_usage(&mut opencode.usage, &candidate.opencode);
+    }
+
+    let mut loaded = loaded(
+        claude,
+        codex,
+        opencode,
+        read_session_files(),
+        load_budget_config(),
+        claude::read_usage_limits(ctx),
+    );
+    loaded.projects_from_usage = true;
+    let mut payload = assemble(loaded, pricing_load, codex_usage_limits);
+    payload["hosts"] = serde_json::to_value(host_entries(&merged.hosts))?;
+    payload["dailyByHost"] =
+        serde_json::to_value(daily_by_host(&merged.hosts, &pricing_load.table))?;
+    Ok(payload)
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -832,6 +1001,11 @@ fn build_projects(loaded: &Loaded, table: &PricingTable) -> Vec<ProjectRow> {
     project_paths.extend(claude.history.by_project.keys().map(String::as_str));
     project_paths.extend(codex.project_activity.keys().map(String::as_str));
     project_paths.extend(opencode.project_activity.keys().map(String::as_str));
+    if loaded.projects_from_usage {
+        for usage in [&claude.usage, &codex.usage, &opencode.usage] {
+            project_paths.extend(usage.project_model_usage.keys().map(String::as_str));
+        }
+    }
 
     let mut projects: Vec<ProjectRow> = project_paths
         .into_iter()
@@ -1215,10 +1389,23 @@ pub fn fingerprint(_ctx: &Ctx) -> String {
         paths::codex_usage_cache(),
         pricing::override_path(),
         budget_config_path(),
+        // Not hosts/*.db: a WAL write leaves the main file's mtime alone, while state.json is rewritten after every pull.
+        paths::hosts_dir().join("state.json"),
+        paths::atlas_config_path(),
     ] {
         note(&file);
     }
     format!("{count}:{newest}")
+}
+
+pub fn host_ids_in(stats: &Value) -> Vec<String> {
+    stats
+        .get("hosts")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|row| row.get("id").and_then(Value::as_str).map(str::to_owned))
+        .collect()
 }
 
 pub fn models_in(stats: &Value) -> Vec<String> {
@@ -1255,7 +1442,7 @@ fn parse_args(args: &[String]) -> Option<Option<Source>> {
 
 async fn produce(ctx: &Ctx, source: Option<Source>) -> anyhow::Result<serde_json::Value> {
     Ok(match source {
-        None => build(ctx).await?,
+        None => build(ctx, None).await?,
         Some(Source::Claude) => claude::source_json(ctx, &claude::load(ctx)?),
         Some(Source::Codex) => codex::source_json(
             &codex::load(ctx)?,
@@ -1302,6 +1489,33 @@ mod tests {
     use crate::atlas::model::ProviderUsage;
     use crate::atlas::pricing::{OpenRouterMeta, PricedCounts, PricingMeta, UserOverrideMeta};
     use crate::paths::tests::TestEnv;
+
+    #[test]
+    fn fingerprint_notes_the_hosts_state_file_and_the_atlas_config() {
+        let env = TestEnv::new();
+        let ctx = Ctx::without_plugin_root();
+        let empty = fingerprint(&ctx);
+        let state = paths::hosts_dir().join("state.json");
+        write(&state, "{}");
+        set_mtime(&state, 4_000_000_000);
+        let pulled = fingerprint(&ctx);
+        assert_ne!(pulled, empty);
+        write(&state, "{\"x\":{}}");
+        set_mtime(&state, 4_000_000_100);
+        assert_ne!(
+            fingerprint(&ctx),
+            pulled,
+            "a rewritten state.json is a new fingerprint"
+        );
+        let config = paths::atlas_config_path();
+        write(&config, "{}");
+        set_mtime(&config, 4_000_000_200);
+        assert_eq!(
+            config.parent().unwrap(),
+            env.dir.path().join("config/q-lab/token-atlas")
+        );
+        assert_ne!(fingerprint(&ctx), pulled);
+    }
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()
@@ -1430,6 +1644,7 @@ mod tests {
                 counts: counts(),
                 rollup_schema_newer: None,
             },
+            projects_from_usage: false,
         }
     }
 

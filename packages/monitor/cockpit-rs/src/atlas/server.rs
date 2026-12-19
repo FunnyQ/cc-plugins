@@ -1,13 +1,14 @@
 use super::model::{Ctx, now_ms};
-use super::{export, host, live, measure, pricing, rollup_db, stats};
+use super::{export, host, live, measure, pricing, remote, rollup_db, stats};
 use crate::server::{json_error, json_response, static_files};
 use crate::{paths, process_alive};
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::{Request, State};
-use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use axum::extract::{Query, Request, State};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use serde_json::{Number, Value, json};
+use std::collections::HashMap;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::ops::ControlFlow;
@@ -111,6 +112,7 @@ struct StatsBody {
     json: Bytes,
     gzip: Bytes,
     models: Vec<String>,
+    hosts: Vec<String>,
 }
 
 impl StatsBody {
@@ -119,17 +121,21 @@ impl StatsBody {
         let gzip = static_files::gzip6(&json)?;
         Ok(Self {
             models: stats::models_in(&payload),
+            hosts: stats::host_ids_in(&payload),
             json: json.into(),
             gzip: gzip.into(),
         })
     }
 }
 
+const ALL_HOSTS: &str = "all";
+
 // tokio's OnceCell rather than a Shared future: `futures` is not a dependency.
-type StatsSlot = Mutex<Option<(String, Arc<OnceCell<Arc<StatsBody>>>)>>;
+type StatsSlot = Mutex<HashMap<String, (String, Arc<OnceCell<Arc<StatsBody>>>)>>;
 
 async fn cached_stats<F, Fut>(
     slot: &StatsSlot,
+    host: &str,
     fingerprint: &str,
     build: F,
 ) -> anyhow::Result<Arc<StatsBody>>
@@ -138,15 +144,13 @@ where
     Fut: Future<Output = anyhow::Result<Value>>,
 {
     let cell = {
-        let mut entry = slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        match entry.as_ref() {
-            Some((fp, cell)) if fp == fingerprint => cell.clone(),
-            _ => {
-                let cell = Arc::new(OnceCell::new());
-                *entry = Some((fingerprint.to_owned(), cell.clone()));
-                cell
-            }
-        }
+        let mut entries = slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        entries.retain(|_, (fp, _)| fp == fingerprint);
+        entries
+            .entry(host.to_owned())
+            .or_insert_with(|| (fingerprint.to_owned(), Arc::new(OnceCell::new())))
+            .1
+            .clone()
     };
     let value = cell
         .get_or_try_init(|| async {
@@ -162,6 +166,7 @@ struct App {
     dist: PathBuf,
     boot_id: String,
     stats: StatsSlot,
+    refresh_remotes: fn(&Ctx),
 }
 
 impl App {
@@ -185,7 +190,7 @@ async fn dispatch(State(app): State<Arc<App>>, req: Request) -> Response {
         .await;
     }
     let result = if path == "/api/stats" {
-        handle_stats(&app, req.headers()).await
+        handle_stats(&app, req.uri(), req.headers()).await
     } else if path == "/api/live" {
         handle_live(&app).await
     } else if path == "/api/pricing/refresh" && req.method() == Method::POST {
@@ -201,10 +206,35 @@ async fn current_fingerprint(ctx: &Arc<Ctx>) -> anyhow::Result<String> {
     Ok(tokio::task::spawn_blocking(move || stats::fingerprint(&ctx)).await?)
 }
 
-async fn handle_stats(app: &App, request_headers: &HeaderMap) -> anyhow::Result<Response> {
+fn requested_host(uri: &Uri) -> Option<String> {
+    let Ok(Query(mut query)) = Query::<HashMap<String, String>>::try_from_uri(uri) else {
+        return Some(String::new());
+    };
+    query.remove("host").filter(|host| host != ALL_HOSTS)
+}
+
+async fn handle_stats(
+    app: &App,
+    uri: &Uri,
+    request_headers: &HeaderMap,
+) -> anyhow::Result<Response> {
     let ctx = Arc::new(app.ctx());
+    (app.refresh_remotes)(&ctx);
     let fingerprint = current_fingerprint(&ctx).await?;
-    let etag = format!("W/\"{}-{fingerprint}\"", app.boot_id);
+    let host = requested_host(uri);
+    let etag = match &host {
+        None => format!("W/\"{}-{fingerprint}\"", app.boot_id),
+        Some(host) => {
+            let all = cached_stats(&app.stats, ALL_HOSTS, &fingerprint, || {
+                stats::build(&ctx, None)
+            })
+            .await?;
+            if !all.hosts.contains(host) {
+                return Ok(json_error(StatusCode::BAD_REQUEST, "unknown host"));
+            }
+            format!("W/\"{}-{fingerprint}-{host}\"", app.boot_id)
+        }
+    };
     let mut headers = HeaderMap::new();
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
     headers.insert(header::ETAG, HeaderValue::from_str(&etag)?);
@@ -216,7 +246,13 @@ async fn handle_stats(app: &App, request_headers: &HeaderMap) -> anyhow::Result<
     {
         return Ok((StatusCode::NOT_MODIFIED, headers).into_response());
     }
-    let cached = cached_stats(&app.stats, &fingerprint, || stats::build(&ctx)).await?;
+    let cached = cached_stats(
+        &app.stats,
+        host.as_deref().unwrap_or(ALL_HOSTS),
+        &fingerprint,
+        || stats::build(&ctx, host.as_deref()),
+    )
+    .await?;
     let gzip = static_files::accepts_gzip(request_headers);
     let body = if gzip {
         cached.gzip.clone()
@@ -279,10 +315,12 @@ async fn models_or_cached(
         return Ok(models);
     }
     let fingerprint = current_fingerprint(ctx).await?;
-    Ok(cached_stats(&app.stats, &fingerprint, || stats::build(ctx))
-        .await?
-        .models
-        .clone())
+    Ok(cached_stats(&app.stats, ALL_HOSTS, &fingerprint, || {
+        stats::build(ctx, None)
+    })
+    .await?
+    .models
+    .clone())
 }
 
 async fn export_only(State(app): State<Arc<App>>, req: Request) -> Response {
@@ -378,7 +416,8 @@ async fn serve(port: u16, plugin_root: PathBuf, my_root: String, no_open: bool) 
         dist: plugin_root.join("skills/usage-dashboard/dashboard/dist"),
         plugin_root,
         boot_id: uuid::Uuid::new_v4().simple().to_string(),
-        stats: Mutex::new(None),
+        stats: Mutex::new(HashMap::new()),
+        refresh_remotes: remote::refresh,
     });
     if let Some(addr) = listen_addr(&host::load_config()) {
         tokio::spawn(serve_export_listener(addr, app.clone()));
@@ -581,7 +620,7 @@ mod tests {
 
     #[test]
     fn concurrent_requests_for_one_fingerprint_share_one_build() {
-        let slot: StatsSlot = Mutex::new(None);
+        let slot: StatsSlot = Mutex::new(HashMap::new());
         let builds = AtomicUsize::new(0);
         let build = || async {
             builds.fetch_add(1, Ordering::SeqCst);
@@ -590,30 +629,30 @@ mod tests {
         };
         runtime().block_on(async {
             let (a, b) = tokio::join!(
-                cached_stats(&slot, "1:1", build),
-                cached_stats(&slot, "1:1", build)
+                cached_stats(&slot, ALL_HOSTS, "1:1", build),
+                cached_stats(&slot, ALL_HOSTS, "1:1", build)
             );
             assert!(Arc::ptr_eq(&a.unwrap(), &b.unwrap()));
             assert_eq!(builds.load(Ordering::SeqCst), 1);
-            cached_stats(&slot, "1:1", build).await.unwrap();
+            cached_stats(&slot, ALL_HOSTS, "1:1", build).await.unwrap();
             assert_eq!(builds.load(Ordering::SeqCst), 1, "same fingerprint reuses");
-            cached_stats(&slot, "2:2", build).await.unwrap();
+            cached_stats(&slot, ALL_HOSTS, "2:2", build).await.unwrap();
             assert_eq!(builds.load(Ordering::SeqCst), 2, "new fingerprint rebuilds");
         });
     }
 
     #[test]
     fn failed_build_is_not_cached() {
-        let slot: StatsSlot = Mutex::new(None);
+        let slot: StatsSlot = Mutex::new(HashMap::new());
         let builds = AtomicUsize::new(0);
         runtime().block_on(async {
-            let failed = cached_stats(&slot, "1:1", || async {
+            let failed = cached_stats(&slot, ALL_HOSTS, "1:1", || async {
                 builds.fetch_add(1, Ordering::SeqCst);
                 Err(anyhow::anyhow!("boom"))
             })
             .await;
             assert_eq!(failed.err().map(|e| e.to_string()).as_deref(), Some("boom"));
-            let retried = cached_stats(&slot, "1:1", || async {
+            let retried = cached_stats(&slot, ALL_HOSTS, "1:1", || async {
                 builds.fetch_add(1, Ordering::SeqCst);
                 Ok(json!({"n": 2}))
             })
@@ -638,7 +677,8 @@ mod tests {
             dist: plugin_root.join("dist"),
             plugin_root,
             boot_id: "boot".into(),
-            stats: Mutex::new(None),
+            stats: Mutex::new(HashMap::new()),
+            refresh_remotes: |_| {},
         }
     }
 
@@ -661,12 +701,75 @@ mod tests {
             let etag = format!("W/\"boot-{fingerprint}\"");
             let mut request = HeaderMap::new();
             request.insert(header::IF_NONE_MATCH, HeaderValue::from_str(&etag).unwrap());
-            let response = handle_stats(&app, &request).await.unwrap();
+            let response = handle_stats(&app, &Uri::from_static("/api/stats"), &request)
+                .await
+                .unwrap();
             assert_eq!(response.status(), StatusCode::NOT_MODIFIED);
             let headers = response.headers();
             assert_eq!(headers[header::CACHE_CONTROL], "no-cache");
             assert_eq!(headers[header::ETAG], etag.as_str());
             assert_eq!(headers[header::VARY], "Accept-Encoding");
+        });
+    }
+
+    #[test]
+    fn every_stats_request_starts_a_refresh_and_etags_name_an_explicit_host() {
+        static REFRESHES: AtomicUsize = AtomicUsize::new(0);
+        let env = crate::paths::tests::TestEnv::new();
+        let mut app = app(env.dir.path().to_path_buf());
+        app.refresh_remotes = |_| {
+            REFRESHES.fetch_add(1, Ordering::SeqCst);
+        };
+        runtime().block_on(async {
+            let fingerprint = current_fingerprint(&Arc::new(app.ctx())).await.unwrap();
+            cached_stats(&app.stats, ALL_HOSTS, &fingerprint, || async {
+                Ok(json!({"hosts": [{"id": "h1"}, {"id": "h2"}, {"id": "unattributed:h1,h2"}]}))
+            })
+            .await
+            .unwrap();
+            let get = |path: &str, if_none_match: &str| {
+                let uri: Uri = path.parse().unwrap();
+                let mut request = HeaderMap::new();
+                request.insert(
+                    header::IF_NONE_MATCH,
+                    HeaderValue::from_str(if_none_match).unwrap(),
+                );
+                let app = &app;
+                async move { handle_stats(app, &uri, &request).await.unwrap() }
+            };
+            let today = format!("W/\"boot-{fingerprint}\"");
+            for (path, etag) in [
+                ("/api/stats", today.clone()),
+                ("/api/stats?host=all", today.clone()),
+                ("/api/stats?host=h1", format!("W/\"boot-{fingerprint}-h1\"")),
+                ("/api/stats?host=h2", format!("W/\"boot-{fingerprint}-h2\"")),
+                (
+                    "/api/stats?host=unattributed%3Ah1%2Ch2",
+                    format!("W/\"boot-{fingerprint}-unattributed:h1,h2\""),
+                ),
+            ] {
+                let response = get(path, &etag).await;
+                assert_eq!(response.status(), StatusCode::NOT_MODIFIED, "{path}");
+                assert_eq!(response.headers()[header::ETAG], etag.as_str(), "{path}");
+            }
+            assert_eq!(
+                REFRESHES.load(Ordering::SeqCst),
+                5,
+                "a 304 still starts a refresh"
+            );
+
+            let bogus = get("/api/stats?host=bogus", &today).await;
+            assert_eq!(bogus.status(), StatusCode::BAD_REQUEST);
+            let body = axum::body::to_bytes(bogus.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            assert_eq!(
+                serde_json::from_slice::<Value>(&body).unwrap(),
+                json!({"error": "unknown host"})
+            );
+            assert_eq!(REFRESHES.load(Ordering::SeqCst), 6);
+            let cached: Vec<String> = app.stats.lock().unwrap().keys().cloned().collect();
+            assert_eq!(cached, [ALL_HOSTS], "a rejected host is never cached");
         });
     }
 
@@ -677,7 +780,7 @@ mod tests {
         runtime().block_on(async {
             let ctx = Arc::new(app.ctx());
             let fingerprint = current_fingerprint(&ctx).await.unwrap();
-            cached_stats(&app.stats, &fingerprint, || async {
+            cached_stats(&app.stats, ALL_HOSTS, &fingerprint, || async {
                 Ok(json!({"byModel": [{"model": "claude:cached"}]}))
             })
             .await

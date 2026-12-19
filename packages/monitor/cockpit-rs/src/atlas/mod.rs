@@ -7,6 +7,7 @@ pub mod host;
 pub mod jsonl;
 pub mod live;
 pub mod measure;
+pub mod merge;
 pub mod model;
 pub mod opencode;
 pub mod paths;

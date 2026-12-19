@@ -185,8 +185,14 @@ fn parse_history(now: i64) -> History {
 }
 
 fn read_rollup_aggregates(db: &Connection) -> rusqlite::Result<ProviderUsage> {
+    Ok(aggregate_hourly_rows(&rollup_db::all_hourly_rows(db)?))
+}
+
+pub(crate) fn aggregate_hourly_rows<'a>(
+    rows: impl IntoIterator<Item = &'a rollup_db::HourlyRow>,
+) -> ProviderUsage {
     let mut out = ProviderUsage::default();
-    for r in rollup_db::all_hourly_rows(db)? {
+    for r in rows {
         let usage = ModelUsage {
             input_tokens: r.input_tokens,
             output_tokens: r.output_tokens,
@@ -220,7 +226,7 @@ fn read_rollup_aggregates(db: &Connection) -> rusqlite::Result<ProviderUsage> {
             );
         }
     }
-    Ok(out)
+    out
 }
 
 fn read_rollup_ledger(db: &Connection) -> rusqlite::Result<Vec<InternalLedgerRow>> {

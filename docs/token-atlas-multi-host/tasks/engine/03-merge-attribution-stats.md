@@ -10,7 +10,7 @@
 >
 > **Depends on**: engine/01, engine/02, sync/01, sync/02, mod/01
 > **Blocks**: ui/01
-> **Status**: todo
+> **Status**: done
 > **Models**: dev=opus/high
 
 ## Goal
@@ -122,26 +122,26 @@ pub(crate) fn merge_hosts(ctx: &Ctx, local_id: &str) -> anyhow::Result<Vec<HostU
 
 ## Acceptance criteria
 
-- [ ] With no `hosts/` directory and no config, every existing `/api/stats` key is byte-identical: `bun test packages/monitor/skills/usage-dashboard/contract/golden.contract.test.ts` passes with `golden/stats.json`, `golden/sources/` and `golden/live.json` unchanged, and the payload has neither `hosts` nor `dailyByHost`.
-- [ ] `merge.rs` unit tests give the expected per-host totals for: one host; two synced hosts holding the same keys (each request counted once); two unsynced hosts (totals add); a cross-host resume (one `session_key`, marks from host A then host B, each host owns its own turns by rule 1a).
-- [ ] Unit tests pin tier 1(b) (only a later mark exists → that host, unless the request predates that host's first mark anywhere), tier 2 (single holder), tier 3 (pseudo-host id `unattributed:<sorted ids>`), and the smallest-host-id choice of non-token fields when no owner exists; the result is identical across repeated builds.
-- [ ] Unit tests pin sync groups: shared non-empty `session_key` → per-field max of legacy buckets, attributed to the group pseudo-host when both hold it; no shared key → legacy buckets add; transitive A–B, B–C puts A and C in one group.
-- [ ] A unit test shows `/Users/alice/x` from one host and `~/x` from another merge into one project key `~/x`.
-- [ ] `multihost.contract.test.ts` seeds a fixture home with a local `rollup.db` and one `hosts/<uuid>.db` (plus `state.json`), and asserts: `hosts` lists the local host (`local: true`) and the remote with its `lastSuccessMs` and `error`; `dailyByHost` has both ids; `?host=<remote id>` totals equal only that host's tokens; `?host=all` totals equal the deduped sum; `?host=bogus` → 400 `{"error":"unknown host"}`; project rows are home-relative; `hosts[]` is ordered local, remotes by id, pseudo-hosts by id. It also seeds an unattributed case (a request key held by both hosts with no origin mark) where `?host=unattributed:<a>,<b>` answers 200. The fixture uses seeded `hosts/<id>.db` files only and never pulls: its `config.json` `remotes` lists each seeded host's url, and its seeded `state.json` sets every entry's `lastAttemptMs` to `FIXTURE_NOW_MS` (the fixture pins the server's clock to it through `TOKEN_ATLAS_NOW_MS`, and the pull client reads "now" from `ctx.now_ms`), so the refresh each request starts finds nothing due and does nothing.
-- [ ] A `merge.rs` unit test of mutual sync seeds both sides directly with SQL, calling neither the export builder nor the import step: side A is a local `rollup.db` holding request keys `k1`, `k2` plus `hosts/<B>.db` holding `k2`, `k3`; side B is the mirror (local `rollup.db` with `k2`, `k3` plus `hosts/<A>.db` with `k1`, `k2`). Each side passes its own local id to `merge_hosts` explicitly, and the test points `HOME`/XDG at each side's directory in turn through the one existing test env helper (`TestEnv`, which holds a global lock, so a second instance would deadlock: re-point it with `env.set`). The merged totals of both sides are equal. That repeated pulls never accumulate is pinned by the pull client's own test (three rounds of pulls leave identical tables), not here.
-- [ ] A server unit test shows a request with a matching ETag still starts `remote::refresh` (e.g. via an injected counter), that two `host` values get different ETags, and that `host=all` and no `host` parameter both get today's `W/"<boot_id>-<fingerprint>"` shape.
-- [ ] A test shows `stats::fingerprint` changes when `hosts/state.json` is rewritten.
-- [ ] `rg -n "pub mod merge;" packages/monitor/cockpit-rs/src/atlas/mod.rs` prints one line.
+- [x] With no `hosts/` directory and no config, every existing `/api/stats` key is byte-identical: `bun test packages/monitor/skills/usage-dashboard/contract/golden.contract.test.ts` passes with `golden/stats.json`, `golden/sources/` and `golden/live.json` unchanged, and the payload has neither `hosts` nor `dailyByHost`.
+- [x] `merge.rs` unit tests give the expected per-host totals for: one host; two synced hosts holding the same keys (each request counted once); two unsynced hosts (totals add); a cross-host resume (one `session_key`, marks from host A then host B, each host owns its own turns by rule 1a).
+- [x] Unit tests pin tier 1(b) (only a later mark exists → that host, unless the request predates that host's first mark anywhere), tier 2 (single holder), tier 3 (pseudo-host id `unattributed:<sorted ids>`), and the smallest-host-id choice of non-token fields when no owner exists; the result is identical across repeated builds.
+- [x] Unit tests pin sync groups: shared non-empty `session_key` → per-field max of legacy buckets, attributed to the group pseudo-host when both hold it; no shared key → legacy buckets add; transitive A–B, B–C puts A and C in one group.
+- [x] A unit test shows `/Users/alice/x` from one host and `~/x` from another merge into one project key `~/x`.
+- [x] `multihost.contract.test.ts` seeds a fixture home with a local `rollup.db` and one `hosts/<uuid>.db` (plus `state.json`), and asserts: `hosts` lists the local host (`local: true`) and the remote with its `lastSuccessMs` and `error`; `dailyByHost` has both ids; `?host=<remote id>` totals equal only that host's tokens; `?host=all` totals equal the deduped sum; `?host=bogus` → 400 `{"error":"unknown host"}`; project rows are home-relative; `hosts[]` is ordered local, remotes by id, pseudo-hosts by id. It also seeds an unattributed case (a request key held by both hosts with no origin mark) where `?host=unattributed:<a>,<b>` answers 200. The fixture uses seeded `hosts/<id>.db` files only and never pulls: its `config.json` `remotes` lists each seeded host's url, and its seeded `state.json` sets every entry's `lastAttemptMs` to `FIXTURE_NOW_MS` (the fixture pins the server's clock to it through `TOKEN_ATLAS_NOW_MS`, and the pull client reads "now" from `ctx.now_ms`), so the refresh each request starts finds nothing due and does nothing.
+- [x] A `merge.rs` unit test of mutual sync seeds both sides directly with SQL, calling neither the export builder nor the import step: side A is a local `rollup.db` holding request keys `k1`, `k2` plus `hosts/<B>.db` holding `k2`, `k3`; side B is the mirror (local `rollup.db` with `k2`, `k3` plus `hosts/<A>.db` with `k1`, `k2`). Each side passes its own local id to `merge_hosts` explicitly, and the test points `HOME`/XDG at each side's directory in turn through the one existing test env helper (`TestEnv`, which holds a global lock, so a second instance would deadlock: re-point it with `env.set`). The merged totals of both sides are equal. That repeated pulls never accumulate is pinned by the pull client's own test (three rounds of pulls leave identical tables), not here.
+- [x] A server unit test shows a request with a matching ETag still starts `remote::refresh` (e.g. via an injected counter), that two `host` values get different ETags, and that `host=all` and no `host` parameter both get today's `W/"<boot_id>-<fingerprint>"` shape.
+- [x] A test shows `stats::fingerprint` changes when `hosts/state.json` is rewritten.
+- [x] `rg -n "pub mod merge;" packages/monitor/cockpit-rs/src/atlas/mod.rs` prints one line.
 
 ## Verification
 
-- [ ] `cd packages/monitor/cockpit-rs && cargo test`
-- [ ] `cd packages/monitor/cockpit-rs && cargo test merge`
-- [ ] `cargo build --release --manifest-path packages/monitor/cockpit-rs/Cargo.toml`
-- [ ] `bun test packages/monitor/skills/usage-dashboard/contract/`
-- [ ] `bun test packages/monitor/skills/usage-dashboard/contract/multihost.contract.test.ts`
-- [ ] `bunx --bun tsc --noEmit` prints nothing.
-- [ ] `git diff --quiet -- packages/monitor/skills/usage-dashboard/contract/golden/stats.json packages/monitor/skills/usage-dashboard/contract/golden/sources packages/monitor/skills/usage-dashboard/contract/golden/live.json` exits 0 (stats goldens untouched).
+- [x] `cd packages/monitor/cockpit-rs && cargo test`
+- [x] `cd packages/monitor/cockpit-rs && cargo test merge`
+- [x] `cargo build --release --manifest-path packages/monitor/cockpit-rs/Cargo.toml`
+- [x] `bun test packages/monitor/skills/usage-dashboard/contract/`
+- [x] `bun test packages/monitor/skills/usage-dashboard/contract/multihost.contract.test.ts`
+- [x] `bunx --bun tsc --noEmit` prints nothing.
+- [x] `git diff --quiet -- packages/monitor/skills/usage-dashboard/contract/golden/stats.json packages/monitor/skills/usage-dashboard/contract/golden/sources packages/monitor/skills/usage-dashboard/contract/golden/live.json` exits 0 (stats goldens untouched).
 
 ## Eval rubric
 

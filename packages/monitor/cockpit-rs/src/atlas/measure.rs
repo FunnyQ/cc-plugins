@@ -79,12 +79,8 @@ fn record_origin_mark_at(db: &Path, host_id: &str, payload: &[u8], now_ms: i64) 
     let Some(conn) = open_v6_for_marks(db) else {
         return;
     };
-    let _ = super::rollup_db::insert_origin_mark(
-        &conn,
-        &session_id,
-        host_id,
-        mark_ts(payload, now_ms),
-    );
+    let _ =
+        super::rollup_db::insert_origin_mark(&conn, &session_id, host_id, mark_ts(payload, now_ms));
 }
 
 // No CREATE and no open_rollup_db: a turn-time hook must never create rollup.db or run a migration.

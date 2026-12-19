@@ -797,13 +797,6 @@ fn whole_seconds(ms: i64) -> Option<i64> {
     (ms != 0 && ms % 1000 == 0).then_some(ms / 1000)
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the stats merge rebuilds imported threads with it"
-    )
-)]
 pub(super) fn thread_from_record(id: &str, record: &Value) -> (CodexThreadRow, Thread) {
     let session = record
         .get("summary")
