@@ -12,6 +12,7 @@ pub mod opencode;
 pub mod paths;
 pub mod pricing;
 pub mod push_usage;
+pub mod remote;
 pub mod rollup_db;
 pub mod rollup_update;
 pub mod server;

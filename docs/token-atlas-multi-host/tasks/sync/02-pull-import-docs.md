@@ -10,7 +10,7 @@
 >
 > **Depends on**: sync/01
 > **Blocks**: engine/03
-> **Status**: todo
+> **Status**: done
 > **Models**: dev=opus/high
 
 ## Goal
@@ -225,37 +225,37 @@ Column names match the local `rollup.db` v6 `usage_requests` so the merge can re
 
 ## Acceptance criteria
 
-- [ ] `Cargo.toml` reqwest features include `gzip`: `cargo tree --manifest-path packages/monitor/cockpit-rs/Cargo.toml -e features -i reqwest | rg gzip` prints a match.
-- [ ] `src/atlas/mod.rs` gains exactly `pub mod remote;`.
-- [ ] Unit tests in `remote.rs` run a local axum server on `127.0.0.1:0` serving canned export payloads (no real remote, no user server touched) and pin each of these:
-  - [ ] First pull sends no `since`/`generation`, creates `hosts/<id>.db` with every table and `meta` filled.
-  - [ ] Second pull sends the stored `since` and `generation`; a `full: false` response upserts requests with max per field, keeps the first writer's `project`/`hour_ms`/`session_key`, and replaces marks, codex, opencode and legacy tables whole.
-  - [ ] A `full: true` response on an existing DB clears every table first (a row missing from the new payload is gone).
-  - [ ] A `full: false` response whose sent cursor/generation no longer match the DB's `meta`, or with no DB on disk, writes nothing and creates no file.
-  - [ ] A 302 response pointing at a second local server counts as a failure: the second server receives no request, the existing DB stays byte-for-byte, and `lastError` is set.
-  - [ ] Unreachable remote, 401, 503, and malformed JSON each keep the existing DB byte-for-byte, keep `lastSuccessMs`, and set `lastError` (Requirement: unreachable remote → cached data plus its old `lastSuccessMs` and its `error`).
-  - [ ] `host` `../rollup`, uppercase, or otherwise non-canonical → `invalid host id from <url>`; no file is created anywhere under the data dir.
-  - [ ] `host` equal to the local id → `host id collision: <url> reports this machine's id <id>`, nothing written.
-  - [ ] `host` held by another url still in config → `host id collision: <url> and <other url> both report <id>`, nothing written; held by a url no longer in config → accepted.
-  - [ ] A configured url reporting a new id renames the old DB and its sidecars to `.db.replaced-<ms>` and drops the old state entry.
-  - [ ] A url removed from config while its pull is in flight: the import writes nothing and `state.json` loses that url's entry.
-  - [ ] Throttle: a remote attempted under 5 minutes ago is not pulled again; at 5 minutes it is (the test advances `ctx.now_ms`, never sleeps).
-  - [ ] Single-flight: two concurrent `refresh` calls make one request per remote; after a refresh whose task panics, the flag is clear and the next `refresh` pulls.
-  - [ ] `state.json` matches the contract shape exactly (no `cursor`, no `generation`, no token anywhere in the file).
-  - [ ] Two consecutive refreshes with no due remote leave `state.json`'s mtime unchanged, and a refresh with no remotes in config and no `state.json` creates none.
-  - [ ] Three rounds of pulls of an unchanged remote leave every table of `hosts/<id>.db` identical (no accumulation).
-  - [ ] `rollup.db` is never touched: a successful pull and a failed pull leave a seeded `<data>/rollup.db` (and its `-wal`/`-shm`) byte-identical, and create none when the data dir holds no `rollup.db`.
-- [ ] README has a "Multiple machines" section: `rg -n '^## Multiple machines' packages/monitor/skills/usage-dashboard/README.md` matches, `rg -n 'skills/cockpit/bin/cockpit atlas host add' packages/monitor/skills/usage-dashboard/README.md` matches (commands name the shim path), `rg -n 'stop it, then start the unit' packages/monitor/skills/usage-dashboard/README.md` matches, and `rg -n 'plain HTTP' packages/monitor/skills/usage-dashboard/README.md` matches.
-- [ ] `CLAUDE.md` names `hosts/state.json` in the dashboard internals section: `rg -n 'hosts/state.json' CLAUDE.md` matches.
+- [x] `Cargo.toml` reqwest features include `gzip`: `cargo tree --manifest-path packages/monitor/cockpit-rs/Cargo.toml -e features -i reqwest | rg gzip` prints a match.
+- [x] `src/atlas/mod.rs` gains exactly `pub mod remote;`.
+- [x] Unit tests in `remote.rs` run a local axum server on `127.0.0.1:0` serving canned export payloads (no real remote, no user server touched) and pin each of these:
+  - [x] First pull sends no `since`/`generation`, creates `hosts/<id>.db` with every table and `meta` filled.
+  - [x] Second pull sends the stored `since` and `generation`; a `full: false` response upserts requests with max per field, keeps the first writer's `project`/`hour_ms`/`session_key`, and replaces marks, codex, opencode and legacy tables whole.
+  - [x] A `full: true` response on an existing DB clears every table first (a row missing from the new payload is gone).
+  - [x] A `full: false` response whose sent cursor/generation no longer match the DB's `meta`, or with no DB on disk, writes nothing and creates no file.
+  - [x] A 302 response pointing at a second local server counts as a failure: the second server receives no request, the existing DB stays byte-for-byte, and `lastError` is set.
+  - [x] Unreachable remote, 401, 503, and malformed JSON each keep the existing DB byte-for-byte, keep `lastSuccessMs`, and set `lastError` (Requirement: unreachable remote → cached data plus its old `lastSuccessMs` and its `error`).
+  - [x] `host` `../rollup`, uppercase, or otherwise non-canonical → `invalid host id from <url>`; no file is created anywhere under the data dir.
+  - [x] `host` equal to the local id → `host id collision: <url> reports this machine's id <id>`, nothing written.
+  - [x] `host` held by another url still in config → `host id collision: <url> and <other url> both report <id>`, nothing written; held by a url no longer in config → accepted.
+  - [x] A configured url reporting a new id renames the old DB and its sidecars to `.db.replaced-<ms>` and drops the old state entry.
+  - [x] A url removed from config while its pull is in flight: the import writes nothing and `state.json` loses that url's entry.
+  - [x] Throttle: a remote attempted under 5 minutes ago is not pulled again; at 5 minutes it is (the test advances `ctx.now_ms`, never sleeps).
+  - [x] Single-flight: two concurrent `refresh` calls make one request per remote; after a refresh whose task panics, the flag is clear and the next `refresh` pulls.
+  - [x] `state.json` matches the contract shape exactly (no `cursor`, no `generation`, no token anywhere in the file).
+  - [x] Two consecutive refreshes with no due remote leave `state.json`'s mtime unchanged, and a refresh with no remotes in config and no `state.json` creates none.
+  - [x] Three rounds of pulls of an unchanged remote leave every table of `hosts/<id>.db` identical (no accumulation).
+  - [x] `rollup.db` is never touched: a successful pull and a failed pull leave a seeded `<data>/rollup.db` (and its `-wal`/`-shm`) byte-identical, and create none when the data dir holds no `rollup.db`.
+- [x] README has a "Multiple machines" section: `rg -n '^## Multiple machines' packages/monitor/skills/usage-dashboard/README.md` matches, `rg -n 'skills/cockpit/bin/cockpit atlas host add' packages/monitor/skills/usage-dashboard/README.md` matches (commands name the shim path), `rg -n 'stop it, then start the unit' packages/monitor/skills/usage-dashboard/README.md` matches, and `rg -n 'plain HTTP' packages/monitor/skills/usage-dashboard/README.md` matches.
+- [x] `CLAUDE.md` names `hosts/state.json` in the dashboard internals section: `rg -n 'hosts/state.json' CLAUDE.md` matches.
 
 ## Verification
 
-- [ ] `cd packages/monitor/cockpit-rs && cargo test remote::`
-- [ ] `cd packages/monitor/cockpit-rs && cargo test`
-- [ ] `bunx --bun tsc --noEmit` prints nothing.
-- [ ] `cargo build --release --manifest-path packages/monitor/cockpit-rs/Cargo.toml`
-- [ ] `bun test packages/monitor/skills/usage-dashboard/contract/`
-- [ ] `git diff --quiet -- packages/monitor/skills/usage-dashboard/contract/golden/stats.json packages/monitor/skills/usage-dashboard/contract/golden/sources packages/monitor/skills/usage-dashboard/contract/golden/live.json` (stats goldens unchanged).
+- [x] `cd packages/monitor/cockpit-rs && cargo test remote::`
+- [x] `cd packages/monitor/cockpit-rs && cargo test`
+- [x] `bunx --bun tsc --noEmit` prints nothing.
+- [x] `cargo build --release --manifest-path packages/monitor/cockpit-rs/Cargo.toml`
+- [x] `bun test packages/monitor/skills/usage-dashboard/contract/`
+- [x] `git diff --quiet -- packages/monitor/skills/usage-dashboard/contract/golden/stats.json packages/monitor/skills/usage-dashboard/contract/golden/sources packages/monitor/skills/usage-dashboard/contract/golden/live.json` (stats goldens unchanged).
 
 ## Eval rubric
 

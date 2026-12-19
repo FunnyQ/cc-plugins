@@ -205,6 +205,23 @@ Ledger rows are keyed `(path, session_key)` and summed per session on read. A se
 
 **Codex rollouts have their own cache, `codex-sessions.db`, deliberately not in `rollup.db`.** The rollup is authoritative data that outlives its source; this is a pure cache, safe to delete. Rollouts are append-only but folded whole (last `token_count` wins), so there is no tail-parse equivalent — it keys the whole summary on path + size + mtime.
 
+### Imported hosts
+
+Remote usage flows `GET /api/export` on the remote → `remote.rs` on the viewer → `<data>/hosts/<id>.db` plus `hosts/state.json`.
+
+- Imports never touch `rollup.db`. Write a remote's rows only to its own `hosts/<id>.db`, so two machines pulling each other cannot loop.
+- A host exports only its own data. Build `/api/export` from the local `rollup.db`, Codex and OpenCode sources, never from `hosts/*.db`.
+- Build a host DB path only from an id that passed the canonical UUID check.
+- The viewer sends `since` and `generation` from the host DB's `meta.cursor` and `meta.generation`, or neither when either is missing.
+- The remote answers `full: false` with only the rows past `since` when both match its `rollup.db`, and `full: true` with every row otherwise.
+- Apply `full: false` only to an existing host DB whose `meta` still equals what the request sent, and drop it otherwise.
+- Let only `full: true` create a host DB, and clear every table first in the same transaction.
+- Keep `cursor` and `generation` only in the host DB's `meta`, committed with the rows.
+- Parse the whole response before the one write transaction opens, so a failed pull leaves the host DB untouched.
+- Never delete a host DB. Rename a replaced or removed one to `.replaced-<ms>` or `.removed-<ms>` with its sidecars.
+- `hosts/state.json` has one writer, the refresh coordinator in `remote.rs`. It writes the file once per refresh, after every host DB commit, and only when the content changed, because its mtime feeds the stats fingerprint.
+- Keep tokens out of `state.json`, log lines and error strings.
+
 ### Live sessions panel
 
 `GET /api/live` returns active sessions from all three providers: Claude from `~/.claude/sessions/*.json` (status `busy` / `idle` / `waiting`, stale-filtered at 10 minutes), Codex from the `threads` table in `~/.codex/state_5.sqlite`, and OpenCode from the `session_v2` table in `opencode.db` (both `active-inferred` / `recent`). The panel polls every 3 seconds and pauses while the tab is hidden.
