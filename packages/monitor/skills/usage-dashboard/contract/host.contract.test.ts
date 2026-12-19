@@ -102,6 +102,8 @@ describe("cockpit atlas host", () => {
       "not a url",
       "http://h:5939/sub",
       "http://h:5939/?x=1",
+      "http://h:5939#x",
+      "http://h :5939",
     ]) {
       expect(host(box, "add", bad, TOKEN_B).code).toBe(2);
       expect(readFileSync(box.config, "utf8")).toBe(before);
@@ -112,6 +114,9 @@ describe("cockpit atlas host", () => {
     const box = sandbox();
     host(box, "add", "http://a:5939", TOKEN_A);
     expect(host(box, "remove", "http://a:5939").code).toBe(0);
+    expect(readConfig(box).remotes).toEqual([]);
+    host(box, "add", "http://a:5939", TOKEN_A);
+    expect(host(box, "remove", "http://a:5939/").code).toBe(0);
     expect(readConfig(box).remotes).toEqual([]);
 
     const id = crypto.randomUUID();

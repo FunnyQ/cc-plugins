@@ -8,9 +8,12 @@ use std::time::Duration;
 use rusqlite::{Connection, OpenFlags, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 
+use super::export::{
+    ExportLegacy, ExportMark, ExportOpenCodeHour, ExportOpenCodeProject, ExportRequest,
+};
 use super::host::{self, Config, Remote};
 use super::model::Ctx;
-use super::paths::hosts_dir;
+use super::paths::{host_db_path, hosts_dir};
 use super::rollup_db::open_sqlite_file;
 
 const PULL_INTERVAL_MS: i64 = 5 * 60 * 1000;
@@ -99,29 +102,6 @@ struct Export {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ExportRequest {
-    key: String,
-    session: String,
-    ts: i64,
-    hour: i64,
-    project: String,
-    model: String,
-    input: i64,
-    output: i64,
-    cache_read: i64,
-    cache_creation: i64,
-    reasoning: i64,
-    seq: i64,
-}
-
-#[derive(Deserialize)]
-struct ExportMark {
-    session: String,
-    ts: i64,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
 struct ExportThread {
     id: String,
     record: serde_json::Value,
@@ -129,44 +109,6 @@ struct ExportThread {
     cached_input: i64,
     output: i64,
     reasoning_output: i64,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ExportOpenCodeHour {
-    hour: i64,
-    model: String,
-    input: i64,
-    output: i64,
-    cache_read: i64,
-    cache_creation: i64,
-    reasoning: i64,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ExportOpenCodeProject {
-    project: String,
-    model: String,
-    input: i64,
-    output: i64,
-    cache_read: i64,
-    cache_creation: i64,
-    reasoning: i64,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ExportLegacy {
-    hour: i64,
-    project: String,
-    model: String,
-    input: i64,
-    output: i64,
-    cache_read: i64,
-    cache_creation: i64,
-    reasoning: i64,
-    messages: i64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -214,9 +156,13 @@ pub async fn refresh_now(ctx: &Ctx) -> RefreshReport {
         .unwrap_or_default();
     let due: Vec<Remote> = config
         .remotes
-        .into_iter()
+        .iter()
         .filter(|remote| is_due(&state, &remote.url, now))
+        .cloned()
         .collect();
+    if due.is_empty() && state.values().all(|entry| in_config(&config, &entry.url)) {
+        return RefreshReport::default();
+    }
     let pulls = spawn_pulls(&state, &due);
     let mut report = RefreshReport::default();
     for (remote, pull) in due.into_iter().zip(pulls) {
@@ -349,10 +295,6 @@ fn validate(id: &str, url: &str, state: &State, config: &Config) -> Result<(), S
         )),
         _ => Ok(()),
     }
-}
-
-fn host_db_path(id: &str) -> PathBuf {
-    hosts_dir().join(format!("{id}.db"))
 }
 
 fn write_host_db(
@@ -514,29 +456,11 @@ fn retire(id: &str, now: i64) -> anyhow::Result<()> {
     if !db.is_file() {
         return Ok(());
     }
-    Connection::open_with_flags(&db, OpenFlags::SQLITE_OPEN_READ_WRITE)?.query_row(
-        "PRAGMA wal_checkpoint(TRUNCATE)",
-        [],
-        |_| Ok(()),
-    )?;
-    let base = format!("{}.replaced-{now}", db.display());
-    fs::rename(&db, &base)?;
-    for suffix in ["-wal", "-shm"] {
-        let sidecar = PathBuf::from(format!("{}{suffix}", db.display()));
-        if sidecar.exists() {
-            fs::rename(&sidecar, format!("{base}{suffix}"))?;
-        }
-    }
-    Ok(())
+    host::retire_db(&db, "replaced", now)
 }
 
 fn stored_cursor(conn: &Connection) -> Option<Cursor> {
-    let get = |key: &str| {
-        conn.query_row("SELECT value FROM meta WHERE key = ?1", [key], |row| {
-            row.get::<_, String>(0)
-        })
-        .ok()
-    };
+    let get = |key: &str| super::rollup_db::get_meta(conn, key).ok().flatten();
     Some(Cursor {
         since: get("cursor")?.parse().ok()?,
         generation: get("generation")?,

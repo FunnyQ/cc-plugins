@@ -39,7 +39,7 @@ pub async fn build(ctx: &Ctx, host: Option<&str>) -> anyhow::Result<Value> {
     let host = host.map(str::to_owned);
     tokio::task::spawn_blocking(move || -> anyhow::Result<Value> {
         wait_for_test_barrier();
-        if merge::remote_db_ids().is_empty() {
+        if super::host::known_host_ids().is_empty() {
             let loaded = load_sources(&ctx)?;
             return Ok(assemble(loaded, &pricing_load, codex_usage_limits));
         }

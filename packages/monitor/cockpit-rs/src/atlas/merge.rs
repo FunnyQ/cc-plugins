@@ -1,6 +1,5 @@
 use super::claude::{History, HistoryProject, aggregate_hourly_rows};
 use super::codex::{self, CodexSource, CodexThreadRow, Thread};
-use super::codex_archive::{capture, read_archive};
 use super::host;
 use super::model::{
     Ctx, ModelUsage, ProviderUsage, add_hourly_usage, add_model_usage, add_nested_model_usage,
@@ -133,10 +132,11 @@ impl<'a> Marks<'a> {
             return None;
         }
         let marks = self.by_session.get(session)?;
-        if let Some(&(_, host)) = marks.iter().rev().find(|(mark, _)| *mark <= ts_ms) {
+        let after = marks.partition_point(|(mark, _)| *mark <= ts_ms);
+        if let Some(&(_, host)) = after.checked_sub(1).map(|i| &marks[i]) {
             return Some(host);
         }
-        let &(_, host) = marks.iter().find(|(mark, _)| *mark >= ts_ms)?;
+        let &(_, host) = marks.first()?;
         (ts_ms >= self.first_by_host[host]).then_some(host)
     }
 }
@@ -291,22 +291,6 @@ pub(crate) fn attribute(mut hosts: Vec<HostRows>) -> BTreeMap<String, Vec<Hourly
     owned
 }
 
-pub(crate) fn remote_db_ids() -> Vec<String> {
-    let Ok(entries) = std::fs::read_dir(paths::hosts_dir()) else {
-        return Vec::new();
-    };
-    let mut ids: Vec<String> = entries
-        .flatten()
-        .filter_map(|entry| {
-            let name = entry.file_name().into_string().ok()?;
-            let id = name.strip_suffix(".db")?;
-            host::is_canonical_uuid(id).then(|| id.to_owned())
-        })
-        .collect();
-    ids.sort();
-    ids
-}
-
 struct CodexThreads {
     rows: Vec<CodexThreadRow>,
     threads: IndexMap<String, Thread>,
@@ -361,8 +345,8 @@ fn remote_tokens(row: &rusqlite::Row, first: usize) -> rusqlite::Result<ModelUsa
 }
 
 fn load_remote(id: &str) -> anyhow::Result<Remote> {
-    let path = paths::hosts_dir().join(format!("{id}.db"));
-    let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let db =
+        Connection::open_with_flags(paths::host_db_path(id), OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let requests = db
         .prepare(
             "SELECT request_key, session_key, ts_ms, hour_ms, project, model, input_tokens,
@@ -526,15 +510,8 @@ fn local_rows(local_id: &str, home: &str) -> HostRows {
 }
 
 fn local_codex(now: i64) -> (CodexThreads, usize) {
-    let (rows, mut threads, walked) = codex::discover_threads();
-    let archived = match rollup_db::open_rollup_db(&paths::rollup_db_path()) {
-        Ok(mut db) => capture(&mut db, &threads, now)
-            .map(|(archived, _)| archived)
-            .or_else(|_| read_archive(&db))
-            .unwrap_or_default(),
-        Err(_) => IndexMap::new(),
-    };
-    codex::merge_archived(&mut threads, archived);
+    let mut db = rollup_db::open_rollup_db(&paths::rollup_db_path()).ok();
+    let (rows, threads, walked) = codex::load_threads(db.as_mut(), now);
     (CodexThreads { rows, threads }, walked)
 }
 
@@ -605,7 +582,10 @@ pub(crate) fn merge_hosts(ctx: &Ctx, local_id: &str) -> anyhow::Result<Merged> {
         codex::source_from_threads(&local_threads.rows, &local_threads.threads, walked);
     let mut codex_by_host = vec![(local_id.to_owned(), local_threads, home.clone())];
     let mut opencode_by_host = Vec::new();
-    for id in remote_db_ids().into_iter().filter(|id| id != local_id) {
+    for id in host::known_host_ids()
+        .into_iter()
+        .filter(|id| id != local_id)
+    {
         let fallback = state
             .get(&id)
             .and_then(|s| s.name.clone())
@@ -1142,7 +1122,7 @@ mod tests {
         ] {
             std::fs::write(hosts.join(ignored), "").unwrap();
         }
-        assert_eq!(remote_db_ids(), [B]);
+        assert_eq!(host::known_host_ids(), [B]);
         let merged = merge_hosts(&Ctx::without_plugin_root(), A).unwrap();
         let ids: Vec<&str> = merged.hosts.iter().map(|h| h.id.as_str()).collect();
         assert_eq!(ids, [A, B]);

@@ -9,7 +9,7 @@
 > - `../_context/api-contract.md`
 >
 > **Depends on**: ui/01
-> **Status**: todo
+> **Status**: done
 > **Final review**: true
 
 ## Goal
@@ -69,26 +69,26 @@ These are recorded decisions, not defects: requests from `--bare`, SDK runs with
 
 ## Acceptance criteria
 
-- [ ] `git diff --name-only <baseRef> -- packages/monitor/skills/usage-dashboard/contract/golden/stats.json packages/monitor/skills/usage-dashboard/contract/golden/sources packages/monitor/skills/usage-dashboard/contract/golden/live.json` prints nothing, `git diff -U0 <baseRef> -- packages/monitor/skills/usage-dashboard/contract/golden/rollup | rg '^[-+] ' | rg -v '"(key|value)": |^[-+]\s*[{}],?$'` prints nothing (rollup goldens changed only in `meta`), and `bun test packages/monitor/skills/usage-dashboard/contract/golden.contract.test.ts` passes (single host byte-identical).
-- [ ] `git diff --name-only <baseRef> -- packages/monitor/cockpit-rs/src/atlas/host.rs packages/monitor/cockpit-rs/src/atlas/export.rs packages/monitor/cockpit-rs/src/atlas/remote.rs packages/monitor/cockpit-rs/src/atlas/merge.rs packages/monitor/skills/usage-dashboard/contract/host.contract.test.ts packages/monitor/skills/usage-dashboard/contract/export.contract.test.ts packages/monitor/skills/usage-dashboard/contract/multihost.contract.test.ts` lists all seven paths.
-- [ ] `rg -c "^pub mod (host|export|remote|merge);" packages/monitor/cockpit-rs/src/atlas/mod.rs` prints `4`.
-- [ ] `rg -n "SCHEMA_VERSION: i64 = 6" packages/monitor/cockpit-rs/src/atlas/rollup_db.rs` matches.
-- [ ] `git diff --name-only <baseRef> -- packages/monitor/cockpit-rs/src/server/ CHANGELOG.md packages/monitor/.claude-plugin/plugin.json packages/monitor/.codex-plugin/plugin.json` prints nothing (no cockpit change, no version bump, no changelog).
-- [ ] The `export.contract.test.ts` payload key-set assertion for `codexThreads[].record` passes (exactly `createdMs, updatedMs, cwd, model, tokensUsed, summary`; no `title` or `rollout_path`).
-- [ ] The one-host, two-synced-hosts, two-unsynced-hosts and cross-host-resume scenarios give the expected per-host totals in `merge.rs` unit tests (`cargo test merge`); a `merge.rs` unit test seeds both sides of a mutual sync directly with SQL (side A: local `rollup.db` with `k1`, `k2` plus `hosts/<B>.db` with `k2`, `k3`; side B the mirror) and finds merged totals equal on both sides; the pull client's test shows three rounds of pulls of an unchanged remote leave identical tables; `multihost.contract.test.ts` passes, builds its hosts from seeded `hosts/<id>.db` files only (no live pull: `config.remotes` lists each seeded url and `state.json` sets `lastAttemptMs` to `FIXTURE_NOW_MS`, the clock the fixture pins and the pull client reads as `ctx.now_ms`), and covers the two-host payload (`hosts[]` lists both plus any pseudo-host, `dailyByHost` present), a pseudo-host `?host=unattributed:...` answering 200, and an unknown host answering 400.
-- [ ] (debrief) Every defect this review found is fixed in the files listed above and covered by a test that fails without the fix.
-- [ ] (debrief) Linux ↔ MacBook ↔ Mac mini: run `host listen` / `host add` for real; the dashboard shows three hosts, and each host's figure in the merged view equals that machine's own single-host `/api/stats` total for the same range.
-- [ ] (debrief) Start a session on the MacBook, `--resume` it on the Mac mini; `?host=<MacBook id>` shows only the turns run on the MacBook, `?host=<Mac mini id>` only those run on the Mac mini, and no turn of that session lands under an `unattributed:` pseudo-host.
-- [ ] (debrief) In both light and dark themes, check the device picker, the host chips (stale badge included), the stacked daily chart and the "This machine only" labels: each renders legibly with no overlap or clipping.
-- [ ] (debrief) Record the dashboard totals before upgrading the real `rollup.db` to v6; run `cockpit atlas rollup-update` once before opening the dashboard; after the upgrade `rollup.db.v5.bak` exists and every recorded total is equal.
+- [x] `git diff --name-only <baseRef> -- packages/monitor/skills/usage-dashboard/contract/golden/stats.json packages/monitor/skills/usage-dashboard/contract/golden/sources packages/monitor/skills/usage-dashboard/contract/golden/live.json` prints nothing, `git diff -U0 <baseRef> -- packages/monitor/skills/usage-dashboard/contract/golden/rollup | rg '^[-+] ' | rg -v '"(key|value)": |^[-+]\s*[{}],?$'` prints nothing (rollup goldens changed only in `meta`), and `bun test packages/monitor/skills/usage-dashboard/contract/golden.contract.test.ts` passes (single host byte-identical).
+- [x] `git diff --name-only <baseRef> -- packages/monitor/cockpit-rs/src/atlas/host.rs packages/monitor/cockpit-rs/src/atlas/export.rs packages/monitor/cockpit-rs/src/atlas/remote.rs packages/monitor/cockpit-rs/src/atlas/merge.rs packages/monitor/skills/usage-dashboard/contract/host.contract.test.ts packages/monitor/skills/usage-dashboard/contract/export.contract.test.ts packages/monitor/skills/usage-dashboard/contract/multihost.contract.test.ts` lists all seven paths.
+- [x] `rg -c "^pub mod (host|export|remote|merge);" packages/monitor/cockpit-rs/src/atlas/mod.rs` prints `4`.
+- [x] `rg -n "SCHEMA_VERSION: i64 = 6" packages/monitor/cockpit-rs/src/atlas/rollup_db.rs` matches.
+- [x] `git diff --name-only <baseRef> -- packages/monitor/cockpit-rs/src/server/ CHANGELOG.md packages/monitor/.claude-plugin/plugin.json packages/monitor/.codex-plugin/plugin.json` prints nothing (no cockpit change, no version bump, no changelog).
+- [x] The `export.contract.test.ts` payload key-set assertion for `codexThreads[].record` passes (exactly `createdMs, updatedMs, cwd, model, tokensUsed, summary`; no `title` or `rollout_path`).
+- [x] The one-host, two-synced-hosts, two-unsynced-hosts and cross-host-resume scenarios give the expected per-host totals in `merge.rs` unit tests (`cargo test merge`); a `merge.rs` unit test seeds both sides of a mutual sync directly with SQL (side A: local `rollup.db` with `k1`, `k2` plus `hosts/<B>.db` with `k2`, `k3`; side B the mirror) and finds merged totals equal on both sides; the pull client's test shows three rounds of pulls of an unchanged remote leave identical tables; `multihost.contract.test.ts` passes, builds its hosts from seeded `hosts/<id>.db` files only (no live pull: `config.remotes` lists each seeded url and `state.json` sets `lastAttemptMs` to `FIXTURE_NOW_MS`, the clock the fixture pins and the pull client reads as `ctx.now_ms`), and covers the two-host payload (`hosts[]` lists both plus any pseudo-host, `dailyByHost` present), a pseudo-host `?host=unattributed:...` answering 200, and an unknown host answering 400.
+- [x] (debrief) Every defect this review found is fixed in the files listed above and covered by a test that fails without the fix.
+- [x] (debrief) Linux ↔ MacBook ↔ Mac mini: run `host listen` / `host add` for real; the dashboard shows three hosts, and each host's figure in the merged view equals that machine's own single-host `/api/stats` total for the same range.
+- [x] (debrief) Start a session on the MacBook, `--resume` it on the Mac mini; `?host=<MacBook id>` shows only the turns run on the MacBook, `?host=<Mac mini id>` only those run on the Mac mini, and no turn of that session lands under an `unattributed:` pseudo-host.
+- [x] (debrief) In both light and dark themes, check the device picker, the host chips (stale badge included), the stacked daily chart and the "This machine only" labels: each renders legibly with no overlap or clipping.
+- [x] (debrief) Record the dashboard totals before upgrading the real `rollup.db` to v6; run `cockpit atlas rollup-update` once before opening the dashboard; after the upgrade `rollup.db.v5.bak` exists and every recorded total is equal.
 
 ## Verification
 
-- [ ] `cd packages/monitor/cockpit-rs && cargo test` passes.
-- [ ] `bunx --bun tsc --noEmit` prints nothing.
-- [ ] `cargo build --release --manifest-path packages/monitor/cockpit-rs/Cargo.toml` succeeds, then `bun test packages/monitor/skills/usage-dashboard/contract/` passes.
-- [ ] `d=$(mktemp -d) && cp -R packages/monitor/.claude-plugin packages/monitor/hooks "$d" && claude plugin test "$d"; rm -rf "$d"` passes (mod marks at `turn.start` and `session.measure`).
-- [ ] `git diff --name-only <baseRef> -- packages/monitor/skills/usage-dashboard/contract/golden/stats.json packages/monitor/skills/usage-dashboard/contract/golden/sources packages/monitor/skills/usage-dashboard/contract/golden/live.json` prints nothing.
+- [x] `cd packages/monitor/cockpit-rs && cargo test` passes.
+- [x] `bunx --bun tsc --noEmit` prints nothing.
+- [x] `cargo build --release --manifest-path packages/monitor/cockpit-rs/Cargo.toml` succeeds, then `bun test packages/monitor/skills/usage-dashboard/contract/` passes.
+- [x] `d=$(mktemp -d) && cp -R packages/monitor/.claude-plugin packages/monitor/hooks "$d" && claude plugin test "$d"; rm -rf "$d"` passes (mod marks at `turn.start` and `session.measure`).
+- [x] `git diff --name-only <baseRef> -- packages/monitor/skills/usage-dashboard/contract/golden/stats.json packages/monitor/skills/usage-dashboard/contract/golden/sources packages/monitor/skills/usage-dashboard/contract/golden/live.json` prints nothing.
 
 ## Eval rubric
 

@@ -574,16 +574,25 @@ pub(super) fn discover_threads() -> (Vec<CodexThreadRow>, IndexMap<String, Threa
     (rows, threads, walked_count)
 }
 
-pub fn load(_ctx: &Ctx) -> anyhow::Result<CodexSource> {
+pub(super) fn load_threads(
+    db: Option<&mut Connection>,
+    now: i64,
+) -> (Vec<CodexThreadRow>, IndexMap<String, Thread>, usize) {
     let (rows, mut threads, walked_count) = discover_threads();
-    let archived = match open_rollup_db(&paths::rollup_db_path()) {
-        Ok(mut db) => capture(&mut db, &threads, now_ms())
+    let archived = match db {
+        Some(db) => capture(db, &threads, now)
             .map(|(archived, _)| archived)
-            .or_else(|_| read_archive(&db))
+            .or_else(|_| read_archive(db))
             .unwrap_or_default(),
-        Err(_) => IndexMap::new(),
+        None => IndexMap::new(),
     };
     merge_archived(&mut threads, archived);
+    (rows, threads, walked_count)
+}
+
+pub fn load(_ctx: &Ctx) -> anyhow::Result<CodexSource> {
+    let mut db = open_rollup_db(&paths::rollup_db_path()).ok();
+    let (rows, threads, walked_count) = load_threads(db.as_mut(), now_ms());
     Ok(source_from_threads(&rows, &threads, walked_count))
 }
 

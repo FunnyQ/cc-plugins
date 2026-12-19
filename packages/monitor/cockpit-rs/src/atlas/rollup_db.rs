@@ -331,18 +331,17 @@ fn has_column(conn: &Connection, table: &str, column: &str) -> bool {
 
 pub(crate) fn get_meta(conn: &Connection, key: &str) -> rusqlite::Result<Option<String>> {
     Ok(conn
-        .query_row("SELECT value FROM meta WHERE key = ?", [key], |row| {
-            row.get::<_, Option<String>>(0)
-        })
+        .prepare_cached("SELECT value FROM meta WHERE key = ?")?
+        .query_row([key], |row| row.get::<_, Option<String>>(0))
         .optional()?
         .flatten())
 }
 
 pub(crate) fn set_meta(conn: &Connection, key: &str, value: &str) -> rusqlite::Result<()> {
-    conn.execute(
+    conn.prepare_cached(
         "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        [key, value],
-    )?;
+    )?
+    .execute([key, value])?;
     Ok(())
 }
 

@@ -67,6 +67,9 @@ pub fn atlas_data_dir() -> PathBuf {
 pub fn hosts_dir() -> PathBuf {
     atlas_data_dir().join("hosts")
 }
+pub fn host_db_path(id: &str) -> PathBuf {
+    hosts_dir().join(format!("{id}.db"))
+}
 pub fn atlas_config_path() -> PathBuf {
     non_empty_var("XDG_CONFIG_HOME")
         .unwrap_or_else(|| home().join(".config"))

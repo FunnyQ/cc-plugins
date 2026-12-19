@@ -87,14 +87,8 @@ fn record_origin_mark_at(db: &Path, host_id: &str, payload: &[u8], now_ms: i64) 
 fn open_v6_for_marks(db: &Path) -> Option<Connection> {
     let conn = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_WRITE).ok()?;
     conn.busy_timeout(MARK_BUSY_TIMEOUT).ok()?;
-    let version: String = conn
-        .query_row(
-            "SELECT value FROM meta WHERE key = 'schema_version'",
-            [],
-            |row| row.get(0),
-        )
-        .ok()?;
-    (version == "6").then_some(conn)
+    let version = super::rollup_db::get_meta(&conn, "schema_version").ok()??;
+    (version == super::rollup_db::SCHEMA_VERSION.to_string()).then_some(conn)
 }
 
 fn real_now_ms() -> i64 {

@@ -7,7 +7,7 @@ use anyhow::{Context, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::paths::{atlas_config_path, atlas_data_dir, hosts_dir};
+use super::paths::{atlas_config_path, atlas_data_dir, host_db_path, hosts_dir};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Config {
@@ -200,7 +200,7 @@ fn str_field<'a>(entry: &'a Value, key: &str) -> Option<&'a str> {
         .filter(|s| !s.is_empty())
 }
 
-fn known_host_ids() -> Vec<String> {
+pub(crate) fn known_host_ids() -> Vec<String> {
     let mut ids: Vec<String> = fs::read_dir(hosts_dir())
         .into_iter()
         .flatten()
@@ -217,17 +217,12 @@ fn known_host_ids() -> Vec<String> {
 
 fn meta_of(id: &str) -> (Option<String>, Option<String>) {
     let Ok(db) = rusqlite::Connection::open_with_flags(
-        hosts_dir().join(format!("{id}.db")),
+        host_db_path(id),
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
     ) else {
         return (None, None);
     };
-    let get = |key: &str| {
-        db.query_row("SELECT value FROM meta WHERE key = ?1", [key], |row| {
-            row.get::<_, String>(0)
-        })
-        .ok()
-    };
+    let get = |key: &str| super::rollup_db::get_meta(&db, key).ok().flatten();
     (get("name"), get("url"))
 }
 
@@ -345,9 +340,7 @@ fn remove(mut config: Config, target: &str) -> anyhow::Result<ExitCode> {
     } else {
         (None, None)
     };
-    let db = id
-        .map(|id| hosts_dir().join(format!("{id}.db")))
-        .filter(|db| db.is_file());
+    let db = id.map(|id| host_db_path(&id)).filter(|db| db.is_file());
     if url.is_none() && db.is_none() {
         eprintln!("cockpit atlas host remove: no remote or known host matches {target}");
         return Ok(ExitCode::from(1));
@@ -358,19 +351,16 @@ fn remove(mut config: Config, target: &str) -> anyhow::Result<ExitCode> {
         println!("removed {url}");
     }
     if let Some(db) = db {
-        retire_db(&db)?;
+        retire_db(&db, "removed", jiff::Timestamp::now().as_millisecond())?;
         println!("retired {}", db.display());
     }
     Ok(ExitCode::SUCCESS)
 }
 
-fn retire_db(db: &Path) -> anyhow::Result<()> {
-    {
-        let conn = rusqlite::Connection::open(db)?;
-        conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
-    }
-    let ms = jiff::Timestamp::now().as_millisecond();
-    let base = format!("{}.removed-{ms}", db.display());
+pub(crate) fn retire_db(db: &Path, tag: &str, ms: i64) -> anyhow::Result<()> {
+    rusqlite::Connection::open_with_flags(db, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)?
+        .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+    let base = format!("{}.{tag}-{ms}", db.display());
     fs::rename(db, &base)?;
     for suffix in ["-wal", "-shm"] {
         let sidecar = PathBuf::from(format!("{}{suffix}", db.display()));

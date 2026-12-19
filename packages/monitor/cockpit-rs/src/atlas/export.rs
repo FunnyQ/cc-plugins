@@ -1,5 +1,4 @@
 use super::codex::{self, CodexTokenUsage, Thread};
-use super::codex_archive::{capture, read_archive};
 use super::host::{self, Config};
 use super::model::{Ctx, ProviderUsage, now_ms};
 use super::rollup_db::{self, HourlyRow, REQUESTS_BACKFILL_PENDING, get_meta, open_rollup_db};
@@ -10,7 +9,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use indexmap::IndexMap;
 use rusqlite::Connection;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::process::Child;
 
 pub(super) const EXPORT_PATH: &str = "/api/export";
@@ -39,65 +38,65 @@ impl ExportQuery {
     }
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ExportRequest {
-    key: String,
-    session: String,
-    ts: i64,
-    hour: i64,
-    project: String,
-    model: String,
-    input: i64,
-    output: i64,
-    cache_read: i64,
-    cache_creation: i64,
-    reasoning: i64,
-    seq: i64,
+pub(super) struct ExportRequest {
+    pub(super) key: String,
+    pub(super) session: String,
+    pub(super) ts: i64,
+    pub(super) hour: i64,
+    pub(super) project: String,
+    pub(super) model: String,
+    pub(super) input: i64,
+    pub(super) output: i64,
+    pub(super) cache_read: i64,
+    pub(super) cache_creation: i64,
+    pub(super) reasoning: i64,
+    pub(super) seq: i64,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
-struct ExportMark {
-    session: String,
-    ts: i64,
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub(super) struct ExportMark {
+    pub(super) session: String,
+    pub(super) ts: i64,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ExportLegacy {
-    hour: i64,
-    project: String,
-    model: String,
-    input: i64,
-    output: i64,
-    cache_read: i64,
-    cache_creation: i64,
-    reasoning: i64,
-    messages: i64,
+pub(super) struct ExportLegacy {
+    pub(super) hour: i64,
+    pub(super) project: String,
+    pub(super) model: String,
+    pub(super) input: i64,
+    pub(super) output: i64,
+    pub(super) cache_read: i64,
+    pub(super) cache_creation: i64,
+    pub(super) reasoning: i64,
+    pub(super) messages: i64,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ExportOpenCodeHour {
-    hour: i64,
-    model: String,
-    input: i64,
-    output: i64,
-    cache_read: i64,
-    cache_creation: i64,
-    reasoning: i64,
+pub(super) struct ExportOpenCodeHour {
+    pub(super) hour: i64,
+    pub(super) model: String,
+    pub(super) input: i64,
+    pub(super) output: i64,
+    pub(super) cache_read: i64,
+    pub(super) cache_creation: i64,
+    pub(super) reasoning: i64,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ExportOpenCodeProject {
-    project: String,
-    model: String,
-    input: i64,
-    output: i64,
-    cache_read: i64,
-    cache_creation: i64,
-    reasoning: i64,
+pub(super) struct ExportOpenCodeProject {
+    pub(super) project: String,
+    pub(super) model: String,
+    pub(super) input: i64,
+    pub(super) output: i64,
+    pub(super) cache_read: i64,
+    pub(super) cache_creation: i64,
+    pub(super) reasoning: i64,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -354,16 +353,6 @@ fn opencode_rows(
     (hourly, projects)
 }
 
-fn codex_threads(conn: &mut Connection) -> IndexMap<String, Thread> {
-    let (_rows, mut threads, _walked) = codex::discover_threads();
-    let archived = capture(conn, &threads, now_ms())
-        .map(|(archived, _)| archived)
-        .or_else(|_| read_archive(conn))
-        .unwrap_or_default();
-    codex::merge_archived(&mut threads, archived);
-    threads
-}
-
 enum Built {
     BackfillPending,
     Body(Vec<u8>),
@@ -376,9 +365,9 @@ fn build_body(ctx: &Ctx, query: &ExportQuery, gzip: bool) -> anyhow::Result<Buil
     }
     let host_id = host::host_id()?;
     let name = host::display_name(&host::load_config());
-    let home = paths::home().to_string_lossy().into_owned();
+    let home = super::merge::local_home();
     let rollup = rollup_part(&conn, query, &host_id, &home)?;
-    let threads = codex_threads(&mut conn);
+    let (_, threads, _) = codex::load_threads(Some(&mut conn), now_ms());
     let (opencode_hourly, opencode_projects) = opencode::load(ctx)
         .map(|source| opencode_rows(&source.usage, &home))
         .unwrap_or_default();

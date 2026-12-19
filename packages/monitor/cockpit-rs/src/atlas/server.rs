@@ -336,7 +336,7 @@ async fn export_only(State(app): State<Arc<App>>, req: Request) -> Response {
     .await
 }
 
-fn listen_addr(config: &host::Config) -> Option<SocketAddr> {
+fn listen_addr(config: &host::Config, mut log: impl FnMut(String)) -> Option<SocketAddr> {
     let listen = config.listen.as_ref()?;
     if !host::listen_token_valid(&listen.token) {
         return None;
@@ -344,7 +344,10 @@ fn listen_addr(config: &host::Config) -> Option<SocketAddr> {
     match listen.addr.parse() {
         Ok(addr) => Some(addr),
         Err(_) => {
-            eprintln!("atlas: cannot parse listen address {}", listen.addr);
+            log(format!(
+                "atlas: cannot parse listen address {}",
+                listen.addr
+            ));
             None
         }
     }
@@ -419,7 +422,7 @@ async fn serve(port: u16, plugin_root: PathBuf, my_root: String, no_open: bool) 
         stats: Mutex::new(HashMap::new()),
         refresh_remotes: remote::refresh,
     });
-    if let Some(addr) = listen_addr(&host::load_config()) {
+    if let Some(addr) = listen_addr(&host::load_config(), |line| eprintln!("{line}")) {
         tokio::spawn(serve_export_listener(addr, app.clone()));
     }
     let router = Router::new().fallback(dispatch).with_state(app);
@@ -796,7 +799,9 @@ mod tests {
 
     #[test]
     fn no_valid_listen_config_binds_no_second_socket() {
-        assert_eq!(listen_addr(&host::Config::default()), None);
+        let mut logs = Vec::new();
+        let mut sink = |line| logs.push(line);
+        assert_eq!(listen_addr(&host::Config::default(), &mut sink), None);
         let listen = |addr: &str, token: &str| host::Config {
             listen: Some(host::Listen {
                 addr: addr.into(),
@@ -805,12 +810,16 @@ mod tests {
             ..host::Config::default()
         };
         let token = "a".repeat(64);
-        assert_eq!(listen_addr(&listen("127.0.0.1:5939", "short")), None);
-        assert_eq!(listen_addr(&listen("not an addr", &token)), None);
         assert_eq!(
-            listen_addr(&listen("127.0.0.1:5939", &token)),
+            listen_addr(&listen("127.0.0.1:5939", "short"), &mut sink),
+            None
+        );
+        assert_eq!(listen_addr(&listen("not an addr", &token), &mut sink), None);
+        assert_eq!(
+            listen_addr(&listen("127.0.0.1:5939", &token), &mut sink),
             Some("127.0.0.1:5939".parse().unwrap())
         );
+        assert_eq!(logs, ["atlas: cannot parse listen address not an addr"]);
     }
 
     #[test]
