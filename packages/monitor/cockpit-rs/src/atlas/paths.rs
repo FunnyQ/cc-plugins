@@ -59,16 +59,24 @@ pub fn codex_usage_cache() -> PathBuf {
     token_atlas_cache_dir().join("codex-usage-limits.json")
 }
 
-fn rollup_dir() -> PathBuf {
+pub fn atlas_data_dir() -> PathBuf {
     non_empty_var("XDG_DATA_HOME")
         .unwrap_or_else(|| home().join(".local/share"))
         .join("q-lab/token-atlas")
 }
+pub fn hosts_dir() -> PathBuf {
+    atlas_data_dir().join("hosts")
+}
+pub fn atlas_config_path() -> PathBuf {
+    non_empty_var("XDG_CONFIG_HOME")
+        .unwrap_or_else(|| home().join(".config"))
+        .join("q-lab/token-atlas/config.json")
+}
 pub fn rollup_db_path() -> PathBuf {
-    non_empty_var("TOKEN_ATLAS_ROLLUP_DB").unwrap_or_else(|| rollup_dir().join("rollup.db"))
+    non_empty_var("TOKEN_ATLAS_ROLLUP_DB").unwrap_or_else(|| atlas_data_dir().join("rollup.db"))
 }
 pub fn codex_cache_path() -> PathBuf {
-    rollup_dir().join("codex-sessions.db")
+    atlas_data_dir().join("codex-sessions.db")
 }
 
 #[cfg(test)]
@@ -104,6 +112,33 @@ mod tests {
         assert_eq!(
             rollup_db_path(),
             home.join(".local/share/q-lab/token-atlas/rollup.db")
+        );
+    }
+
+    #[test]
+    fn atlas_dirs_follow_xdg_and_fall_back_to_home() {
+        let env = TestEnv::new();
+        let home = env.dir.path();
+        env.set("XDG_CONFIG_HOME", "");
+        assert_eq!(
+            atlas_data_dir(),
+            home.join(".local/share/q-lab/token-atlas")
+        );
+        assert_eq!(
+            hosts_dir(),
+            home.join(".local/share/q-lab/token-atlas/hosts")
+        );
+        assert_eq!(
+            atlas_config_path(),
+            home.join(".config/q-lab/token-atlas/config.json")
+        );
+        env.set("XDG_DATA_HOME", "/xdg");
+        env.set("XDG_CONFIG_HOME", "/cfg");
+        assert_eq!(atlas_data_dir(), PathBuf::from("/xdg/q-lab/token-atlas"));
+        assert_eq!(hosts_dir(), PathBuf::from("/xdg/q-lab/token-atlas/hosts"));
+        assert_eq!(
+            atlas_config_path(),
+            PathBuf::from("/cfg/q-lab/token-atlas/config.json")
         );
     }
 

@@ -223,11 +223,7 @@ pub fn run(sub: &str, args: &Args, cwd: &Path) -> Result<(), String> {
     if sub == "scribe" && kind.is_none() {
         if args.flag("prep") {
             if let Some(id) = args.value("session").filter(|id| !id.is_empty())
-                && !crate::nudge_toggle::nudge_enabled_for(
-                    Some(id),
-                    cwd,
-                    registry::now_ms(),
-                )
+                && !crate::nudge_toggle::nudge_enabled_for(Some(id), cwd, registry::now_ms())
             {
                 println!("Scribe is switched off for this session. Stop now and write nothing.");
                 return Ok(());

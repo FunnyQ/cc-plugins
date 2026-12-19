@@ -4,8 +4,7 @@ use find_session::Provider;
 use nudge_toggle::{NudgeScope, NudgeState, ToggleAction};
 use std::path::Path;
 
-const NUDGE_USAGE: &str =
-    "usage: cockpit nudge <on|off|toggle|clear|status> [--scope session|project|user] [--session <id>]";
+const NUDGE_USAGE: &str = "usage: cockpit nudge <on|off|toggle|clear|status> [--scope session|project|user] [--session <id>]";
 
 pub fn run(sub: &str, rest: &[String], cwd: &Path) -> Result<(), String> {
     match sub {

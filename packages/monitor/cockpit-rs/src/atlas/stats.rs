@@ -795,12 +795,17 @@ fn build_daily(
 }
 
 fn is_temp_path(path: &str) -> bool {
-    ["/tmp", "/private/tmp", "/var/folders", "/private/var/folders"]
-        .iter()
-        .any(|root| {
-            path.strip_prefix(root)
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-        })
+    [
+        "/tmp",
+        "/private/tmp",
+        "/var/folders",
+        "/private/var/folders",
+    ]
+    .iter()
+    .any(|root| {
+        path.strip_prefix(root)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    })
 }
 
 fn build_projects(loaded: &Loaded, table: &PricingTable) -> Vec<ProjectRow> {
@@ -1636,8 +1641,7 @@ mod tests {
             "/private/var/folders/xy/T/repo",
             "/tmpfiles/app",
         ];
-        src.claude.history.by_project =
-            paths.iter().map(|p| (p.to_string(), seen(p))).collect();
+        src.claude.history.by_project = paths.iter().map(|p| (p.to_string(), seen(p))).collect();
         let projects = build_projects(&src, &pricing_load().table);
         let kept: Vec<&str> = projects.iter().map(|p| p.path.as_str()).collect();
         assert_eq!(kept, ["/Users/q/app", "/tmpfiles/app"]);

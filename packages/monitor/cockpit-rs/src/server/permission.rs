@@ -403,7 +403,11 @@ mod tests {
         assert!(entries.pending.is_empty());
         // notify's inotify backend drops the event handler on its loop thread after Drop returns.
         let closed = tokio::time::timeout(std::time::Duration::from_secs(5), receiver.recv()).await;
-        assert!(closed.expect("watcher handler was never released").is_none());
+        assert!(
+            closed
+                .expect("watcher handler was never released")
+                .is_none()
+        );
         assert!(task.await.unwrap_err().is_cancelled());
     }
 

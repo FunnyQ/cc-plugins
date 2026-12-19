@@ -117,7 +117,10 @@ mod tests {
             )
             .unwrap();
         }
-        let ids: Vec<String> = read_session_files().into_iter().map(|f| f.session_id).collect();
+        let ids: Vec<String> = read_session_files()
+            .into_iter()
+            .map(|f| f.session_id)
+            .collect();
         assert_eq!(ids, ["1", "5", "9"]);
     }
 

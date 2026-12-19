@@ -10,7 +10,7 @@
 >
 > **Depends on**: none — foundation task
 > **Blocks**: mod/01, sync/01, sync/02, engine/03
-> **Status**: todo
+> **Status**: done
 
 ## Goal
 
@@ -131,30 +131,30 @@ Unknown or missing subcommand: print a usage line to stderr, exit 2. Every subco
 
 ## Acceptance criteria
 
-- [ ] `host_id()` called twice returns the same canonical UUID v4, and `<data>/host-id` has mode `0600` (Rust unit test).
-- [ ] Two threads of one process calling `host_id()` concurrently on a fresh data dir return the same id, and no `host-id.tmp-*` file remains (Rust unit test; the temp name is per call, `host-id.tmp-<pid>-<uuid>`).
-- [ ] An existing `host-id` with non-UUID content makes `host_id()` return an error and leaves the file unchanged (Rust unit test).
-- [ ] `is_canonical_uuid` accepts a lowercase v4 and rejects uppercase, braces, `../rollup`, and the empty string (Rust unit test).
-- [ ] `home_relative` returns the five example outputs above, and `("/home/alice/x", "/home/al")` is unchanged (Rust unit test).
-- [ ] `atlas_data_dir()`, `hosts_dir()`, `atlas_config_path()` follow `XDG_DATA_HOME` / `XDG_CONFIG_HOME` and fall back to `~/.local/share` / `~/.config`; `rollup_db_path()` is unchanged (Rust unit tests in `paths.rs`).
-- [ ] `save_config` then `load_config` round-trips a full config; the file mode is `0600`; a missing file loads as `Config::default()`; an unparseable file loads as default via `load_config` and as an error naming the path via `try_load_config` (Rust unit tests).
-- [ ] `display_name` returns `config.name` when set and non-empty, else a non-empty hostname (Rust unit test).
-- [ ] Contract: `host list` on an empty config prints one line containing the local id and `(this machine)`, exit 0; after `host add`, the remote's url and `never synced` appear and no token appears anywhere in stdout or stderr.
-- [ ] Contract: `host add` twice with the same url and different tokens leaves one remote with the second token in `config.json`; `host add http://h:5939/` after `host add http://h:5939` leaves one remote stored as `http://h:5939`; a malformed url, `http://h:5939/sub` and `http://h:5939/?x=1` each exit 2 and leave `config.json` unchanged.
-- [ ] Contract: `host remove <url>` drops the remote; with a seeded `hosts/<id>.db` and `state.json` entry, removing by id renames the DB to `hosts/<id>.db.removed-<ms>` (no file deleted) and leaves `state.json` byte-identical; an unmatched argument exits 1.
-- [ ] Contract: `host listen 127.0.0.1:5939` exits 0, writes a 64-hex token into `config.json`, prints that token once, a line that begins with `<plugin root>/skills/cockpit/bin/cockpit` and contains `atlas host add http://127.0.0.1:5939 <token>`, and a serve line that begins with `<plugin root>/skills/cockpit/bin/cockpit` and ends with `atlas serve --no-open` (run with `COCKPIT_PLUGIN_ROOT` set to a fixture dir, so the expected root is known); both samples contain `COCKPIT_PLUGIN_ROOT`; with a live atlas server pid in `atlas.json` (a fixture `COCKPIT_HOME` naming the test's own pid), the output names that pid and contains `stop it, then start the unit`; the systemd sample's `ExecStart=` and `Environment=` values are double-quoted; the output contains `plain HTTP`; a second `listen` keeps the same token; `listen not-an-addr` exits 2; `unlisten` removes `listen` and exits 0.
-- [ ] Contract: an unparseable `config.json` makes `host list` exit 1 with the file path in stderr.
-- [ ] `cockpit atlas` with no subcommand prints a usage line that includes `host`.
+- [x] `host_id()` called twice returns the same canonical UUID v4, and `<data>/host-id` has mode `0600` (Rust unit test).
+- [x] Two threads of one process calling `host_id()` concurrently on a fresh data dir return the same id, and no `host-id.tmp-*` file remains (Rust unit test; the temp name is per call, `host-id.tmp-<pid>-<uuid>`).
+- [x] An existing `host-id` with non-UUID content makes `host_id()` return an error and leaves the file unchanged (Rust unit test).
+- [x] `is_canonical_uuid` accepts a lowercase v4 and rejects uppercase, braces, `../rollup`, and the empty string (Rust unit test).
+- [x] `home_relative` returns the five example outputs above, and `("/home/alice/x", "/home/al")` is unchanged (Rust unit test).
+- [x] `atlas_data_dir()`, `hosts_dir()`, `atlas_config_path()` follow `XDG_DATA_HOME` / `XDG_CONFIG_HOME` and fall back to `~/.local/share` / `~/.config`; `rollup_db_path()` is unchanged (Rust unit tests in `paths.rs`).
+- [x] `save_config` then `load_config` round-trips a full config; the file mode is `0600`; a missing file loads as `Config::default()`; an unparseable file loads as default via `load_config` and as an error naming the path via `try_load_config` (Rust unit tests).
+- [x] `display_name` returns `config.name` when set and non-empty, else a non-empty hostname (Rust unit test).
+- [x] Contract: `host list` on an empty config prints one line containing the local id and `(this machine)`, exit 0; after `host add`, the remote's url and `never synced` appear and no token appears anywhere in stdout or stderr.
+- [x] Contract: `host add` twice with the same url and different tokens leaves one remote with the second token in `config.json`; `host add http://h:5939/` after `host add http://h:5939` leaves one remote stored as `http://h:5939`; a malformed url, `http://h:5939/sub` and `http://h:5939/?x=1` each exit 2 and leave `config.json` unchanged.
+- [x] Contract: `host remove <url>` drops the remote; with a seeded `hosts/<id>.db` and `state.json` entry, removing by id renames the DB to `hosts/<id>.db.removed-<ms>` (no file deleted) and leaves `state.json` byte-identical; an unmatched argument exits 1.
+- [x] Contract: `host listen 127.0.0.1:5939` exits 0, writes a 64-hex token into `config.json`, prints that token once, a line that begins with `<plugin root>/skills/cockpit/bin/cockpit` and contains `atlas host add http://127.0.0.1:5939 <token>`, and a serve line that begins with `<plugin root>/skills/cockpit/bin/cockpit` and ends with `atlas serve --no-open` (run with `COCKPIT_PLUGIN_ROOT` set to a fixture dir, so the expected root is known); both samples contain `COCKPIT_PLUGIN_ROOT`; with a live atlas server pid in `atlas.json` (a fixture `COCKPIT_HOME` naming the test's own pid), the output names that pid and contains `stop it, then start the unit`; the systemd sample's `ExecStart=` and `Environment=` values are double-quoted; the output contains `plain HTTP`; a second `listen` keeps the same token; `listen not-an-addr` exits 2; `unlisten` removes `listen` and exits 0.
+- [x] Contract: an unparseable `config.json` makes `host list` exit 1 with the file path in stderr.
+- [x] `cockpit atlas` with no subcommand prints a usage line that includes `host`.
 
 ## Verification
 
-- [ ] `cd packages/monitor/cockpit-rs && cargo test`
-- [ ] `cd packages/monitor/cockpit-rs && cargo test atlas::host`
-- [ ] `cargo build --release --manifest-path packages/monitor/cockpit-rs/Cargo.toml`
-- [ ] `bun test packages/monitor/skills/usage-dashboard/contract/`
-- [ ] `bun test packages/monitor/skills/usage-dashboard/contract/host.contract.test.ts`
-- [ ] `bunx --bun tsc --noEmit` prints nothing.
-- [ ] `rg -n "pub mod host;" packages/monitor/cockpit-rs/src/atlas/mod.rs` prints one line.
+- [x] `cd packages/monitor/cockpit-rs && cargo test`
+- [x] `cd packages/monitor/cockpit-rs && cargo test atlas::host`
+- [x] `cargo build --release --manifest-path packages/monitor/cockpit-rs/Cargo.toml`
+- [x] `bun test packages/monitor/skills/usage-dashboard/contract/`
+- [x] `bun test packages/monitor/skills/usage-dashboard/contract/host.contract.test.ts`
+- [x] `bunx --bun tsc --noEmit` prints nothing.
+- [x] `rg -n "pub mod host;" packages/monitor/cockpit-rs/src/atlas/mod.rs` prints one line.
 
 ## Eval rubric
 

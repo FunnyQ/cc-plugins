@@ -178,9 +178,12 @@ fn query_rows(db: &Connection, session: &str, cursor: i64) -> rusqlite::Result<V
 }
 
 fn read_rows(session: &str, cursor: i64) -> Vec<Row> {
-    Connection::open_with_flags(crate::paths::opencode_db(), OpenFlags::SQLITE_OPEN_READ_ONLY)
-        .and_then(|db| query_rows(&db, session, cursor))
-        .unwrap_or_default()
+    Connection::open_with_flags(
+        crate::paths::opencode_db(),
+        OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .and_then(|db| query_rows(&db, session, cursor))
+    .unwrap_or_default()
 }
 
 fn emit_rows(rows: &[Row], cursor: &mut i64, seen: &mut HashSet<String>) -> String {
