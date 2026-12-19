@@ -69,6 +69,7 @@ pub(crate) struct HostUsage {
     pub local: bool,
     pub claude: ProviderUsage,
     pub codex: CodexSource,
+    pub codex_threads: CodexThreads,
     pub opencode: ProviderUsage,
 }
 
@@ -291,7 +292,8 @@ pub(crate) fn attribute(mut hosts: Vec<HostRows>) -> BTreeMap<String, Vec<Hourly
     owned
 }
 
-struct CodexThreads {
+#[derive(Default)]
+pub(crate) struct CodexThreads {
     rows: Vec<CodexThreadRow>,
     threads: IndexMap<String, Thread>,
 }
@@ -579,7 +581,7 @@ pub(crate) fn merge_hosts(ctx: &Ctx, local_id: &str) -> anyhow::Result<Merged> {
     )];
     let (local_threads, walked) = local_codex(ctx.now_ms);
     let local_codex_source =
-        codex::source_from_threads(&local_threads.rows, &local_threads.threads, walked);
+        codex::source_from_threads(&[(&local_threads.rows, &local_threads.threads)], walked);
     let mut codex_by_host = vec![(local_id.to_owned(), local_threads, home.clone())];
     let mut opencode_by_host = Vec::new();
     for id in host::known_host_ids()
@@ -614,15 +616,13 @@ pub(crate) fn merge_hosts(ctx: &Ctx, local_id: &str) -> anyhow::Result<Merged> {
         threads.drop_ids(&lost);
         claimed.extend(ids);
     }
-    let mut codex_sources: BTreeMap<String, CodexSource> = codex_by_host
+    let mut codex_by_id: BTreeMap<String, (CodexSource, CodexThreads)> = codex_by_host
         .into_iter()
         .map(|(id, mut threads, home)| {
             threads.rekey(&home);
             let count = threads.rows.len();
-            (
-                id,
-                codex::source_from_threads(&threads.rows, &threads.threads, count),
-            )
+            let source = codex::source_from_threads(&[(&threads.rows, &threads.threads)], count);
+            (id, (source, threads))
         })
         .collect();
 
@@ -646,16 +646,22 @@ pub(crate) fn merge_hosts(ctx: &Ctx, local_id: &str) -> anyhow::Result<Merged> {
         .collect();
     let mut hosts: Vec<HostUsage> = names
         .iter()
-        .map(|(id, name)| HostUsage {
-            id: id.clone(),
-            name: name.clone(),
-            local: id == local_id,
-            claude: claude
+        .map(|(id, name)| {
+            let (codex, codex_threads) = codex_by_id
                 .remove(id)
-                .map(|rows| aggregate_hourly_rows(&rows))
-                .unwrap_or_default(),
-            codex: codex_sources.remove(id).unwrap_or_else(empty_codex),
-            opencode: opencode_usage.remove(id).unwrap_or_default(),
+                .unwrap_or_else(|| (empty_codex(), CodexThreads::default()));
+            HostUsage {
+                id: id.clone(),
+                name: name.clone(),
+                local: id == local_id,
+                claude: claude
+                    .remove(id)
+                    .map(|rows| aggregate_hourly_rows(&rows))
+                    .unwrap_or_default(),
+                codex,
+                codex_threads,
+                opencode: opencode_usage.remove(id).unwrap_or_default(),
+            }
         })
         .collect();
     for id in pseudo {
@@ -671,6 +677,7 @@ pub(crate) fn merge_hosts(ctx: &Ctx, local_id: &str) -> anyhow::Result<Merged> {
                 .map(|rows| aggregate_hourly_rows(&rows))
                 .unwrap_or_default(),
             codex: empty_codex(),
+            codex_threads: CodexThreads::default(),
             opencode: ProviderUsage::default(),
             id,
         });
@@ -683,7 +690,7 @@ pub(crate) fn merge_hosts(ctx: &Ctx, local_id: &str) -> anyhow::Result<Merged> {
 }
 
 pub(crate) fn empty_codex() -> CodexSource {
-    codex::source_from_threads(&[], &IndexMap::new(), 0)
+    codex::source_from_threads(&[], 0)
 }
 
 pub(crate) fn add_usage(target: &mut ProviderUsage, source: &ProviderUsage) {
@@ -716,48 +723,22 @@ pub(crate) fn add_usage(target: &mut ProviderUsage, source: &ProviderUsage) {
     }
 }
 
-pub(crate) fn add_codex(target: &mut CodexSource, source: &CodexSource) {
-    add_usage(&mut target.usage, &source.usage);
-    for (project, activity) in &source.project_activity {
-        target
-            .project_activity
-            .entry(project.clone())
-            .and_modify(|current| {
-                current.thread_count += activity.thread_count;
-                current.interaction_count += activity.interaction_count;
-                current.tool_call_count += activity.tool_call_count;
-                current.first_seen = current.first_seen.min(activity.first_seen);
-                current.last_seen = current.last_seen.max(activity.last_seen);
-            })
-            .or_insert_with(|| activity.clone());
+pub(crate) fn selected_codex(selected: &[&HostUsage], local: CodexSource) -> CodexSource {
+    let hosts: Vec<_> = selected
+        .iter()
+        .map(|host| {
+            (
+                host.codex_threads.rows.as_slice(),
+                &host.codex_threads.threads,
+            )
+        })
+        .collect();
+    CodexSource {
+        ledger: local.ledger,
+        codex_session_file_count: local.codex_session_file_count,
+        codex_thread_row_count: local.codex_thread_row_count,
+        ..codex::source_from_threads(&hosts, 0)
     }
-    for (date, activity) in &source.daily_activity {
-        let current = target.daily_activity.entry(date.clone()).or_default();
-        current.thread_count += activity.thread_count;
-        current.interaction_count += activity.interaction_count;
-        current.tool_call_count += activity.tool_call_count;
-    }
-    for (target_row, source_row) in target
-        .week_hour_matrix
-        .iter_mut()
-        .zip(&source.week_hour_matrix)
-    {
-        for (slot, count) in target_row.iter_mut().zip(source_row) {
-            *slot += count;
-        }
-    }
-    for (date, counts) in &source.daily_hour_counts {
-        let current = target
-            .daily_hour_counts
-            .entry(date.clone())
-            .or_insert([0; 24]);
-        for (slot, count) in current.iter_mut().zip(counts) {
-            *slot += count;
-        }
-    }
-    target.total_threads += source.total_threads;
-    target.total_interactions += source.total_interactions;
-    target.total_tool_calls += source.total_tool_calls;
 }
 
 #[cfg(test)]
@@ -1127,6 +1108,182 @@ mod tests {
         let ids: Vec<&str> = merged.hosts.iter().map(|h| h.id.as_str()).collect();
         assert_eq!(ids, [A, B]);
         assert!(merged.hosts[1].claude.model_usage.is_empty());
+    }
+
+    fn local_ms(day: i8, hour: i8) -> i64 {
+        jiff::civil::date(2026, if day == 30 { 9 } else { 10 }, day)
+            .at(hour, 0, 0, 0)
+            .to_zoned(jiff::tz::TimeZone::system())
+            .unwrap()
+            .timestamp()
+            .as_millisecond()
+    }
+
+    fn render(src: &CodexSource, home: &str, stamps: &[(i64, &str)]) -> String {
+        let mut text = serde_json::json!({
+            "modelUsage": src.usage.model_usage,
+            "dailyModelUsage": src.usage.daily_model_usage,
+            "hourlyUsage": src.usage.hourly_usage,
+            "projectTokens": src.usage.project_tokens,
+            "projectModelUsage": src.usage.project_model_usage,
+            "projectActivity": src.project_activity,
+            "dailyActivity": src.daily_activity,
+            "dailyHourCounts": src.daily_hour_counts,
+            "totals": [src.total_threads, src.total_interactions as usize, src.total_tool_calls as usize],
+            "ledger": src.ledger,
+            "counts": [src.codex_session_file_count, src.codex_thread_row_count],
+        })
+        .to_string()
+        .replace(home, "~H");
+        for (ms, label) in stamps {
+            text = text.replace(&ms.to_string(), label);
+        }
+        text
+    }
+
+    fn matrix_cells(src: &CodexSource) -> Vec<(usize, usize, i64)> {
+        let mut cells = Vec::new();
+        for (day, row) in src.week_hour_matrix.iter().enumerate() {
+            for (hour, &count) in row.iter().enumerate() {
+                if count != 0 {
+                    cells.push((day, hour, count));
+                }
+            }
+        }
+        cells
+    }
+
+    #[test]
+    fn selected_codex_sums_deduped_hosts_in_host_order() {
+        use crate::atlas::codex::tests::{
+            create_threads, insert_thread, rollout, totals, write_lines,
+        };
+        let env = TestEnv::new();
+        let home = env.dir.path();
+        let home_str = home.to_string_lossy().into_owned();
+        let stamps = [
+            (local_ms(30, 8), "D0H8"),
+            (local_ms(30, 15), "D0H15"),
+            (local_ms(1, 9), "D1H9"),
+            (local_ms(1, 10), "D1H10"),
+            (local_ms(1, 11), "D1H11"),
+        ];
+        let iso = |ms: i64| jiff::Timestamp::from_millisecond(ms).unwrap().to_string();
+
+        write_lines(
+            &home.join(".codex/sessions/2026/10/rollout-lt.jsonl"),
+            &rollout(
+                "lt",
+                &home.join("proj").to_string_lossy(),
+                "gpt-a",
+                &iso(local_ms(1, 9)),
+                &[(
+                    &iso(local_ms(1, 9)),
+                    serde_json::json!(totals(1000, 200, 300, 50)),
+                )],
+            ),
+        );
+        let db = create_threads(&home.join(".codex/state_5.sqlite"));
+        insert_thread(
+            &db,
+            (
+                "lr",
+                "",
+                local_ms(30, 8) / 1000,
+                0,
+                &home.join("solo").to_string_lossy(),
+                Some("gpt-b"),
+                700,
+            ),
+        );
+        drop(db);
+
+        let hosts = home.join(".local/share/q-lab/token-atlas/hosts");
+        std::fs::create_dir_all(&hosts).unwrap();
+        let shared = serde_json::json!({
+            "createdMs": local_ms(1, 10), "updatedMs": local_ms(1, 11),
+            "cwd": "/Users/x/proj", "model": "gpt-a", "tokensUsed": 0,
+            "summary": {
+                "timestampMs": local_ms(1, 10), "cwd": "/Users/x/proj", "model": "gpt-a",
+                "userMessages": 3, "toolCalls": 2,
+                "tokenUsage": {"input_tokens": 900, "cached_input_tokens": 100, "output_tokens": 80, "reasoning_output_tokens": 8},
+                "tokenEvents": [
+                    {"timestampMs": local_ms(1, 10), "usage": {"input_tokens": 400, "cached_input_tokens": 50, "output_tokens": 30, "reasoning_output_tokens": 3}},
+                    {"timestampMs": local_ms(1, 11), "usage": {"input_tokens": 900, "cached_input_tokens": 100, "output_tokens": 80, "reasoning_output_tokens": 8}}
+                ]
+            }
+        });
+        let records = [
+            (B, "shared", shared.clone()),
+            (
+                B,
+                "b-null",
+                serde_json::json!({
+                    "createdMs": local_ms(30, 15), "updatedMs": local_ms(30, 15),
+                    "cwd": "/Users/y/other", "model": "gpt-c", "tokensUsed": 50, "summary": null
+                }),
+            ),
+            (
+                C,
+                "shared",
+                serde_json::json!({"createdMs": local_ms(1, 9), "cwd": "/Users/z/dup", "model": "gpt-z", "tokensUsed": 9999}),
+            ),
+            (
+                C,
+                "lr",
+                serde_json::json!({"createdMs": local_ms(1, 9), "cwd": "/Users/z/dup", "model": "gpt-z", "tokensUsed": 8888}),
+            ),
+            (
+                C,
+                "c1",
+                serde_json::json!({
+                    "createdMs": local_ms(1, 10), "updatedMs": local_ms(1, 11),
+                    "cwd": "/home/z/proj", "model": "gpt-a", "tokensUsed": 0,
+                    "summary": {
+                        "timestampMs": local_ms(1, 10), "cwd": "/home/z/proj", "model": "gpt-a",
+                        "userMessages": 1, "toolCalls": 4,
+                        "tokenUsage": {"input_tokens": 60, "output_tokens": 6}
+                    }
+                }),
+            ),
+        ];
+        for id in [B, C] {
+            let db = rollup_db::open_sqlite_file(&hosts.join(format!("{id}.db"))).unwrap();
+            db.execute_batch(HOST_DB).unwrap();
+            for (host, thread, record) in &records {
+                if *host == id {
+                    db.execute(
+                        "INSERT INTO codex_threads VALUES (?, ?, 0, 0, 0, 0)",
+                        rusqlite::params![thread, record.to_string()],
+                    )
+                    .unwrap();
+                }
+            }
+        }
+
+        let Merged {
+            hosts,
+            local_codex_as_loaded,
+            ..
+        } = merge_hosts(&Ctx::without_plugin_root(), A).unwrap();
+        let pick = |ids: &[&str]| -> Vec<&HostUsage> {
+            hosts
+                .iter()
+                .filter(|h| ids.contains(&h.id.as_str()))
+                .collect()
+        };
+        let all = selected_codex(&pick(&[A, B, C]), local_codex_as_loaded);
+        let remote = selected_codex(&pick(&[B, C]), empty_codex());
+        assert_eq!(
+            render(&all, &home_str, &stamps),
+            r#"{"modelUsage":{"codex:gpt-a":{"inputTokens":1660,"outputTokens":386,"cacheReadInputTokens":300,"cacheCreationInputTokens":0,"reasoningOutputTokens":58},"codex:gpt-b":{"inputTokens":700,"outputTokens":0,"cacheReadInputTokens":0,"cacheCreationInputTokens":0,"reasoningOutputTokens":0},"codex:gpt-c":{"inputTokens":50,"outputTokens":0,"cacheReadInputTokens":0,"cacheCreationInputTokens":0,"reasoningOutputTokens":0}},"dailyModelUsage":{"2026-10-01":{"codex:gpt-a":{"inputTokens":1660,"outputTokens":386,"cacheReadInputTokens":300,"cacheCreationInputTokens":0,"reasoningOutputTokens":58}},"2026-09-30":{"codex:gpt-b":{"inputTokens":700,"outputTokens":0,"cacheReadInputTokens":0,"cacheCreationInputTokens":0,"reasoningOutputTokens":0},"codex:gpt-c":{"inputTokens":50,"outputTokens":0,"cacheReadInputTokens":0,"cacheCreationInputTokens":0,"reasoningOutputTokens":0}}},"hourlyUsage":{"D1H9":{"timestampMs":D1H9,"usageByModel":{"codex:gpt-a":{"inputTokens":800,"outputTokens":300,"cacheReadInputTokens":200,"cacheCreationInputTokens":0,"reasoningOutputTokens":50}}},"D0H8":{"timestampMs":D0H8,"usageByModel":{"codex:gpt-b":{"inputTokens":700,"outputTokens":0,"cacheReadInputTokens":0,"cacheCreationInputTokens":0,"reasoningOutputTokens":0}}},"D0H15":{"timestampMs":D0H15,"usageByModel":{"codex:gpt-c":{"inputTokens":50,"outputTokens":0,"cacheReadInputTokens":0,"cacheCreationInputTokens":0,"reasoningOutputTokens":0}}},"D1H10":{"timestampMs":D1H10,"usageByModel":{"codex:gpt-a":{"inputTokens":350,"outputTokens":30,"cacheReadInputTokens":50,"cacheCreationInputTokens":0,"reasoningOutputTokens":3}}},"D1H11":{"timestampMs":D1H11,"usageByModel":{"codex:gpt-a":{"inputTokens":510,"outputTokens":56,"cacheReadInputTokens":50,"cacheCreationInputTokens":0,"reasoningOutputTokens":5}}}},"projectTokens":{"~/proj":2404,"~/solo":700,"~/other":50},"projectModelUsage":{"~/proj":{"codex:gpt-a":{"inputTokens":1660,"outputTokens":386,"cacheReadInputTokens":300,"cacheCreationInputTokens":0,"reasoningOutputTokens":58}},"~/solo":{"codex:gpt-b":{"inputTokens":700,"outputTokens":0,"cacheReadInputTokens":0,"cacheCreationInputTokens":0,"reasoningOutputTokens":0}},"~/other":{"codex:gpt-c":{"inputTokens":50,"outputTokens":0,"cacheReadInputTokens":0,"cacheCreationInputTokens":0,"reasoningOutputTokens":0}}},"projectActivity":{"~/proj":{"threadCount":3,"interactionCount":5,"toolCallCount":7,"firstSeen":D1H9,"lastSeen":D1H11,"path":"~/proj"},"~/other":{"threadCount":1,"interactionCount":1,"toolCallCount":0,"firstSeen":D0H15,"lastSeen":D0H15,"path":"~/other"}},"dailyActivity":{"2026-10-01":{"threadCount":3,"interactionCount":5,"toolCallCount":7},"2026-09-30":{"threadCount":1,"interactionCount":1,"toolCallCount":0}},"dailyHourCounts":{"2026-10-01":[0,0,0,0,0,0,0,0,0,1,4,0,0,0,0,0,0,0,0,0,0,0,0,0],"2026-09-30":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0]},"totals":[4,6,7],"ledger":[{"id":"codex:lt","provider":"codex","timestampMs":D1H9,"date":"2026-10-01","projectPath":"~H/proj","projectName":"proj","model":"codex:gpt-a","interactions":1,"toolCalls":1,"tokens":1350,"costBasis":"usage","usageByModel":{"codex:gpt-a":{"inputTokens":800,"outputTokens":300,"cacheReadInputTokens":200,"cacheCreationInputTokens":0,"reasoningOutputTokens":50}}},{"id":"codex:lr","provider":"codex","timestampMs":D0H8,"date":"2026-09-30","projectPath":"~H/solo","projectName":"solo","model":"codex:gpt-b","interactions":1,"toolCalls":0,"tokens":700,"costBasis":"thread_tokens","usageByModel":{"codex:gpt-b":{"inputTokens":700,"outputTokens":0,"cacheReadInputTokens":0,"cacheCreationInputTokens":0,"reasoningOutputTokens":0}}}],"counts":[1,1]}"#
+        );
+        assert_eq!(matrix_cells(&all), vec![(3, 15, 1), (4, 9, 1), (4, 10, 4)]);
+        assert_eq!(
+            render(&remote, &home_str, &stamps),
+            r#"{"modelUsage":{"codex:gpt-c":{"inputTokens":50,"outputTokens":0,"cacheReadInputTokens":0,"cacheCreationInputTokens":0,"reasoningOutputTokens":0},"codex:gpt-a":{"inputTokens":860,"outputTokens":86,"cacheReadInputTokens":100,"cacheCreationInputTokens":0,"reasoningOutputTokens":8}},"dailyModelUsage":{"2026-09-30":{"codex:gpt-c":{"inputTokens":50,"outputTokens":0,"cacheReadInputTokens":0,"cacheCreationInputTokens":0,"reasoningOutputTokens":0}},"2026-10-01":{"codex:gpt-a":{"inputTokens":860,"outputTokens":86,"cacheReadInputTokens":100,"cacheCreationInputTokens":0,"reasoningOutputTokens":8}}},"hourlyUsage":{"D0H15":{"timestampMs":D0H15,"usageByModel":{"codex:gpt-c":{"inputTokens":50,"outputTokens":0,"cacheReadInputTokens":0,"cacheCreationInputTokens":0,"reasoningOutputTokens":0}}},"D1H10":{"timestampMs":D1H10,"usageByModel":{"codex:gpt-a":{"inputTokens":350,"outputTokens":30,"cacheReadInputTokens":50,"cacheCreationInputTokens":0,"reasoningOutputTokens":3}}},"D1H11":{"timestampMs":D1H11,"usageByModel":{"codex:gpt-a":{"inputTokens":510,"outputTokens":56,"cacheReadInputTokens":50,"cacheCreationInputTokens":0,"reasoningOutputTokens":5}}}},"projectTokens":{"~/other":50,"~/proj":1054},"projectModelUsage":{"~/other":{"codex:gpt-c":{"inputTokens":50,"outputTokens":0,"cacheReadInputTokens":0,"cacheCreationInputTokens":0,"reasoningOutputTokens":0}},"~/proj":{"codex:gpt-a":{"inputTokens":860,"outputTokens":86,"cacheReadInputTokens":100,"cacheCreationInputTokens":0,"reasoningOutputTokens":8}}},"projectActivity":{"~/other":{"threadCount":1,"interactionCount":1,"toolCallCount":0,"firstSeen":D0H15,"lastSeen":D0H15,"path":"~/other"},"~/proj":{"threadCount":2,"interactionCount":4,"toolCallCount":6,"firstSeen":D1H10,"lastSeen":D1H11,"path":"~/proj"}},"dailyActivity":{"2026-09-30":{"threadCount":1,"interactionCount":1,"toolCallCount":0},"2026-10-01":{"threadCount":2,"interactionCount":4,"toolCallCount":6}},"dailyHourCounts":{"2026-09-30":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0],"2026-10-01":[0,0,0,0,0,0,0,0,0,0,4,0,0,0,0,0,0,0,0,0,0,0,0,0]},"totals":[3,5,6],"ledger":[],"counts":[0,0]}"#
+        );
+        assert_eq!(matrix_cells(&remote), vec![(3, 15, 1), (4, 10, 4)]);
     }
 
     #[test]

@@ -226,14 +226,7 @@ fn build_merged(
         };
     }
 
-    let local_codex = merged.local_codex_as_loaded;
-    let mut codex = merge::empty_codex();
-    for candidate in &selected {
-        merge::add_codex(&mut codex, &candidate.codex);
-    }
-    codex.ledger = local_codex.ledger;
-    codex.codex_session_file_count = local_codex.codex_session_file_count;
-    codex.codex_thread_row_count = local_codex.codex_thread_row_count;
+    let codex = merge::selected_codex(&selected, merged.local_codex_as_loaded);
 
     let mut opencode = merged.local_opencode_without_usage;
     if !with_local {

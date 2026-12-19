@@ -593,12 +593,11 @@ pub(super) fn load_threads(
 pub fn load(_ctx: &Ctx) -> anyhow::Result<CodexSource> {
     let mut db = open_rollup_db(&paths::rollup_db_path()).ok();
     let (rows, threads, walked_count) = load_threads(db.as_mut(), now_ms());
-    Ok(source_from_threads(&rows, &threads, walked_count))
+    Ok(source_from_threads(&[(&rows, &threads)], walked_count))
 }
 
 pub(super) fn source_from_threads(
-    rows: &[CodexThreadRow],
-    threads: &IndexMap<String, Thread>,
+    hosts: &[(&[CodexThreadRow], &IndexMap<String, Thread>)],
     walked_count: usize,
 ) -> CodexSource {
     let mut usage = ProviderUsage::default();
@@ -610,167 +609,169 @@ pub(super) fn source_from_threads(
     let mut total_interactions = 0;
     let mut total_tool_calls = 0;
 
-    for thread in threads.values() {
-        let row = thread.index.as_ref();
-        let session = thread.session.as_ref();
-        let model = non_empty(row.and_then(|row| row.model.as_deref()))
-            .or_else(|| non_empty(session.and_then(|s| s.model.as_deref())))
-            .unwrap_or("unknown");
-        let key = model_key(Provider::Codex, model);
-        let row_tokens = row.and_then(|row| row.tokens_used).unwrap_or(0);
-        let thread_usage = codex_usage_from_thread(row_tokens, session);
-        let token_total = or_nonzero(row_tokens, || model_usage_total(&thread_usage));
-        let (created_ms, updated_ms) = thread_times(row, session);
-        if created_ms == 0 {
-            continue;
-        }
-        let cwd = non_empty(row.and_then(|row| row.cwd.as_deref()))
-            .or_else(|| non_empty(session.map(|s| s.cwd.as_str())))
-            .unwrap_or("");
-        let interaction_count = or_nonzero(session.map_or(0, |s| s.user_messages), || 1);
-        let tool_call_count = session.map_or(0, |s| s.tool_calls);
-        let date = fmt_date(created_ms);
-        total_interactions += interaction_count;
-        total_tool_calls += tool_call_count;
-
-        add_model_usage(
-            usage
-                .model_usage
-                .entry(key.clone())
-                .or_insert_with(empty_model_usage),
-            &thread_usage,
-        );
-        match session.filter(|s| !s.token_events.is_empty()) {
-            Some(session) => {
-                let mut previous: Option<&CodexTokenUsage> = None;
-                for event in &session.token_events {
-                    let delta = codex_token_usage_delta(&event.usage, previous);
-                    previous = Some(&event.usage);
-                    add_hourly_usage(
-                        &mut usage.hourly_usage,
-                        event.timestamp_ms,
-                        &key,
-                        &codex_usage_from_token_usage(&delta),
-                    );
-                }
+    for &(rows, threads) in hosts {
+        for thread in threads.values() {
+            let row = thread.index.as_ref();
+            let session = thread.session.as_ref();
+            let model = non_empty(row.and_then(|row| row.model.as_deref()))
+                .or_else(|| non_empty(session.and_then(|s| s.model.as_deref())))
+                .unwrap_or("unknown");
+            let key = model_key(Provider::Codex, model);
+            let row_tokens = row.and_then(|row| row.tokens_used).unwrap_or(0);
+            let thread_usage = codex_usage_from_thread(row_tokens, session);
+            let token_total = or_nonzero(row_tokens, || model_usage_total(&thread_usage));
+            let (created_ms, updated_ms) = thread_times(row, session);
+            if created_ms == 0 {
+                continue;
             }
-            None => add_hourly_usage(
-                &mut usage.hourly_usage,
-                or_nonzero(updated_ms, || created_ms),
-                &key,
+            let cwd = non_empty(row.and_then(|row| row.cwd.as_deref()))
+                .or_else(|| non_empty(session.map(|s| s.cwd.as_str())))
+                .unwrap_or("");
+            let interaction_count = or_nonzero(session.map_or(0, |s| s.user_messages), || 1);
+            let tool_call_count = session.map_or(0, |s| s.tool_calls);
+            let date = fmt_date(created_ms);
+            total_interactions += interaction_count;
+            total_tool_calls += tool_call_count;
+
+            add_model_usage(
+                usage
+                    .model_usage
+                    .entry(key.clone())
+                    .or_insert_with(empty_model_usage),
                 &thread_usage,
-            ),
+            );
+            match session.filter(|s| !s.token_events.is_empty()) {
+                Some(session) => {
+                    let mut previous: Option<&CodexTokenUsage> = None;
+                    for event in &session.token_events {
+                        let delta = codex_token_usage_delta(&event.usage, previous);
+                        previous = Some(&event.usage);
+                        add_hourly_usage(
+                            &mut usage.hourly_usage,
+                            event.timestamp_ms,
+                            &key,
+                            &codex_usage_from_token_usage(&delta),
+                        );
+                    }
+                }
+                None => add_hourly_usage(
+                    &mut usage.hourly_usage,
+                    or_nonzero(updated_ms, || created_ms),
+                    &key,
+                    &thread_usage,
+                ),
+            }
+
+            add_nested_model_usage(&mut usage.daily_model_usage, &date, &key, &thread_usage);
+
+            if !cwd.is_empty() {
+                *usage.project_tokens.entry(cwd.to_owned()).or_insert(0) += token_total;
+                add_nested_model_usage(&mut usage.project_model_usage, cwd, &key, &thread_usage);
+                project_activity
+                    .entry(cwd.to_owned())
+                    .and_modify(|current| {
+                        current.thread_count += 1;
+                        current.interaction_count += interaction_count;
+                        current.tool_call_count += tool_call_count;
+                        current.first_seen = current.first_seen.min(created_ms);
+                        current.last_seen = current.last_seen.max(updated_ms);
+                    })
+                    .or_insert_with(|| CodexProjectActivity {
+                        thread_count: 1,
+                        interaction_count,
+                        tool_call_count,
+                        first_seen: created_ms,
+                        last_seen: updated_ms,
+                        path: cwd.to_owned(),
+                    });
+            }
+
+            let daily = daily_activity.entry(date.clone()).or_default();
+            daily.thread_count += 1;
+            daily.interaction_count += interaction_count;
+            daily.tool_call_count += tool_call_count;
+            if let Some((day, hour)) = local_day_hour(created_ms) {
+                week_hour_matrix[day][hour] += interaction_count;
+                daily_hour_counts.entry(date).or_insert([0; 24])[hour] += interaction_count;
+            }
+
+            let timestamp_ms = or_nonzero(updated_ms, || created_ms);
+            ledger.push(InternalLedgerRow {
+                id: format!("codex:{}", thread.id),
+                provider: Provider::Codex,
+                timestamp_ms,
+                date: fmt_date(timestamp_ms),
+                project_path: cwd.to_owned(),
+                project_name: ledger_project_name(cwd),
+                model: key.clone(),
+                interactions: interaction_count,
+                tool_calls: tool_call_count,
+                tokens: token_total,
+                cost_basis: if session.is_some_and(|s| s.token_usage.is_some()) {
+                    LedgerCostBasis::Usage
+                } else if row_tokens != 0 {
+                    LedgerCostBasis::ThreadTokens
+                } else {
+                    LedgerCostBasis::Unavailable
+                },
+                usage_by_model: IndexMap::from([(key, thread_usage)]),
+            });
         }
 
-        add_nested_model_usage(&mut usage.daily_model_usage, &date, &key, &thread_usage);
-
-        if !cwd.is_empty() {
-            *usage.project_tokens.entry(cwd.to_owned()).or_insert(0) += token_total;
-            add_nested_model_usage(&mut usage.project_model_usage, cwd, &key, &thread_usage);
-            project_activity
-                .entry(cwd.to_owned())
-                .and_modify(|current| {
-                    current.thread_count += 1;
-                    current.interaction_count += interaction_count;
-                    current.tool_call_count += tool_call_count;
-                    current.first_seen = current.first_seen.min(created_ms);
-                    current.last_seen = current.last_seen.max(updated_ms);
-                })
-                .or_insert_with(|| CodexProjectActivity {
-                    thread_count: 1,
-                    interaction_count,
-                    tool_call_count,
-                    first_seen: created_ms,
-                    last_seen: updated_ms,
-                    path: cwd.to_owned(),
-                });
+        for full_row in rows {
+            if non_empty(full_row.rollout_path.as_deref()).is_some()
+                || full_row
+                    .id
+                    .as_deref()
+                    .is_some_and(|id| threads.contains_key(id))
+            {
+                continue;
+            }
+            let row = &full_row.index;
+            let model = non_empty(row.model.as_deref()).unwrap_or("unknown");
+            let key = model_key(Provider::Codex, model);
+            let tokens_used = row.tokens_used.unwrap_or(0);
+            let thread_usage = codex_usage_from_thread(tokens_used, None);
+            let timestamp_ms =
+                or_nonzero(row.updated_at.unwrap_or(0), || row.created_at.unwrap_or(0)) * 1000;
+            if timestamp_ms == 0 {
+                continue;
+            }
+            add_hourly_usage(&mut usage.hourly_usage, timestamp_ms, &key, &thread_usage);
+            add_model_usage(
+                usage
+                    .model_usage
+                    .entry(key.clone())
+                    .or_insert_with(empty_model_usage),
+                &thread_usage,
+            );
+            let date = fmt_date(timestamp_ms);
+            add_nested_model_usage(&mut usage.daily_model_usage, &date, &key, &thread_usage);
+            let cwd = row.cwd.as_deref().unwrap_or("");
+            if !cwd.is_empty() {
+                let token_total = or_nonzero(tokens_used, || model_usage_total(&thread_usage));
+                *usage.project_tokens.entry(cwd.to_owned()).or_insert(0) += token_total;
+                add_nested_model_usage(&mut usage.project_model_usage, cwd, &key, &thread_usage);
+            }
+            ledger.push(InternalLedgerRow {
+                id: format!("codex:{}", full_row.id.as_deref().unwrap_or("null")),
+                provider: Provider::Codex,
+                timestamp_ms,
+                date,
+                project_path: cwd.to_owned(),
+                project_name: ledger_project_name(cwd),
+                model: key.clone(),
+                interactions: 1,
+                tool_calls: 0,
+                tokens: tokens_used,
+                cost_basis: if tokens_used != 0 {
+                    LedgerCostBasis::ThreadTokens
+                } else {
+                    LedgerCostBasis::Unavailable
+                },
+                usage_by_model: IndexMap::from([(key, thread_usage)]),
+            });
         }
-
-        let daily = daily_activity.entry(date.clone()).or_default();
-        daily.thread_count += 1;
-        daily.interaction_count += interaction_count;
-        daily.tool_call_count += tool_call_count;
-        if let Some((day, hour)) = local_day_hour(created_ms) {
-            week_hour_matrix[day][hour] += interaction_count;
-            daily_hour_counts.entry(date).or_insert([0; 24])[hour] += interaction_count;
-        }
-
-        let timestamp_ms = or_nonzero(updated_ms, || created_ms);
-        ledger.push(InternalLedgerRow {
-            id: format!("codex:{}", thread.id),
-            provider: Provider::Codex,
-            timestamp_ms,
-            date: fmt_date(timestamp_ms),
-            project_path: cwd.to_owned(),
-            project_name: ledger_project_name(cwd),
-            model: key.clone(),
-            interactions: interaction_count,
-            tool_calls: tool_call_count,
-            tokens: token_total,
-            cost_basis: if session.is_some_and(|s| s.token_usage.is_some()) {
-                LedgerCostBasis::Usage
-            } else if row_tokens != 0 {
-                LedgerCostBasis::ThreadTokens
-            } else {
-                LedgerCostBasis::Unavailable
-            },
-            usage_by_model: IndexMap::from([(key, thread_usage)]),
-        });
-    }
-
-    for full_row in rows {
-        if non_empty(full_row.rollout_path.as_deref()).is_some()
-            || full_row
-                .id
-                .as_deref()
-                .is_some_and(|id| threads.contains_key(id))
-        {
-            continue;
-        }
-        let row = &full_row.index;
-        let model = non_empty(row.model.as_deref()).unwrap_or("unknown");
-        let key = model_key(Provider::Codex, model);
-        let tokens_used = row.tokens_used.unwrap_or(0);
-        let thread_usage = codex_usage_from_thread(tokens_used, None);
-        let timestamp_ms =
-            or_nonzero(row.updated_at.unwrap_or(0), || row.created_at.unwrap_or(0)) * 1000;
-        if timestamp_ms == 0 {
-            continue;
-        }
-        add_hourly_usage(&mut usage.hourly_usage, timestamp_ms, &key, &thread_usage);
-        add_model_usage(
-            usage
-                .model_usage
-                .entry(key.clone())
-                .or_insert_with(empty_model_usage),
-            &thread_usage,
-        );
-        let date = fmt_date(timestamp_ms);
-        add_nested_model_usage(&mut usage.daily_model_usage, &date, &key, &thread_usage);
-        let cwd = row.cwd.as_deref().unwrap_or("");
-        if !cwd.is_empty() {
-            let token_total = or_nonzero(tokens_used, || model_usage_total(&thread_usage));
-            *usage.project_tokens.entry(cwd.to_owned()).or_insert(0) += token_total;
-            add_nested_model_usage(&mut usage.project_model_usage, cwd, &key, &thread_usage);
-        }
-        ledger.push(InternalLedgerRow {
-            id: format!("codex:{}", full_row.id.as_deref().unwrap_or("null")),
-            provider: Provider::Codex,
-            timestamp_ms,
-            date,
-            project_path: cwd.to_owned(),
-            project_name: ledger_project_name(cwd),
-            model: key.clone(),
-            interactions: 1,
-            tool_calls: 0,
-            tokens: tokens_used,
-            cost_basis: if tokens_used != 0 {
-                LedgerCostBasis::ThreadTokens
-            } else {
-                LedgerCostBasis::Unavailable
-            },
-            usage_by_model: IndexMap::from([(key, thread_usage)]),
-        });
     }
 
     CodexSource {
@@ -779,12 +780,12 @@ pub(super) fn source_from_threads(
         daily_activity,
         week_hour_matrix,
         daily_hour_counts,
-        total_threads: threads.len(),
+        total_threads: hosts.iter().map(|(_, threads)| threads.len()).sum(),
         total_interactions,
         total_tool_calls,
         ledger,
         codex_session_file_count: walked_count,
-        codex_thread_row_count: rows.len(),
+        codex_thread_row_count: hosts.iter().map(|(rows, _)| rows.len()).sum(),
     }
 }
 
