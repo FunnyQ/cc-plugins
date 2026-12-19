@@ -9,8 +9,20 @@
       "value": "0"
     },
     {
+      "key": "replay_epoch",
+      "value": "2"
+    },
+    {
+      "key": "request_seq",
+      "value": "6"
+    },
+    {
+      "key": "requests_backfill_pending",
+      "value": "0"
+    },
+    {
       "key": "schema_version",
-      "value": "5"
+      "value": "6"
     }
   ],
   "ingested_files": [

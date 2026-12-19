@@ -5,8 +5,12 @@
       "value": "0"
     },
     {
+      "key": "request_seq",
+      "value": "7"
+    },
+    {
       "key": "schema_version",
-      "value": "5"
+      "value": "6"
     }
   ],
   "ingested_files": [

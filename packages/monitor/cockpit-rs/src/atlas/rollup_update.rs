@@ -7,11 +7,12 @@ use super::model::js_date_parse;
 use super::paths;
 use super::rollup_db::{
     self, BILLING_CORRECTION_PENDING, BilledRequest, HourlyRow, IngestedFile,
-    LEDGER_REBUILD_PENDING, LedgerFileRow, LedgerModelRow, Seen,
+    LEDGER_REBUILD_PENDING, LedgerFileRow, LedgerModelRow, REPLAY_EPOCH, REQUESTS_BACKFILL_PENDING,
+    RequestRow, Seen,
 };
 use crate::server::opencode::js_truthy;
 use indexmap::IndexMap;
-use rusqlite::{Connection, TransactionBehavior};
+use rusqlite::{Connection, Transaction, TransactionBehavior};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -37,10 +38,13 @@ struct ParsedSlice {
     ledger: IndexMap<String, LedgerFileRow>,
     ledger_models: IndexMap<(String, String), LedgerModelRow>,
     tool_keys: Vec<(String, String)>,
+    requests: Vec<RequestRow>,
 }
 
 struct IngestContext {
     now_ms: i64,
+    epoch: i64,
+    raised: bool,
     ledger_rebuild: HashSet<String>,
     ledger_seen: HashMap<String, BilledTokens>,
     legacy: Option<LegacyFix>,
@@ -59,6 +63,7 @@ struct LegacyFix {
 
 struct Request {
     session_key: String,
+    ts_ms: i64,
     first_tokens: BilledTokens,
     snapshot: BilledRequest,
 }
@@ -220,6 +225,7 @@ fn parse_slice(
             indexmap::map::Entry::Vacant(e) => {
                 e.insert(Request {
                     session_key: session_key.clone(),
+                    ts_ms: timestamp_ms,
                     first_tokens: tokens.clone(),
                     snapshot: BilledRequest {
                         tokens,
@@ -234,6 +240,19 @@ fn parse_slice(
 
     for (key, request) in requests {
         let seen = rollup_db::seen_request(db, &key)?;
+        let bucket = match &seen {
+            Seen::Billed(billed) => billed,
+            Seen::Unseen | Seen::Legacy => &request.snapshot,
+        };
+        out.requests.push(RequestRow {
+            request_key: key.clone(),
+            session_key: request.session_key.clone(),
+            ts_ms: request.ts_ms,
+            hour_ms: bucket.hour_ms,
+            project: bucket.project.clone(),
+            model: bucket.model.clone(),
+            tokens: request.snapshot.tokens.clone(),
+        });
         let tokens = &request.snapshot.tokens;
         let ledger_tokens = if ledger_rebuild {
             let run = ledger_seen.entry(key.clone()).or_default();
@@ -314,27 +333,26 @@ fn parse_slice(
     Ok(out)
 }
 
-// Immediate, so a second process replaying the same pending state waits here, then finds the
-// flag cleared and every key already resolved instead of adding the same delta again.
-fn apply_legacy_fix(db: &mut Connection, fix: LegacyFix) -> anyhow::Result<()> {
-    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    if rollup_db::get_meta(&tx, BILLING_CORRECTION_PENDING)?.as_deref() != Some("1") {
+// Runs in finish_run's Immediate transaction, so a second process replaying the same pending
+// state waits there, then finds the flag cleared and every key already resolved instead of adding
+// the same delta again.
+fn apply_legacy_fix(tx: &Transaction, fix: LegacyFix) -> anyhow::Result<()> {
+    if rollup_db::get_meta(tx, BILLING_CORRECTION_PENDING)?.as_deref() != Some("1") {
         return Ok(());
     }
     for (key, mut billed) in fix.first {
-        if rollup_db::seen_request(&tx, &key)? != Seen::Legacy {
+        if rollup_db::seen_request(tx, &key)? != Seen::Legacy {
             continue;
         }
         let largest = &fix.largest[&key];
         let unbilled = excess(largest, &billed.tokens);
         if unbilled != BilledTokens::default() {
-            rollup_db::add_hourly_row(&tx, &hourly_row(&billed, &unbilled, 0))?;
+            rollup_db::add_hourly_row(tx, &hourly_row(&billed, &unbilled, 0))?;
         }
         max_into(&mut billed.tokens, largest);
-        rollup_db::record_billed(&tx, &key, &fix.owners[&key], &billed)?;
+        rollup_db::record_billed(tx, &key, &fix.owners[&key], &billed)?;
     }
-    rollup_db::set_meta(&tx, BILLING_CORRECTION_PENDING, "0")?;
-    tx.commit()?;
+    rollup_db::set_meta(tx, BILLING_CORRECTION_PENDING, "0")?;
     Ok(())
 }
 
@@ -342,9 +360,26 @@ fn apply_legacy_fix(db: &mut Connection, fix: LegacyFix) -> anyhow::Result<()> {
 enum Ingest {
     Ingested,
     Truncated,
+    // Another process rewound since this run last looked, so the replay is that process's.
+    Raced,
 }
 
+// Immediate before the stat and the cursor read: a second ingest process waits for the first to
+// commit, then reads its cursor and seen_requests, so it neither bills a slice twice nor reads a
+// size older than the cursor as a truncation.
 fn ingest_file(db: &mut Connection, file: &str, ctx: &mut IngestContext) -> anyhow::Result<Ingest> {
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let result = ingest_in(&tx, file, ctx)?;
+    if result == Ingest::Ingested {
+        tx.commit()?;
+    }
+    Ok(result)
+}
+
+fn ingest_in(tx: &Transaction, file: &str, ctx: &mut IngestContext) -> anyhow::Result<Ingest> {
+    if rollup_db::replay_epoch(tx)? != ctx.epoch {
+        return Ok(Ingest::Raced);
+    }
     let Ok(meta) = std::fs::metadata(file) else {
         return Ok(Ingest::Ingested);
     };
@@ -355,24 +390,17 @@ fn ingest_file(db: &mut Connection, file: &str, ctx: &mut IngestContext) -> anyh
         .and_then(|m| m.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_millis() as i64);
 
-    let prior = rollup_db::get_ingested_file(db, file)?;
+    let prior = rollup_db::get_ingested_file(tx, file)?;
     let start = prior.as_ref().map_or(0, |p| p.bytes_parsed);
     if prior.is_some_and(|p| size < p.bytes_parsed) {
         return Ok(Ingest::Truncated);
     }
 
     let ledger_rebuild = ctx.ledger_rebuild.contains(file);
-    let drop_stale_ledger = |db: &mut Connection| -> rusqlite::Result<()> {
-        if ledger_rebuild {
-            let tx = db.transaction()?;
-            rollup_db::clear_ledger_for_file(&tx, file)?;
-            tx.commit()?;
-        }
-        Ok(())
-    };
-
+    if ledger_rebuild {
+        rollup_db::clear_ledger_for_file(tx, file)?;
+    }
     if size <= start {
-        drop_stale_ledger(db)?;
         return Ok(Ingest::Ingested);
     }
 
@@ -385,7 +413,7 @@ fn ingest_file(db: &mut Connection, file: &str, ctx: &mut IngestContext) -> anyh
         },
     );
     let slice = parse_slice(
-        db,
+        tx,
         &mut lines,
         file,
         ledger_rebuild,
@@ -394,41 +422,26 @@ fn ingest_file(db: &mut Connection, file: &str, ctx: &mut IngestContext) -> anyh
     )?;
     let boundary = lines.bytes_consumed() as i64;
 
-    if boundary <= start {
-        drop_stale_ledger(db)?;
-        rollup_db::upsert_ingested_file(
-            db,
-            &IngestedFile {
-                path: file.to_string(),
-                bytes_parsed: start,
-                mtime_ms,
-            },
-            ctx.now_ms,
-        )?;
-        return Ok(Ingest::Ingested);
-    }
-
-    let tx = db.transaction()?;
     for row in slice.rows.values() {
-        rollup_db::add_hourly_row(&tx, row)?;
+        rollup_db::add_hourly_row(tx, row)?;
     }
     for (key, billed) in &slice.billed {
-        rollup_db::record_billed(&tx, key, file, billed)?;
-    }
-    if ledger_rebuild {
-        rollup_db::clear_ledger_for_file(&tx, file)?;
+        rollup_db::record_billed(tx, key, file, billed)?;
     }
     for row in slice.ledger.values() {
-        rollup_db::add_ledger_row(&tx, row)?;
+        rollup_db::add_ledger_row(tx, row)?;
     }
     for row in slice.ledger_models.values() {
-        rollup_db::add_ledger_model_row(&tx, row)?;
+        rollup_db::add_ledger_model_row(tx, row)?;
     }
     for (session_key, key) in &slice.tool_keys {
-        rollup_db::mark_seen_tool_call(&tx, session_key, key)?;
+        rollup_db::mark_seen_tool_call(tx, session_key, key)?;
+    }
+    for row in &slice.requests {
+        rollup_db::upsert_request(tx, row)?;
     }
     rollup_db::upsert_ingested_file(
-        &tx,
+        tx,
         &IngestedFile {
             path: file.to_string(),
             bytes_parsed: boundary,
@@ -436,14 +449,113 @@ fn ingest_file(db: &mut Connection, file: &str, ctx: &mut IngestContext) -> anyh
         },
         ctx.now_ms,
     )?;
-    tx.commit()?;
     Ok(Ingest::Ingested)
 }
 
-fn rewind(db: &mut Connection) -> rusqlite::Result<()> {
-    let tx = db.transaction()?;
-    rollup_db::rewind_rollup(&tx)?;
-    tx.commit()
+fn replay_all(
+    db: &mut Connection,
+    files: &[String],
+    ctx: &mut IngestContext,
+) -> anyhow::Result<Ingest> {
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    ctx.epoch = rollup_db::rewind_rollup(&tx)?;
+    tx.commit()?;
+    ctx.raised = true;
+    ctx.ledger_rebuild.extend(files.iter().cloned());
+    ctx.ledger_seen.clear();
+    if let Some(fix) = &mut ctx.legacy {
+        fix.first.clear();
+        fix.largest.clear();
+    }
+    for file in files {
+        if ingest_file(db, file, ctx)? == Ingest::Raced {
+            return Ok(Ingest::Raced);
+        }
+    }
+    Ok(Ingest::Ingested)
+}
+
+// The flag is cleared only by the run whose raise is still the latest: a run that raised nothing
+// would clear another process's pending replay, and a run overtaken by a later rewind is not the
+// one that replays it.
+fn finish_run(
+    db: &mut Connection,
+    epoch: i64,
+    raised: bool,
+    legacy: Option<LegacyFix>,
+) -> anyhow::Result<()> {
+    if !raised {
+        return Ok(());
+    }
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if rollup_db::replay_epoch(&tx)? != epoch {
+        return Ok(());
+    }
+    if let Some(fix) = legacy {
+        apply_legacy_fix(&tx, fix)?;
+    }
+    rollup_db::set_meta(&tx, LEDGER_REBUILD_PENDING, "0")?;
+    tx.commit()?;
+    Ok(())
+}
+
+// v5 → v6: fills usage_requests from every transcript on disk and writes nothing else. Upserting
+// is idempotent, so a backfill that dies starts again from the first file.
+fn backfill_requests(db: &mut Connection, files: &[String]) -> anyhow::Result<()> {
+    if rollup_db::get_meta(db, REQUESTS_BACKFILL_PENDING)?.as_deref() != Some("1") {
+        return Ok(());
+    }
+    if files.is_empty() {
+        rollup_db::set_meta(db, REQUESTS_BACKFILL_PENDING, "0")?;
+        return Ok(());
+    }
+    for (i, file) in files.iter().enumerate() {
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let lines = read_jsonl_lines(
+            Path::new(file),
+            JsonlLinesOptions {
+                emit_partial: false,
+                ..Default::default()
+            },
+        );
+        let slice = parse_slice(&tx, lines, file, false, &mut HashMap::new(), None)?;
+        for row in &slice.requests {
+            rollup_db::upsert_request(&tx, row)?;
+        }
+        if i + 1 == files.len() {
+            rollup_db::set_meta(&tx, REQUESTS_BACKFILL_PENDING, "0")?;
+        }
+        tx.commit()?;
+    }
+    Ok(())
+}
+
+struct RunStart {
+    epoch: i64,
+    replay_pending: bool,
+    correction_pending: bool,
+}
+
+// One statement, so the epoch belongs to the flags: read after them, a rewind landing in between
+// would hand this run that rewind's epoch while it believes no replay is pending.
+fn read_run_start(db: &Connection) -> rusqlite::Result<RunStart> {
+    let meta: HashMap<String, Option<String>> = db
+        .prepare("SELECT key, value FROM meta WHERE key IN (?, ?, ?)")?
+        .query_map(
+            [
+                REPLAY_EPOCH,
+                LEDGER_REBUILD_PENDING,
+                BILLING_CORRECTION_PENDING,
+            ],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?
+        .collect::<rusqlite::Result<_>>()?;
+    let get = |key: &str| meta.get(key).cloned().flatten();
+    Ok(RunStart {
+        epoch: get(REPLAY_EPOCH).and_then(|v| v.parse().ok()).unwrap_or(0),
+        replay_pending: get(LEDGER_REBUILD_PENDING).as_deref() == Some("1"),
+        correction_pending: get(BILLING_CORRECTION_PENDING).as_deref() == Some("1"),
+    })
 }
 
 pub fn update_rollup(
@@ -458,12 +570,20 @@ pub fn update_rollup(
         .map(|p| p.to_string_lossy().into_owned())
         .collect();
 
+    backfill_requests(db, &files)?;
     // Read before the prune, which raises the flag for its own survivors' replay.
-    let replay_pending = rollup_db::get_meta(db, LEDGER_REBUILD_PENDING)?.as_deref() == Some("1");
-    let correction_pending =
-        rollup_db::get_meta(db, BILLING_CORRECTION_PENDING)?.as_deref() == Some("1");
-    let mut ledger_rebuild = prune_missing_files(db, &files)?;
-    let legacy = if correction_pending {
+    let start = read_run_start(db)?;
+    update_files(db, &files, start, opts)
+}
+
+fn update_files(
+    db: &mut Connection,
+    files: &[String],
+    start: RunStart,
+    opts: UpdateOptions,
+) -> anyhow::Result<UpdateResult> {
+    let pruned = prune_missing_files(db, files, start.epoch)?;
+    let legacy = if start.correction_pending {
         Some(LegacyFix {
             owners: rollup_db::legacy_requests(db)?.into_iter().collect(),
             ..Default::default()
@@ -471,51 +591,59 @@ pub fn update_rollup(
     } else {
         None
     };
-
-    // A pending replay may have died after committing some files, so it restarts from byte 0:
-    // resuming would find those files' cursors at their end and drop their ledger rows.
-    let mut rebuilt = opts.rebuild || replay_pending || correction_pending;
-    if rebuilt {
-        rewind(db)?;
-        ledger_rebuild.extend(files.iter().cloned());
+    if opts.rebuild {
+        rollup_db::renew_generation(db)?;
     }
 
-    let now_ms = jiff::Timestamp::now().as_millisecond();
     let mut ctx = IngestContext {
-        now_ms,
-        ledger_rebuild,
+        now_ms: jiff::Timestamp::now().as_millisecond(),
+        epoch: pruned.raised_epoch.unwrap_or(start.epoch),
+        raised: pruned.raised_epoch.is_some(),
+        ledger_rebuild: pruned.survivors,
         ledger_seen: HashMap::new(),
         legacy,
     };
-    for file in &files {
-        if ingest_file(db, file, &mut ctx)? == Ingest::Ingested {
-            continue;
+    // A pending replay may have died after committing some files, so it restarts from byte 0:
+    // resuming would find those files' cursors at their end and drop their ledger rows.
+    let mut rebuilt =
+        opts.rebuild || start.replay_pending || start.correction_pending || pruned.rewound_all;
+    let mut outcome = Ingest::Ingested;
+    if rebuilt {
+        outcome = replay_all(db, files, &mut ctx)?;
+    } else {
+        for file in files {
+            outcome = ingest_file(db, file, &mut ctx)?;
+            if outcome == Ingest::Truncated {
+                rebuilt = true;
+                outcome = replay_all(db, files, &mut ctx)?;
+                break;
+            }
+            if outcome == Ingest::Raced {
+                break;
+            }
         }
-        rewind(db)?;
-        rebuilt = true;
-        ctx.ledger_rebuild.extend(files.iter().cloned());
-        ctx.ledger_seen.clear();
-        if let Some(fix) = &mut ctx.legacy {
-            fix.first.clear();
-            fix.largest.clear();
-        }
-        for f in &files {
-            ingest_file(db, f, &mut ctx)?;
-        }
-        break;
     }
-
-    if let Some(fix) = ctx.legacy.take() {
-        apply_legacy_fix(db, fix)?;
+    if outcome != Ingest::Raced {
+        finish_run(db, ctx.epoch, ctx.raised, ctx.legacy.take())?;
     }
-    rollup_db::set_meta(db, LEDGER_REBUILD_PENDING, "0")?;
     Ok(UpdateResult {
         files_scanned: files.len(),
         rebuilt,
     })
 }
 
-fn prune_missing_files(db: &mut Connection, files: &[String]) -> anyhow::Result<HashSet<String>> {
+#[derive(Default)]
+struct Pruned {
+    survivors: HashSet<String>,
+    raised_epoch: Option<i64>,
+    rewound_all: bool,
+}
+
+fn prune_missing_files(
+    db: &mut Connection,
+    files: &[String],
+    seen_epoch: i64,
+) -> anyhow::Result<Pruned> {
     let present: HashSet<&str> = files.iter().map(String::as_str).collect();
     let known: Vec<String> = db
         .prepare("SELECT path FROM ingested_files")?
@@ -526,7 +654,7 @@ fn prune_missing_files(db: &mut Connection, files: &[String]) -> anyhow::Result<
         .filter(|p| !present.contains(p.as_str()))
         .collect();
     if missing.is_empty() {
-        return Ok(HashSet::new());
+        return Ok(Pruned::default());
     }
 
     let mut sessions_by_path: Vec<Vec<String>> = Vec::with_capacity(missing.len());
@@ -567,7 +695,8 @@ fn prune_missing_files(db: &mut Connection, files: &[String]) -> anyhow::Result<
         }
     }
 
-    let tx = db.transaction()?;
+    let mut pruned = Pruned::default();
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     for (path, sessions) in missing.iter().zip(&sessions_by_path) {
         if !sessions.iter().any(|k| living.contains(k)) {
             rollup_db::clear_seen_requests_for_file(&tx, path)?;
@@ -580,19 +709,25 @@ fn prune_missing_files(db: &mut Connection, files: &[String]) -> anyhow::Result<
         )?;
     }
     if !survivors.is_empty() {
-        rollup_db::set_meta(&tx, LEDGER_REBUILD_PENDING, "1")?;
-    }
-    for path in &survivors {
-        rollup_db::clear_ledger_for_file(&tx, path)?;
-        tx.execute(
-            "UPDATE ingested_files SET bytes_parsed = 0 WHERE path = ?",
-            [path],
-        )?;
+        if rollup_db::replay_epoch(&tx)? == seen_epoch {
+            for path in &survivors {
+                rollup_db::clear_ledger_for_file(&tx, path)?;
+                tx.execute(
+                    "UPDATE ingested_files SET bytes_parsed = 0 WHERE path = ?",
+                    [path],
+                )?;
+            }
+            pruned.raised_epoch = Some(rollup_db::raise_ledger_rebuild(&tx)?);
+        } else {
+            pruned.raised_epoch = Some(rollup_db::rewind_rollup(&tx)?);
+            pruned.rewound_all = true;
+        }
     }
     tx.commit()?;
 
     rollup_db::prune_seen_tool_calls(db)?;
-    Ok(survivors)
+    pruned.survivors = survivors;
+    Ok(pruned)
 }
 
 // Bun on macOS links the system SQLite, which keeps -wal/-shm after close; without them a
@@ -1174,6 +1309,8 @@ mod tests {
         rollup_db::set_meta(&f.db, LEDGER_REBUILD_PENDING, "1").unwrap();
         let mut ctx = IngestContext {
             now_ms: 0,
+            epoch: rollup_db::replay_epoch(&f.db).unwrap(),
+            raised: false,
             ledger_rebuild: HashSet::from([s.clone(), t]),
             ledger_seen: HashMap::new(),
             legacy: None,
@@ -1232,12 +1369,17 @@ mod tests {
                 },
             )]),
         };
-        apply_legacy_fix(&mut f.db, fix.clone()).unwrap();
-        apply_legacy_fix(&mut f.db, fix.clone()).unwrap();
+        let apply = |db: &mut Connection, fix: LegacyFix| {
+            let tx = db.transaction().unwrap();
+            apply_legacy_fix(&tx, fix).unwrap();
+            tx.commit().unwrap();
+        };
+        apply(&mut f.db, fix.clone());
+        apply(&mut f.db, fix.clone());
         assert_eq!(hourly_totals(&f), [5, 90, 0, 0]);
 
         rollup_db::set_meta(&f.db, BILLING_CORRECTION_PENDING, "1").unwrap();
-        apply_legacy_fix(&mut f.db, fix).unwrap();
+        apply(&mut f.db, fix);
         assert_eq!(hourly_totals(&f), [5, 90, 0, 0]);
     }
 
@@ -1257,7 +1399,8 @@ mod tests {
         );
         f.update(false);
         std::fs::remove_file(&parent).unwrap();
-        prune_missing_files(&mut f.db, std::slice::from_ref(&sibling)).unwrap();
+        let epoch = rollup_db::replay_epoch(&f.db).unwrap();
+        prune_missing_files(&mut f.db, std::slice::from_ref(&sibling), epoch).unwrap();
 
         f.update(false);
         assert_eq!(model_input(&f, &sibling), 12);
@@ -1415,5 +1558,576 @@ mod tests {
             (wall - updated_at).abs() < 10_000,
             "updated_at {updated_at} vs wall {wall}"
         );
+    }
+
+    fn ctx_at(epoch: i64) -> IngestContext {
+        IngestContext {
+            now_ms: 0,
+            epoch,
+            raised: false,
+            ledger_rebuild: HashSet::new(),
+            ledger_seen: HashMap::new(),
+            legacy: None,
+        }
+    }
+
+    fn files_of(f: &Fixture) -> Vec<String> {
+        let mut walked = Vec::new();
+        dedup::walk_files(&f.dir.path().join("projects"), ".jsonl", &mut walked);
+        walked
+            .iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    fn second_connection(f: &Fixture) -> Connection {
+        rollup_db::open_rollup_db(&f.dir.path().join("rollup.db")).unwrap()
+    }
+
+    fn meta(f: &Fixture, key: &str) -> Option<String> {
+        rollup_db::get_meta(&f.db, key).unwrap()
+    }
+
+    fn epoch(f: &Fixture) -> i64 {
+        rollup_db::replay_epoch(&f.db).unwrap()
+    }
+
+    fn requests(f: &Fixture) -> Vec<rollup_db::StoredRequest> {
+        rollup_db::requests_since(&f.db, 0).unwrap().0
+    }
+
+    fn clean_ledger(f: &Fixture) -> (Vec<LedgerFileRow>, Vec<LedgerModelRow>) {
+        let mut fresh = Fixture::new();
+        let projects = f.dir.path().join("projects");
+        update_rollup(&mut fresh.db, &projects, UpdateOptions { rebuild: true }).unwrap();
+        (fresh.ledger(), fresh.models())
+    }
+
+    fn not_pending() -> RunStart {
+        RunStart {
+            epoch: 0,
+            replay_pending: false,
+            correction_pending: false,
+        }
+    }
+
+    fn table_rows(db: &Connection, table: &str) -> Vec<String> {
+        let mut stmt = db.prepare(&format!("SELECT * FROM {table}")).unwrap();
+        let width = stmt.column_count();
+        let mut rows: Vec<String> = stmt
+            .query_map([], |row| {
+                (0..width)
+                    .map(|i| row.get::<_, rusqlite::types::Value>(i))
+                    .collect::<rusqlite::Result<Vec<_>>>()
+                    .map(|values| format!("{values:?}"))
+            })
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        rows.sort();
+        rows
+    }
+
+    fn v5_tables(db: &Connection) -> Vec<Vec<String>> {
+        [
+            "usage_hourly",
+            "seen_requests",
+            "ingested_files",
+            "session_ledger",
+            "session_model_usage",
+            "seen_tool_calls",
+        ]
+        .iter()
+        .map(|table| table_rows(db, table))
+        .collect()
+    }
+
+    fn downgrade_to_v5(f: &mut Fixture) {
+        f.db.execute_batch(
+            "DROP TABLE usage_requests;
+             DROP TABLE session_origin;
+             DELETE FROM meta WHERE key IN ('generation', 'request_seq');
+             UPDATE meta SET value = '5' WHERE key = 'schema_version';",
+        )
+        .unwrap();
+    }
+
+    type RequestFacts = (String, String, i64, i64, String, String, BilledTokens);
+
+    fn request_facts(rows: Vec<rollup_db::StoredRequest>) -> Vec<RequestFacts> {
+        let mut facts: Vec<RequestFacts> = rows
+            .into_iter()
+            .map(|r| {
+                (
+                    r.request_key,
+                    r.session_key,
+                    r.ts_ms,
+                    r.hour_ms,
+                    r.project,
+                    r.model,
+                    r.tokens,
+                )
+            })
+            .collect();
+        facts.sort_by(|a, b| a.0.cmp(&b.0));
+        facts
+    }
+
+    fn sessions_with_subagent(f: &Fixture) -> (String, String, String) {
+        let parent = f.write(
+            "p/S.jsonl",
+            &[user("S", 1), assistant("S", "rA", "mA", 2, 5, true)],
+        );
+        let sibling = f.write(
+            "p/S/subagents/agent.jsonl",
+            &[
+                assistant("S", "rA", "mA", 2, 5, true),
+                assistant("S", "rB", "mB", 3, 7, false),
+            ],
+        );
+        let other = f.write(
+            "q/T.jsonl",
+            &[user("T", 4), assistant("T", "rC", "mC", 5, 11, true)],
+        );
+        (parent, sibling, other)
+    }
+
+    #[test]
+    fn a_later_snapshot_raises_its_request_and_a_rebuild_assigns_no_new_seq() {
+        let mut f = Fixture::new();
+        let first = snap("S", "r1", "15:10", 10, 2);
+        f.write("p/S.jsonl", std::slice::from_ref(&first));
+        f.update(false);
+        let hour = hour_start_ms(js_date_parse("2026-09-28T15:10:00.000Z").unwrap());
+        let row = &requests(&f)[0];
+        assert_eq!(
+            (row.hour_ms, row.tokens.output_tokens, row.seq),
+            (hour, 2, 1)
+        );
+
+        f.write("p/S.jsonl", &[first, snap("S", "r1", "16:11", 10, 50)]);
+        f.update(false);
+        let raised = requests(&f);
+        assert_eq!(raised.len(), 1);
+        assert_eq!(
+            (
+                raised[0].hour_ms,
+                raised[0].tokens.output_tokens,
+                raised[0].seq
+            ),
+            (hour, 50, 2)
+        );
+
+        assert!(f.update(true).rebuilt);
+        assert_eq!(requests(&f), raised);
+        assert_eq!(rollup_db::requests_since(&f.db, 0).unwrap().1, 2);
+    }
+
+    #[test]
+    fn rebuild_keeps_requests_and_origin_marks_and_renews_only_on_rebuild() {
+        let mut f = Fixture::new();
+        two_sessions(&f);
+        f.update(false);
+        rollup_db::insert_origin_mark(&f.db, "S", "host-a", 100).unwrap();
+        let (rows, marks) = (requests(&f), rollup_db::origin_marks(&f.db).unwrap());
+        let generation = rollup_db::generation(&f.db).unwrap().unwrap();
+
+        assert!(f.update(true).rebuilt);
+        assert_eq!(requests(&f), rows);
+        assert_eq!(rollup_db::origin_marks(&f.db).unwrap(), marks);
+        let renewed = rollup_db::generation(&f.db).unwrap().unwrap();
+        assert_ne!(renewed, generation);
+        assert_eq!(
+            uuid::Uuid::parse_str(&renewed).unwrap().get_version_num(),
+            4
+        );
+
+        rollup_db::rewind_rollup(&f.db).unwrap();
+        assert!(f.update(false).rebuilt);
+        assert_eq!(rollup_db::generation(&f.db).unwrap(), Some(renewed));
+        assert_eq!(requests(&f), rows);
+    }
+
+    #[test]
+    fn a_deleted_transcript_keeps_its_usage_requests_rows() {
+        let mut f = Fixture::new();
+        let lone = f.write("q/U.jsonl", &[assistant("U", "rC", "mC", 4, 11, true)]);
+        f.update(false);
+        let rows = requests(&f);
+        assert_eq!(rows[0].request_key, "rC:mC");
+
+        std::fs::remove_file(&lone).unwrap();
+        f.update(false);
+        assert_eq!(
+            rollup_db::seen_request(&f.db, "rC:mC").unwrap(),
+            Seen::Unseen
+        );
+        assert_eq!(requests(&f), rows);
+    }
+
+    #[test]
+    fn the_v5_backfill_fills_every_on_disk_request_and_writes_nothing_else() {
+        let mut f = Fixture::new();
+        sessions_with_subagent(&f);
+        f.update(false);
+        let expected = request_facts(requests(&f));
+        assert_eq!(expected.len(), 3);
+        downgrade_to_v5(&mut f);
+        let before = v5_tables(&f.db);
+
+        reopen(&mut f);
+        assert_eq!(meta(&f, REQUESTS_BACKFILL_PENDING).as_deref(), Some("1"));
+        assert!(requests(&f).is_empty());
+        assert!(!f.update(false).rebuilt);
+        assert_eq!(request_facts(requests(&f)), expected);
+        assert_eq!(v5_tables(&f.db), before);
+        assert_eq!(meta(&f, REQUESTS_BACKFILL_PENDING).as_deref(), Some("0"));
+        assert!(rollup_db::legacy_residual(&f.db).unwrap().is_empty());
+
+        let seq = rollup_db::requests_since(&f.db, 0).unwrap().1;
+        f.update(false);
+        assert_eq!(rollup_db::requests_since(&f.db, 0).unwrap().1, seq);
+    }
+
+    #[test]
+    fn the_backfill_clears_its_flag_with_no_transcript_on_disk() {
+        let mut f = Fixture::new();
+        rollup_db::set_meta(&f.db, REQUESTS_BACKFILL_PENDING, "1").unwrap();
+        f.update(false);
+        assert_eq!(meta(&f, REQUESTS_BACKFILL_PENDING).as_deref(), Some("0"));
+    }
+
+    #[test]
+    fn a_backfilled_request_takes_the_bucket_usage_hourly_billed_it_in() {
+        let mut f = Fixture::new();
+        f.write("q/B.jsonl", &[snap("B", "rX", "15:10", 5, 2)]);
+        f.update(false);
+        f.write("p/A.jsonl", &[snap("A", "rX", "16:10", 5, 2)]);
+        f.update(false);
+        downgrade_to_v5(&mut f);
+
+        reopen(&mut f);
+        f.update(false);
+        let rows = requests(&f);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            rows[0].hour_ms,
+            hour_start_ms(js_date_parse("2026-09-28T15:10:00.000Z").unwrap())
+        );
+        assert!(rollup_db::legacy_residual(&f.db).unwrap().is_empty());
+    }
+
+    #[test]
+    fn legacy_residual_reports_a_transcript_deleted_before_v6() {
+        let mut f = Fixture::new();
+        f.write("p/S.jsonl", &[assistant("S", "rA", "mA", 2, 5, false)]);
+        let gone = f.write("q/U.jsonl", &[assistant("U", "rC", "mC", 4, 11, false)]);
+        f.update(false);
+        downgrade_to_v5(&mut f);
+        std::fs::remove_file(&gone).unwrap();
+
+        reopen(&mut f);
+        f.update(false);
+        let hourly = f.hourly();
+        assert_eq!(hourly.len(), 1);
+        assert_eq!(
+            rollup_db::legacy_residual(&f.db).unwrap(),
+            [HourlyRow {
+                input_tokens: 11,
+                output_tokens: 2,
+                message_count: 1,
+                ..hourly[0].clone()
+            }]
+        );
+    }
+
+    #[test]
+    fn ingest_takes_its_lock_before_it_reads_the_cursor() {
+        let mut f = Fixture::new();
+        let first = assistant("S", "r1", "m1", 1, 5, false);
+        let path = f.write("p/S.jsonl", std::slice::from_ref(&first));
+        f.update(false);
+        f.write(
+            "p/S.jsonl",
+            &[first, assistant("S", "r2", "m2", 2, 7, false)],
+        );
+        let at = epoch(&f);
+
+        let mut other = second_connection(&f);
+        let tx = other
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .unwrap();
+        let db = &mut f.db;
+        std::thread::scope(|s| {
+            let waiter = s.spawn(|| ingest_file(db, &path, &mut ctx_at(at)).unwrap());
+            assert_eq!(
+                ingest_in(&tx, &path, &mut ctx_at(at)).unwrap(),
+                Ingest::Ingested
+            );
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            tx.commit().unwrap();
+            assert_eq!(waiter.join().unwrap(), Ingest::Ingested);
+        });
+        assert_eq!(hourly_totals(&f), [12, 4, 0, 0]);
+        assert_eq!(f.hourly().iter().map(|r| r.message_count).sum::<i64>(), 2);
+    }
+
+    #[test]
+    fn ingest_stats_the_file_inside_its_lock() {
+        let mut f = Fixture::new();
+        let first = assistant("S", "r1", "m1", 1, 5, false);
+        let path = f.write("p/S.jsonl", std::slice::from_ref(&first));
+        let other_file = f.write("q/T.jsonl", &[assistant("T", "r9", "m9", 1, 3, false)]);
+        f.update(false);
+        let other_bytes = f.bytes_parsed(&other_file);
+        let grown = body(&[first, assistant("S", "r2", "m2", 2, 7, false)]);
+        let at = epoch(&f);
+
+        let mut other = second_connection(&f);
+        let tx = other
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .unwrap();
+        let db = &mut f.db;
+        std::thread::scope(|s| {
+            let waiter = s.spawn(|| ingest_file(db, &path, &mut ctx_at(at)).unwrap());
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            std::fs::write(&path, &grown).unwrap();
+            assert_eq!(
+                ingest_in(&tx, &path, &mut ctx_at(at)).unwrap(),
+                Ingest::Ingested
+            );
+            tx.commit().unwrap();
+            assert_eq!(waiter.join().unwrap(), Ingest::Ingested);
+        });
+        assert_eq!(f.bytes_parsed(&path), grown.len() as i64);
+        assert_eq!(f.bytes_parsed(&other_file), other_bytes);
+        assert_eq!(meta(&f, LEDGER_REBUILD_PENDING).as_deref(), Some("0"));
+        assert_eq!(epoch(&f), at);
+        assert_eq!(hourly_totals(&f), [15, 6, 0, 0]);
+    }
+
+    #[test]
+    fn the_start_read_returns_the_epoch_that_goes_with_the_flags() {
+        let mut f = Fixture::new();
+        let (s, _) = two_sessions(&f);
+        f.update(false);
+        let other = second_connection(&f);
+        let rewound = rollup_db::rewind_rollup(&other).unwrap();
+
+        let start = read_run_start(&f.db).unwrap();
+        assert_eq!(start.epoch, rewound);
+        assert!(start.replay_pending);
+        assert!(!start.correction_pending);
+
+        rollup_db::rewind_rollup(&other).unwrap();
+        assert_eq!(
+            ingest_file(&mut f.db, &s, &mut ctx_at(start.epoch)).unwrap(),
+            Ingest::Raced
+        );
+    }
+
+    #[test]
+    fn a_stale_prune_raise_rewinds_every_file_and_the_run_ends_like_a_clean_rebuild() {
+        let mut f = Fixture::new();
+        let (parent, _, _) = sessions_with_subagent(&f);
+        f.update(false);
+        std::fs::remove_file(&parent).unwrap();
+        let clean = clean_ledger(&f);
+        rollup_db::rewind_rollup(&f.db).unwrap();
+
+        let files = files_of(&f);
+        let result = update_files(
+            &mut f.db,
+            &files,
+            not_pending(),
+            UpdateOptions { rebuild: false },
+        )
+        .unwrap();
+        assert!(result.rebuilt);
+        assert_eq!((f.ledger(), f.models()), clean);
+        assert_eq!(f.tool_calls("T"), 1);
+        assert_eq!(meta(&f, LEDGER_REBUILD_PENDING).as_deref(), Some("0"));
+    }
+
+    #[test]
+    fn a_stale_prune_raise_rewinds_every_file_not_only_the_survivors() {
+        let mut f = Fixture::new();
+        let (parent, sibling, other) = sessions_with_subagent(&f);
+        f.update(false);
+        std::fs::remove_file(&parent).unwrap();
+        rollup_db::raise_ledger_rebuild(&second_connection(&f)).unwrap();
+
+        let pruned = prune_missing_files(&mut f.db, &[sibling.clone(), other.clone()], 0).unwrap();
+        assert!(pruned.rewound_all);
+        assert_eq!(pruned.raised_epoch, Some(2));
+        assert_eq!(f.bytes_parsed(&sibling), 0);
+        assert_eq!(f.bytes_parsed(&other), 0);
+    }
+
+    #[test]
+    fn a_stale_opening_rewind_adopts_its_own_epoch_and_ends_like_a_clean_rebuild() {
+        let mut f = Fixture::new();
+        two_sessions(&f);
+        f.update(false);
+        let clean = clean_ledger(&f);
+        rollup_db::rewind_rollup(&f.db).unwrap();
+
+        let files = files_of(&f);
+        update_files(
+            &mut f.db,
+            &files,
+            not_pending(),
+            UpdateOptions { rebuild: true },
+        )
+        .unwrap();
+        assert_eq!((f.ledger(), f.models()), clean);
+        assert_eq!(epoch(&f), 2);
+        assert_eq!(meta(&f, LEDGER_REBUILD_PENDING).as_deref(), Some("0"));
+    }
+
+    #[test]
+    fn a_stale_truncation_replay_clears_the_run_maps_and_ends_like_a_clean_rebuild() {
+        let mut f = Fixture::new();
+        two_sessions(&f);
+        f.update(false);
+        let clean = clean_ledger(&f);
+        rollup_db::rewind_rollup(&f.db).unwrap();
+
+        let huge = BilledTokens {
+            input_tokens: 1_000,
+            output_tokens: 1_000,
+            ..Default::default()
+        };
+        let mut ctx = ctx_at(0);
+        ctx.ledger_seen.insert("rA:mA".into(), huge.clone());
+        ctx.ledger_seen.insert("junk".into(), huge.clone());
+        ctx.legacy = Some(LegacyFix {
+            first: HashMap::from([("junk".into(), BilledRequest::default())]),
+            largest: HashMap::from([("junk".into(), huge)]),
+            ..Default::default()
+        });
+        let files = files_of(&f);
+        assert_eq!(
+            replay_all(&mut f.db, &files, &mut ctx).unwrap(),
+            Ingest::Ingested
+        );
+        assert!(!ctx.ledger_seen.contains_key("junk"));
+        let fix = ctx.legacy.as_ref().unwrap();
+        assert!(fix.first.is_empty() && fix.largest.is_empty());
+
+        finish_run(&mut f.db, ctx.epoch, ctx.raised, ctx.legacy.take()).unwrap();
+        assert_eq!((f.ledger(), f.models()), clean);
+        assert_eq!(meta(&f, LEDGER_REBUILD_PENDING).as_deref(), Some("0"));
+    }
+
+    #[test]
+    fn a_prune_survivor_raise_moves_the_epoch_once_and_its_run_clears_the_flag() {
+        let mut f = Fixture::new();
+        let (parent, sibling, _) = sessions_with_subagent(&f);
+        f.update(false);
+        std::fs::remove_file(&parent).unwrap();
+        let at = epoch(&f);
+
+        let mut probe = Fixture::new();
+        let (p_parent, p_sibling, p_other) = sessions_with_subagent(&probe);
+        probe.update(false);
+        std::fs::remove_file(&p_parent).unwrap();
+        let at_probe = epoch(&probe);
+        let pruned = prune_missing_files(
+            &mut probe.db,
+            &[p_sibling.clone(), p_other.clone()],
+            at_probe,
+        )
+        .unwrap();
+        assert_eq!(pruned.raised_epoch, Some(1));
+        assert!(!pruned.rewound_all);
+        assert_eq!(pruned.survivors, HashSet::from([p_sibling.clone()]));
+        assert_eq!(epoch(&probe), 1);
+        assert_eq!(meta(&probe, LEDGER_REBUILD_PENDING).as_deref(), Some("1"));
+        assert_eq!(probe.bytes_parsed(&p_sibling), 0);
+        assert!(probe.bytes_parsed(&p_other) > 0);
+
+        let result = f.update(false);
+        assert!(!result.rebuilt);
+        assert_eq!(epoch(&f), at + 1);
+        assert_eq!(meta(&f, LEDGER_REBUILD_PENDING).as_deref(), Some("0"));
+        assert_eq!(model_input(&f, &sibling), 12);
+    }
+
+    #[test]
+    fn an_ingest_that_finds_the_epoch_moved_rolls_back_and_the_run_stops() {
+        let mut f = Fixture::new();
+        let path = f.write(
+            "p/S.jsonl",
+            &[user("S", 1), assistant("S", "rA", "mA", 2, 5, true)],
+        );
+        rollup_db::rewind_rollup(&f.db).unwrap();
+
+        assert_eq!(
+            ingest_file(&mut f.db, &path, &mut ctx_at(0)).unwrap(),
+            Ingest::Raced
+        );
+        assert!(f.hourly().is_empty());
+        assert!(requests(&f).is_empty());
+        assert!(f.ledger().is_empty());
+        assert_eq!(rollup_db::get_ingested_file(&f.db, &path).unwrap(), None);
+
+        let files = files_of(&f);
+        let result = update_files(
+            &mut f.db,
+            &files,
+            not_pending(),
+            UpdateOptions { rebuild: false },
+        )
+        .unwrap();
+        assert!(!result.rebuilt);
+        assert_eq!(epoch(&f), 1);
+        assert_eq!(meta(&f, LEDGER_REBUILD_PENDING).as_deref(), Some("1"));
+        assert!(f.hourly().is_empty());
+    }
+
+    #[test]
+    fn an_overtaken_replay_leaves_both_flags_and_the_next_run_clears_them() {
+        let mut f = Fixture::new();
+        two_sessions(&f);
+        f.update(false);
+        let before = (f.hourly(), f.ledger(), f.models());
+        rollup_db::set_meta(&f.db, BILLING_CORRECTION_PENDING, "1").unwrap();
+        let own = rollup_db::rewind_rollup(&f.db).unwrap();
+        rollup_db::rewind_rollup(&second_connection(&f)).unwrap();
+
+        finish_run(&mut f.db, own, true, Some(LegacyFix::default())).unwrap();
+        assert_eq!(meta(&f, LEDGER_REBUILD_PENDING).as_deref(), Some("1"));
+        assert_eq!(meta(&f, BILLING_CORRECTION_PENDING).as_deref(), Some("1"));
+
+        assert!(f.update(false).rebuilt);
+        assert_eq!(meta(&f, LEDGER_REBUILD_PENDING).as_deref(), Some("0"));
+        assert_eq!(meta(&f, BILLING_CORRECTION_PENDING).as_deref(), Some("0"));
+        assert_eq!((f.hourly(), f.ledger(), f.models()), before);
+    }
+
+    #[test]
+    fn a_truncated_first_file_replays_every_file_once() {
+        let mut f = Fixture::new();
+        let (s, _) = two_sessions(&f);
+        f.update(false);
+        let hourly = f.hourly();
+        f.write("p/S.jsonl", &[user("S", 1)]);
+        assert!(s < files_of(&f)[1]);
+
+        assert!(f.update(false).rebuilt);
+        assert_eq!((f.ledger(), f.models()), clean_ledger(&f));
+        assert_eq!(f.tool_calls("T"), 1);
+        assert_eq!(f.hourly(), hourly);
+        assert_eq!(meta(&f, LEDGER_REBUILD_PENDING).as_deref(), Some("0"));
+    }
+
+    #[test]
+    fn the_end_of_a_run_that_raised_nothing_leaves_another_processs_flag() {
+        let mut f = Fixture::new();
+        rollup_db::set_meta(&second_connection(&f), LEDGER_REBUILD_PENDING, "1").unwrap();
+        let at = epoch(&f);
+        finish_run(&mut f.db, at, false, None).unwrap();
+        assert_eq!(meta(&f, LEDGER_REBUILD_PENDING).as_deref(), Some("1"));
     }
 }

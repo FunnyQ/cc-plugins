@@ -5,8 +5,16 @@
       "value": "0"
     },
     {
+      "key": "replay_epoch",
+      "value": "1"
+    },
+    {
+      "key": "request_seq",
+      "value": "6"
+    },
+    {
       "key": "schema_version",
-      "value": "5"
+      "value": "6"
     }
   ],
   "ingested_files": [

@@ -9,7 +9,7 @@
 >
 > **Depends on**: none — foundation task
 > **Blocks**: mod/01, sync/01, engine/03
-> **Status**: todo
+> **Status**: done
 > **Models**: dev=opus/high
 
 ## Goal
@@ -178,40 +178,40 @@ pub(crate) fn generation(conn: &Connection) -> rusqlite::Result<Option<String>>;
 
 ## Acceptance criteria
 
-- [ ] `SCHEMA_VERSION` is 6; a fresh DB has `usage_requests`, `idx_usage_requests_seq`, `session_origin`, a UUID `generation` and no `requests_backfill_pending = '1'` (unit test).
-- [ ] Opening a v5 fixture DB writes `rollup.db.v5.bak`, sets `schema_version = '6'`, a UUID `generation` and `requests_backfill_pending = '1'`, and leaves `usage_hourly`, `seen_requests`, `ingested_files` and the ledger tables byte-identical (unit test comparing row dumps before and after).
-- [ ] After the backfill run on a v5 fixture with transcripts on disk, every on-disk request key has a `usage_requests` row, `usage_hourly`/`seen_requests`/`ingested_files`/ledger rows are byte-identical to before, and `requests_backfill_pending` is cleared (unit test).
-- [ ] With no transcript on disk, the backfill still clears `requests_backfill_pending` (unit test).
-- [ ] A later larger snapshot of an existing request raises the row's amounts and assigns a new, larger `seq`; an unchanged re-ingest (`--rebuild`) assigns no new `seq` and changes no row (unit test).
-- [ ] `--rebuild` keeps every `usage_requests` and `session_origin` row and replaces `generation` with a different UUID; an internal replay (ledger replay pending) keeps `generation` (unit test).
-- [ ] Deleting a transcript prunes its `seen_requests` rows but leaves its `usage_requests` rows (unit test).
-- [ ] `legacy_residual`: a fixture whose transcript was deleted before v6 yields a residual equal to its tokens and message count; a fixture with every transcript on disk yields none (unit tests).
-- [ ] `requests_since(conn, c)` returns exactly the rows with `seq > c` in `seq` order, including an old `hour_ms` ingested late, and returns the current `request_seq` as the cursor (unit test).
-- [ ] `ingest_file` takes its Immediate transaction before it reads the cursor or `seen_requests` (unit test that fails on today's code): a second connection opens an Immediate transaction, ingests the appended slice there (advances the file's `bytes_parsed`, records its `seen_requests` rows, adds it to `usage_hourly`), holds the lock briefly, then commits; meanwhile a thread runs `ingest_file` over the same slice on the first connection. Afterwards `usage_hourly` holds the slice once. Today that thread reads the stale cursor before it blocks and adds the slice a second time.
-- [ ] `ingest_file` stats the file inside its Immediate transaction (unit test): a second connection opens an Immediate transaction; a thread starts `ingest_file` on the first connection and blocks on the lock (wait briefly so it is blocked); the second connection then appends a slice to the transcript, ingests it (advances `bytes_parsed` to the new size) and commits. The thread's `ingest_file` returns `Ingest::Ingested` and rewinds nothing: `ledger_rebuild_pending`, `replay_epoch` and every other file's `bytes_parsed` are unchanged, and `usage_hourly` holds the slice once.
-- [ ] The start read returns `replay_epoch` with both pending flags consistently (unit test): another connection's `rewind_rollup` committed before it returns the flag `'1'` with that rewind's epoch; one committed after it makes the run's next raise or ingest see an epoch that differs from the one returned.
-- [ ] A prune survivor raise called with a last-seen epoch older than the stored one rewinds every file, not only the survivors, and the run then ends with ledger rows equal to a clean `--rebuild` of the same transcripts (no doubled interactions or tool calls) and `ledger_rebuild_pending` cleared (unit test).
-- [ ] The opening rewind called with a stale last-seen epoch takes the epoch its own raise wrote as last-seen, and the run ends with ledger rows equal to a clean `--rebuild` and `ledger_rebuild_pending` cleared (unit test).
-- [ ] The truncation rewind called with a stale last-seen epoch clears `ledger_seen` and the legacy fix maps, replays every file from byte 0, and the run ends with ledger rows equal to a clean `--rebuild` and `ledger_rebuild_pending` cleared (unit test).
-- [ ] `replay_epoch` rises by one with each `rewind_rollup` and with each `prune_missing_files` survivor rewind, in the transaction that raises `ledger_rebuild_pending` (unit tests).
-- [ ] An ingest that finds `replay_epoch` changed since its run last saw it (`ingest_file` called with a context holding an older epoch than the stored one) rolls back, returns `Ingest::Raced`, adds nothing to `usage_hourly`, `usage_requests` or the ledger, and the run stops without a rewind (unit test).
-- [ ] A replay run whose epoch is overtaken by another connection's rewind (the end-of-run step, a function of its own, called with an epoch older than the stored one) ends with `ledger_rebuild_pending` still `'1'` and `billing_correction_pending` untouched (no `apply_legacy_fix`); the next run replays from byte 0 and clears both (unit test).
-- [ ] A run whose only raise is its prune's survivor rewind, with no other rewind, clears `ledger_rebuild_pending` at the end; the end-of-run step of a run that raised nothing leaves a `'1'` set by another connection at `'1'` (unit tests).
-- [ ] `insert_origin_mark` twice with identical values stores one row; `origin_marks` returns it (unit test).
-- [ ] A stored schema version 7 is refused and the file is left unchanged (unit test).
-- [ ] The golden contract suite passes with the re-recorded rollup goldens: `golden/rollup/` differs from before only in `meta` arrays, `golden.ts` filters `generation`, the migrate-v2 test expects `"6"`, and `golden/stats.json`, `golden/sources/` and `golden/live.json` are unchanged.
+- [x] `SCHEMA_VERSION` is 6; a fresh DB has `usage_requests`, `idx_usage_requests_seq`, `session_origin`, a UUID `generation` and no `requests_backfill_pending = '1'` (unit test).
+- [x] Opening a v5 fixture DB writes `rollup.db.v5.bak`, sets `schema_version = '6'`, a UUID `generation` and `requests_backfill_pending = '1'`, and leaves `usage_hourly`, `seen_requests`, `ingested_files` and the ledger tables byte-identical (unit test comparing row dumps before and after).
+- [x] After the backfill run on a v5 fixture with transcripts on disk, every on-disk request key has a `usage_requests` row, `usage_hourly`/`seen_requests`/`ingested_files`/ledger rows are byte-identical to before, and `requests_backfill_pending` is cleared (unit test).
+- [x] With no transcript on disk, the backfill still clears `requests_backfill_pending` (unit test).
+- [x] A later larger snapshot of an existing request raises the row's amounts and assigns a new, larger `seq`; an unchanged re-ingest (`--rebuild`) assigns no new `seq` and changes no row (unit test).
+- [x] `--rebuild` keeps every `usage_requests` and `session_origin` row and replaces `generation` with a different UUID; an internal replay (ledger replay pending) keeps `generation` (unit test).
+- [x] Deleting a transcript prunes its `seen_requests` rows but leaves its `usage_requests` rows (unit test).
+- [x] `legacy_residual`: a fixture whose transcript was deleted before v6 yields a residual equal to its tokens and message count; a fixture with every transcript on disk yields none (unit tests).
+- [x] `requests_since(conn, c)` returns exactly the rows with `seq > c` in `seq` order, including an old `hour_ms` ingested late, and returns the current `request_seq` as the cursor (unit test).
+- [x] `ingest_file` takes its Immediate transaction before it reads the cursor or `seen_requests` (unit test that fails on today's code): a second connection opens an Immediate transaction, ingests the appended slice there (advances the file's `bytes_parsed`, records its `seen_requests` rows, adds it to `usage_hourly`), holds the lock briefly, then commits; meanwhile a thread runs `ingest_file` over the same slice on the first connection. Afterwards `usage_hourly` holds the slice once. Today that thread reads the stale cursor before it blocks and adds the slice a second time.
+- [x] `ingest_file` stats the file inside its Immediate transaction (unit test): a second connection opens an Immediate transaction; a thread starts `ingest_file` on the first connection and blocks on the lock (wait briefly so it is blocked); the second connection then appends a slice to the transcript, ingests it (advances `bytes_parsed` to the new size) and commits. The thread's `ingest_file` returns `Ingest::Ingested` and rewinds nothing: `ledger_rebuild_pending`, `replay_epoch` and every other file's `bytes_parsed` are unchanged, and `usage_hourly` holds the slice once.
+- [x] The start read returns `replay_epoch` with both pending flags consistently (unit test): another connection's `rewind_rollup` committed before it returns the flag `'1'` with that rewind's epoch; one committed after it makes the run's next raise or ingest see an epoch that differs from the one returned.
+- [x] A prune survivor raise called with a last-seen epoch older than the stored one rewinds every file, not only the survivors, and the run then ends with ledger rows equal to a clean `--rebuild` of the same transcripts (no doubled interactions or tool calls) and `ledger_rebuild_pending` cleared (unit test).
+- [x] The opening rewind called with a stale last-seen epoch takes the epoch its own raise wrote as last-seen, and the run ends with ledger rows equal to a clean `--rebuild` and `ledger_rebuild_pending` cleared (unit test).
+- [x] The truncation rewind called with a stale last-seen epoch clears `ledger_seen` and the legacy fix maps, replays every file from byte 0, and the run ends with ledger rows equal to a clean `--rebuild` and `ledger_rebuild_pending` cleared (unit test).
+- [x] `replay_epoch` rises by one with each `rewind_rollup` and with each `prune_missing_files` survivor rewind, in the transaction that raises `ledger_rebuild_pending` (unit tests).
+- [x] An ingest that finds `replay_epoch` changed since its run last saw it (`ingest_file` called with a context holding an older epoch than the stored one) rolls back, returns `Ingest::Raced`, adds nothing to `usage_hourly`, `usage_requests` or the ledger, and the run stops without a rewind (unit test).
+- [x] A replay run whose epoch is overtaken by another connection's rewind (the end-of-run step, a function of its own, called with an epoch older than the stored one) ends with `ledger_rebuild_pending` still `'1'` and `billing_correction_pending` untouched (no `apply_legacy_fix`); the next run replays from byte 0 and clears both (unit test).
+- [x] A run whose only raise is its prune's survivor rewind, with no other rewind, clears `ledger_rebuild_pending` at the end; the end-of-run step of a run that raised nothing leaves a `'1'` set by another connection at `'1'` (unit tests).
+- [x] `insert_origin_mark` twice with identical values stores one row; `origin_marks` returns it (unit test).
+- [x] A stored schema version 7 is refused and the file is left unchanged (unit test).
+- [x] The golden contract suite passes with the re-recorded rollup goldens: `golden/rollup/` differs from before only in `meta` arrays, `golden.ts` filters `generation`, the migrate-v2 test expects `"6"`, and `golden/stats.json`, `golden/sources/` and `golden/live.json` are unchanged.
 
 ## Verification
 
-- [ ] `cd packages/monitor/cockpit-rs && cargo test`
-- [ ] `cd packages/monitor/cockpit-rs && cargo test atlas::rollup` (the rollup_db and rollup_update tests, including every new one above)
-- [ ] `cargo build --release --manifest-path packages/monitor/cockpit-rs/Cargo.toml`
-- [ ] `bun test packages/monitor/skills/usage-dashboard/contract/`
-- [ ] `bunx --bun tsc --noEmit`
-- [ ] `rg -n "SCHEMA_VERSION: i64 = 6" packages/monitor/cockpit-rs/src/atlas/rollup_db.rs` prints one line.
-- [ ] `git diff --quiet -- packages/monitor/skills/usage-dashboard/contract/golden/stats.json packages/monitor/skills/usage-dashboard/contract/golden/sources packages/monitor/skills/usage-dashboard/contract/golden/live.json` exits 0 (stats goldens unchanged).
-- [ ] `git diff -U0 -- packages/monitor/skills/usage-dashboard/contract/golden/rollup | rg '^[-+] ' | rg -v '"(key|value)": |^[-+]\s*[{}],?$'` prints nothing (only meta key/value lines changed).
-- [ ] `cd packages/monitor/skills/usage-dashboard/contract/golden && sha256sum -c SHA256SUMS 2>/dev/null | rg '^rollup/' | rg -v ': OK$'` prints nothing.
+- [x] `cd packages/monitor/cockpit-rs && cargo test`
+- [x] `cd packages/monitor/cockpit-rs && cargo test atlas::rollup` (the rollup_db and rollup_update tests, including every new one above)
+- [x] `cargo build --release --manifest-path packages/monitor/cockpit-rs/Cargo.toml`
+- [x] `bun test packages/monitor/skills/usage-dashboard/contract/`
+- [x] `bunx --bun tsc --noEmit`
+- [x] `rg -n "SCHEMA_VERSION: i64 = 6" packages/monitor/cockpit-rs/src/atlas/rollup_db.rs` prints one line.
+- [x] `git diff --quiet -- packages/monitor/skills/usage-dashboard/contract/golden/stats.json packages/monitor/skills/usage-dashboard/contract/golden/sources packages/monitor/skills/usage-dashboard/contract/golden/live.json` exits 0 (stats goldens unchanged).
+- [x] `git diff -U0 -- packages/monitor/skills/usage-dashboard/contract/golden/rollup | rg '^[-+] ' | rg -v '"(key|value)": |^[-+]\s*[{}],?$'` prints nothing (only meta key/value lines changed).
+- [x] `cd packages/monitor/skills/usage-dashboard/contract/golden && sha256sum -c SHA256SUMS 2>/dev/null | rg '^rollup/' | rg -v ': OK$'` prints nothing.
 
 ## Eval rubric
 

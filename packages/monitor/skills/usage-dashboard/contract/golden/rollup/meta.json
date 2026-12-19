@@ -4,7 +4,11 @@
     "value": "0"
   },
   {
+    "key": "request_seq",
+    "value": "6"
+  },
+  {
     "key": "schema_version",
-    "value": "5"
+    "value": "6"
   }
 ]

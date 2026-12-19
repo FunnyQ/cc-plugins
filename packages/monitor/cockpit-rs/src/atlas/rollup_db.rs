@@ -3,15 +3,23 @@
 
 use super::dedup::BilledTokens;
 use anyhow::{Context, anyhow};
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-pub const SCHEMA_VERSION: i64 = 5;
+pub const SCHEMA_VERSION: i64 = 6;
 
 pub const LEDGER_REBUILD_PENDING: &str = "ledger_rebuild_pending";
 
 pub const BILLING_CORRECTION_PENDING: &str = "billing_correction_pending";
+
+pub(crate) const REQUESTS_BACKFILL_PENDING: &str = "requests_backfill_pending";
+
+pub(crate) const REPLAY_EPOCH: &str = "replay_epoch";
+
+const REQUEST_SEQ: &str = "request_seq";
+
+const GENERATION: &str = "generation";
 
 // Added by ALTER rather than in SCHEMA_DDL, so a fresh and a migrated DB carry the same schema.
 const BILLED_COLUMNS: [(&str, &str); 7] = [
@@ -51,6 +59,29 @@ pub struct HourlyRow {
     pub cache_creation: i64,
     pub reasoning: i64,
     pub message_count: i64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct RequestRow {
+    pub request_key: String,
+    pub session_key: String,
+    pub ts_ms: i64,
+    pub hour_ms: i64,
+    pub project: String,
+    pub model: String,
+    pub tokens: BilledTokens,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct StoredRequest {
+    pub request_key: String,
+    pub session_key: String,
+    pub ts_ms: i64,
+    pub hour_ms: i64,
+    pub project: String,
+    pub model: String,
+    pub tokens: BilledTokens,
+    pub seq: i64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -144,6 +175,27 @@ const SCHEMA_DDL: &str = "
       source_mtime_ms         INTEGER NOT NULL,
       captured_at_ms          INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS usage_requests (
+      request_key    TEXT PRIMARY KEY,
+      session_key    TEXT    NOT NULL,
+      ts_ms          INTEGER NOT NULL,
+      hour_ms        INTEGER NOT NULL,
+      project        TEXT    NOT NULL,
+      model          TEXT    NOT NULL,
+      input_tokens   INTEGER NOT NULL DEFAULT 0,
+      output_tokens  INTEGER NOT NULL DEFAULT 0,
+      cache_read     INTEGER NOT NULL DEFAULT 0,
+      cache_creation INTEGER NOT NULL DEFAULT 0,
+      reasoning      INTEGER NOT NULL DEFAULT 0,
+      seq            INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_usage_requests_seq ON usage_requests (seq);
+    CREATE TABLE IF NOT EXISTS session_origin (
+      session_id TEXT    NOT NULL,
+      host_id    TEXT    NOT NULL,
+      ts_ms      INTEGER NOT NULL,
+      PRIMARY KEY (session_id, host_id, ts_ms)
+    );
   ";
 
 pub fn open_sqlite_file(path: &Path) -> anyhow::Result<Connection> {
@@ -227,7 +279,7 @@ fn migrate(conn: &Connection) -> anyhow::Result<()> {
     conn.execute_batch("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)")?;
 
     let stored = get_meta(conn, "schema_version")?;
-    let upgradable = matches!(stored.as_deref(), Some("1" | "2" | "3" | "4"));
+    let upgradable = matches!(stored.as_deref(), Some("1" | "2" | "3" | "4" | "5"));
     let rewinds = matches!(stored.as_deref(), Some("1" | "2" | "3"));
     if let Some(version) = &stored
         && !upgradable
@@ -253,6 +305,13 @@ fn migrate(conn: &Connection) -> anyhow::Result<()> {
         // and seen_tool_calls must go or the replayed ledger counts no tool call at all.
         rewind_rollup(conn)?;
         set_meta(conn, BILLING_CORRECTION_PENDING, "1")?;
+    }
+    if stored.is_none() {
+        renew_generation(conn)?;
+        set_meta(conn, LEDGER_REBUILD_PENDING, "0")?;
+    } else if upgradable {
+        renew_generation(conn)?;
+        set_meta(conn, REQUESTS_BACKFILL_PENDING, "1")?;
     }
 
     set_meta(conn, "schema_version", &SCHEMA_VERSION.to_string())?;
@@ -478,10 +537,180 @@ pub(crate) fn all_hourly_rows(conn: &Connection) -> rusqlite::Result<Vec<HourlyR
 
 // Raises the replay flag in the caller's transaction, so a run that dies mid-replay leaves the
 // next one a flag to restart from, not cursors that read as already ingested.
-pub(crate) fn rewind_rollup(conn: &Connection) -> rusqlite::Result<()> {
+pub(crate) fn rewind_rollup(conn: &Connection) -> rusqlite::Result<i64> {
     conn.execute_batch("UPDATE ingested_files SET bytes_parsed = 0")?;
     conn.execute_batch("DELETE FROM seen_tool_calls")?;
-    set_meta(conn, LEDGER_REBUILD_PENDING, "1")
+    raise_ledger_rebuild(conn)
+}
+
+// Every raise moves the epoch with it, so a run can tell that another process rewound since it
+// last looked. Returns the epoch this raise wrote.
+pub(crate) fn raise_ledger_rebuild(conn: &Connection) -> rusqlite::Result<i64> {
+    let epoch = replay_epoch(conn)? + 1;
+    set_meta(conn, REPLAY_EPOCH, &epoch.to_string())?;
+    set_meta(conn, LEDGER_REBUILD_PENDING, "1")?;
+    Ok(epoch)
+}
+
+pub(crate) fn replay_epoch(conn: &Connection) -> rusqlite::Result<i64> {
+    meta_int(conn, REPLAY_EPOCH)
+}
+
+fn meta_int(conn: &Connection, key: &str) -> rusqlite::Result<i64> {
+    Ok(get_meta(conn, key)?
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0))
+}
+
+pub(crate) fn renew_generation(conn: &Connection) -> rusqlite::Result<()> {
+    set_meta(conn, GENERATION, &uuid::Uuid::new_v4().to_string())
+}
+
+/// meta.generation; None for a DB that has not been opened by a v6 build.
+pub(crate) fn generation(conn: &Connection) -> rusqlite::Result<Option<String>> {
+    get_meta(conn, GENERATION)
+}
+
+// The bucket, timestamp and session stay the first writer's: a forked session replays old message
+// ids under a new sessionId, and the original is the one that holds them.
+/// Inserts a new row or raises fields; returns true when it wrote.
+pub(crate) fn upsert_request(tx: &Transaction, row: &RequestRow) -> rusqlite::Result<bool> {
+    let seq = meta_int(tx, REQUEST_SEQ)? + 1;
+    let written =
+        tx.prepare_cached(
+            "INSERT INTO usage_requests
+           (request_key, session_key, ts_ms, hour_ms, project, model,
+            input_tokens, output_tokens, cache_read, cache_creation, seq)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(request_key) DO UPDATE SET
+           input_tokens   = MAX(input_tokens,   excluded.input_tokens),
+           output_tokens  = MAX(output_tokens,  excluded.output_tokens),
+           cache_read     = MAX(cache_read,     excluded.cache_read),
+           cache_creation = MAX(cache_creation, excluded.cache_creation),
+           seq            = excluded.seq
+         WHERE excluded.input_tokens   > input_tokens
+            OR excluded.output_tokens  > output_tokens
+            OR excluded.cache_read     > cache_read
+            OR excluded.cache_creation > cache_creation",
+        )?
+        .execute(params![
+            row.request_key,
+            row.session_key,
+            row.ts_ms,
+            row.hour_ms,
+            row.project,
+            row.model,
+            row.tokens.input_tokens,
+            row.tokens.output_tokens,
+            row.tokens.cache_read,
+            row.tokens.cache_creation,
+            seq,
+        ])? > 0;
+    if written {
+        set_meta(tx, REQUEST_SEQ, &seq.to_string())?;
+    }
+    Ok(written)
+}
+
+/// Rows with seq > cursor, ordered by seq, plus the current request_seq (0 when unset).
+/// Read both in one read transaction so the cursor matches the rows.
+pub(crate) fn requests_since(
+    conn: &Connection,
+    cursor: i64,
+) -> rusqlite::Result<(Vec<StoredRequest>, i64)> {
+    let tx = conn.unchecked_transaction()?;
+    let rows = tx
+        .prepare(
+            "SELECT request_key, session_key, ts_ms, hour_ms, project, model,
+                    input_tokens, output_tokens, cache_read, cache_creation, seq
+               FROM usage_requests WHERE seq > ? ORDER BY seq",
+        )?
+        .query_map([cursor], |row| {
+            Ok(StoredRequest {
+                request_key: row.get(0)?,
+                session_key: row.get(1)?,
+                ts_ms: row.get(2)?,
+                hour_ms: row.get(3)?,
+                project: row.get(4)?,
+                model: row.get(5)?,
+                tokens: BilledTokens {
+                    input_tokens: row.get(6)?,
+                    output_tokens: row.get(7)?,
+                    cache_read: row.get(8)?,
+                    cache_creation: row.get(9)?,
+                },
+                seq: row.get(10)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let seq = meta_int(&tx, REQUEST_SEQ)?;
+    tx.commit()?;
+    Ok((rows, seq))
+}
+
+/// Per (hour_ms, project, model): usage_hourly − Σ usage_requests per token field, each clamped at 0;
+/// message_count residual = usage_hourly.message_count − count(usage_requests rows), clamped at 0.
+/// Returns only buckets with at least one non-zero field.
+pub(crate) fn legacy_residual(conn: &Connection) -> rusqlite::Result<Vec<HourlyRow>> {
+    conn.prepare(
+        "SELECT * FROM (
+           SELECT h.hour_ms, h.project, h.model,
+                  MAX(h.input_tokens   - COALESCE(r.input_tokens, 0), 0)   AS input_tokens,
+                  MAX(h.output_tokens  - COALESCE(r.output_tokens, 0), 0)  AS output_tokens,
+                  MAX(h.cache_read     - COALESCE(r.cache_read, 0), 0)     AS cache_read,
+                  MAX(h.cache_creation - COALESCE(r.cache_creation, 0), 0) AS cache_creation,
+                  MAX(h.reasoning      - COALESCE(r.reasoning, 0), 0)      AS reasoning,
+                  MAX(h.message_count  - COALESCE(r.requests, 0), 0)       AS message_count
+             FROM usage_hourly h
+             LEFT JOIN (
+               SELECT hour_ms, project, model,
+                      SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens,
+                      SUM(cache_read) AS cache_read, SUM(cache_creation) AS cache_creation,
+                      SUM(reasoning) AS reasoning, COUNT(*) AS requests
+                 FROM usage_requests GROUP BY hour_ms, project, model
+             ) r USING (hour_ms, project, model)
+         ) residual
+         WHERE input_tokens + output_tokens + cache_read + cache_creation + reasoning
+               + message_count > 0
+         ORDER BY hour_ms, project, model",
+    )?
+    .query_map([], |row| {
+        Ok(HourlyRow {
+            hour_ms: row.get(0)?,
+            project: row.get(1)?,
+            model: row.get(2)?,
+            input_tokens: row.get(3)?,
+            output_tokens: row.get(4)?,
+            cache_read: row.get(5)?,
+            cache_creation: row.get(6)?,
+            reasoning: row.get(7)?,
+            message_count: row.get(8)?,
+        })
+    })?
+    .collect()
+}
+
+/// INSERT OR IGNORE into session_origin.
+pub(crate) fn insert_origin_mark(
+    conn: &Connection,
+    session_id: &str,
+    host_id: &str,
+    ts_ms: i64,
+) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT OR IGNORE INTO session_origin (session_id, host_id, ts_ms) VALUES (?, ?, ?)",
+        params![session_id, host_id, ts_ms],
+    )?;
+    Ok(())
+}
+
+/// Every session_origin row as (session_id, host_id, ts_ms), ordered by session_id, ts_ms.
+pub(crate) fn origin_marks(conn: &Connection) -> rusqlite::Result<Vec<(String, String, i64)>> {
+    conn.prepare(
+        "SELECT session_id, host_id, ts_ms FROM session_origin ORDER BY session_id, ts_ms, host_id",
+    )?
+    .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+    .collect()
 }
 
 pub(crate) fn clear_ingested_file(conn: &Connection, path: &str) -> rusqlite::Result<()> {
@@ -702,7 +931,7 @@ mod tests {
         let conn = open_rollup_db(&path).unwrap();
         assert_eq!(
             get_meta(&conn, "schema_version").unwrap().as_deref(),
-            Some("5")
+            Some("6")
         );
         assert_ne!(
             get_meta(&conn, LEDGER_REBUILD_PENDING).unwrap().as_deref(),
@@ -722,13 +951,13 @@ mod tests {
     }
 
     #[test]
-    fn fresh_db_is_v5_rust_written_with_no_backup() {
+    fn fresh_db_is_v6_rust_written_with_no_backup() {
         let dir = tempfile::tempdir().unwrap();
         let path = db_in(&dir);
         let conn = open_rollup_db(&path).unwrap();
         assert_eq!(
             get_meta(&conn, "schema_version").unwrap().as_deref(),
-            Some("5")
+            Some("6")
         );
         assert_eq!(get_meta(&conn, BILLING_CORRECTION_PENDING).unwrap(), None);
         assert_eq!(get_meta(&conn, "writer").unwrap().as_deref(), Some("rust"));
@@ -868,13 +1097,13 @@ mod tests {
         let conn = open_rollup_db(&path).unwrap();
         assert_eq!(
             get_meta(&conn, "schema_version").unwrap().as_deref(),
-            Some("5")
+            Some("6")
         );
         assert!(!sibling(&path, ".v2.bak").exists());
     }
 
     #[test]
-    fn v2_db_migrates_to_v4_and_rewinds_cursors() {
+    fn v2_db_migrates_to_v6_and_rewinds_cursors() {
         let dir = tempfile::tempdir().unwrap();
         let path = db_in(&dir);
         Connection::open(&path)
@@ -887,7 +1116,7 @@ mod tests {
         assert_eq!(dump(&sibling(&path, ".v2.bak")), before);
         assert_eq!(
             get_meta(&conn, "schema_version").unwrap().as_deref(),
-            Some("5")
+            Some("6")
         );
         assert_eq!(
             get_meta(&conn, LEDGER_REBUILD_PENDING).unwrap().as_deref(),
@@ -923,7 +1152,7 @@ mod tests {
     }
 
     #[test]
-    fn v3_db_migrates_in_place_to_v4_with_legacy_keys_and_a_pending_correction() {
+    fn v3_db_migrates_in_place_to_v6_with_legacy_keys_and_a_pending_correction() {
         let dir = tempfile::tempdir().unwrap();
         let path = db_in(&dir);
         ts_v3_db(&path);
@@ -936,7 +1165,7 @@ mod tests {
         assert_eq!(dump(&sibling(&path, ".v3.bak")), before);
         assert_eq!(
             get_meta(&conn, "schema_version").unwrap().as_deref(),
-            Some("5")
+            Some("6")
         );
         for flag in [LEDGER_REBUILD_PENDING, BILLING_CORRECTION_PENDING] {
             assert_eq!(
@@ -1024,14 +1253,14 @@ mod tests {
         ts_v3_db(&path);
         Connection::open(&path)
             .unwrap()
-            .execute_batch("UPDATE meta SET value = '99' WHERE key = 'schema_version'")
+            .execute_batch("UPDATE meta SET value = '7' WHERE key = 'schema_version'")
             .unwrap();
         let before = dump(&path);
         let err = open_rollup_db(&path).unwrap_err();
-        assert_eq!(err.to_string(), "Unsupported rollup schema version: 99");
+        assert_eq!(err.to_string(), "Unsupported rollup schema version: 7");
         assert_eq!(dump(&path), before);
         assert_eq!(meta(&path, "writer"), None);
-        assert!(sibling(&path, ".v99.bak").exists());
+        assert!(sibling(&path, ".v7.bak").exists());
     }
 
     #[test]
@@ -1171,5 +1400,285 @@ mod tests {
         upsert_ingested_file(&conn, &IngestedFile::default(), 0).unwrap();
         clear_ingested_file(&conn, "").unwrap();
         assert_eq!(get_ingested_file(&conn, "").unwrap(), None);
+    }
+
+    fn assert_uuid_v4(value: Option<String>) -> String {
+        let value = value.expect("generation is set");
+        assert_eq!(uuid::Uuid::parse_str(&value).unwrap().get_version_num(), 4);
+        value
+    }
+
+    fn has_object(conn: &Connection, kind: &str, name: &str) -> bool {
+        conn.query_row(
+            "SELECT count(*) > 0 FROM sqlite_master WHERE type = ? AND name = ?",
+            [kind, name],
+            |row| row.get(0),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn fresh_db_has_the_v6_tables_a_generation_and_nothing_to_backfill() {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = open_rollup_db(&db_in(&dir)).unwrap();
+        assert!(has_object(&conn, "table", "usage_requests"));
+        assert!(has_object(&conn, "index", "idx_usage_requests_seq"));
+        assert!(has_object(&conn, "table", "session_origin"));
+        assert_uuid_v4(generation(&conn).unwrap());
+        assert_eq!(get_meta(&conn, REQUESTS_BACKFILL_PENDING).unwrap(), None);
+        assert_eq!(
+            get_meta(&conn, LEDGER_REBUILD_PENDING).unwrap().as_deref(),
+            Some("0")
+        );
+        assert_eq!(replay_epoch(&conn).unwrap(), 0);
+    }
+
+    fn v5_db(path: &Path) {
+        drop(open_rollup_db(path).unwrap());
+        Connection::open(path)
+            .unwrap()
+            .execute_batch(
+                "INSERT INTO ingested_files VALUES ('/t/a.jsonl', 4096, 111, 222);
+                 INSERT INTO seen_requests VALUES ('req:msg', '/t/a.jsonl', 1, 2, 3, 4, 3600000, '/p', 'claude-opus');
+                 INSERT INTO usage_hourly VALUES (3600000, '/p', 'claude-opus', 1, 2, 3, 4, 0, 1);
+                 INSERT INTO seen_tool_calls VALUES ('s1', 'tool-1');
+                 INSERT INTO session_ledger VALUES ('/t/a.jsonl', 's1', '/p', 100, 200, 3, 1);
+                 INSERT INTO session_model_usage VALUES ('/t/a.jsonl', 's1', 'claude-opus', 1, 2, 3, 4);
+                 DROP TABLE usage_requests;
+                 DROP TABLE session_origin;
+                 DELETE FROM meta WHERE key = 'generation';
+                 UPDATE meta SET value = '5' WHERE key = 'schema_version';",
+            )
+            .unwrap();
+    }
+
+    #[test]
+    fn v5_db_migrates_to_v6_with_a_backup_a_generation_and_a_pending_backfill() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = db_in(&dir);
+        v5_db(&path);
+        let before = dump(&path);
+        assert_eq!(generation(&Connection::open(&path).unwrap()).unwrap(), None);
+
+        let conn = open_rollup_db(&path).unwrap();
+        assert_eq!(dump(&sibling(&path, ".v5.bak")), before);
+        assert_eq!(
+            get_meta(&conn, "schema_version").unwrap().as_deref(),
+            Some("6")
+        );
+        assert_uuid_v4(generation(&conn).unwrap());
+        assert_eq!(
+            get_meta(&conn, REQUESTS_BACKFILL_PENDING)
+                .unwrap()
+                .as_deref(),
+            Some("1")
+        );
+        assert_eq!(
+            get_meta(&conn, LEDGER_REBUILD_PENDING).unwrap().as_deref(),
+            Some("0")
+        );
+        assert_eq!(get_meta(&conn, BILLING_CORRECTION_PENDING).unwrap(), None);
+        assert!(has_object(&conn, "table", "usage_requests"));
+        assert!(has_object(&conn, "table", "session_origin"));
+        drop(conn);
+        assert_eq!(dump(&path)[1..], before[1..]);
+
+        let migrated = dump(&path);
+        let generation_after = meta(&path, "generation");
+        drop(open_rollup_db(&path).unwrap());
+        assert_eq!(dump(&path), migrated, "a second open changed the DB");
+        assert_eq!(meta(&path, "generation"), generation_after);
+    }
+
+    #[test]
+    fn older_versions_also_leave_a_pending_backfill() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = db_in(&dir);
+        Connection::open(&path)
+            .unwrap()
+            .execute_batch(V2_DDL)
+            .unwrap();
+        let conn = open_rollup_db(&path).unwrap();
+        assert_eq!(
+            get_meta(&conn, REQUESTS_BACKFILL_PENDING)
+                .unwrap()
+                .as_deref(),
+            Some("1")
+        );
+        assert_uuid_v4(generation(&conn).unwrap());
+    }
+
+    fn request(key: &str, hour_ms: i64, output: i64) -> RequestRow {
+        RequestRow {
+            request_key: key.into(),
+            session_key: "s1".into(),
+            ts_ms: hour_ms + 60_000,
+            hour_ms,
+            project: "/p".into(),
+            model: "m".into(),
+            tokens: BilledTokens {
+                input_tokens: 10,
+                output_tokens: output,
+                cache_read: 3,
+                cache_creation: 4,
+            },
+        }
+    }
+
+    fn upsert(conn: &mut Connection, row: &RequestRow) -> bool {
+        let tx = conn.transaction().unwrap();
+        let wrote = upsert_request(&tx, row).unwrap();
+        tx.commit().unwrap();
+        wrote
+    }
+
+    fn stored(conn: &Connection) -> Vec<StoredRequest> {
+        requests_since(conn, 0).unwrap().0
+    }
+
+    #[test]
+    fn upsert_raises_each_field_to_its_max_and_keeps_the_first_writers_metadata() {
+        let mut conn = open_rollup_db(Path::new(":memory:")).unwrap();
+        assert!(upsert(&mut conn, &request("k", 3_600_000, 2)));
+        assert_eq!(stored(&conn)[0].seq, 1);
+
+        let mut later = request("k", 7_200_000, 50);
+        later.session_key = "fork".into();
+        later.ts_ms = 7_260_000;
+        later.project = "/other".into();
+        later.model = "other".into();
+        later.tokens.input_tokens = 5;
+        assert!(upsert(&mut conn, &later));
+        assert_eq!(
+            stored(&conn),
+            [StoredRequest {
+                request_key: "k".into(),
+                session_key: "s1".into(),
+                ts_ms: 3_660_000,
+                hour_ms: 3_600_000,
+                project: "/p".into(),
+                model: "m".into(),
+                tokens: BilledTokens {
+                    input_tokens: 10,
+                    output_tokens: 50,
+                    cache_read: 3,
+                    cache_creation: 4,
+                },
+                seq: 2,
+            }]
+        );
+
+        assert!(!upsert(&mut conn, &later));
+        assert!(!upsert(&mut conn, &request("k", 3_600_000, 2)));
+        assert_eq!(stored(&conn)[0].seq, 2);
+        assert_eq!(requests_since(&conn, 0).unwrap().1, 2);
+    }
+
+    #[test]
+    fn requests_since_returns_rows_past_the_cursor_in_seq_order_with_the_current_seq() {
+        let mut conn = open_rollup_db(Path::new(":memory:")).unwrap();
+        assert_eq!(requests_since(&conn, 0).unwrap(), (vec![], 0));
+        upsert(&mut conn, &request("a", 7_200_000, 2));
+        upsert(&mut conn, &request("b", 10_800_000, 2));
+        upsert(&mut conn, &request("old", 3_600_000, 2));
+        upsert(&mut conn, &request("a", 7_200_000, 9));
+
+        let (rows, cursor) = requests_since(&conn, 1).unwrap();
+        let seen: Vec<(&str, i64, i64)> = rows
+            .iter()
+            .map(|r| (r.request_key.as_str(), r.hour_ms, r.seq))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("b", 10_800_000, 2),
+                ("old", 3_600_000, 3),
+                ("a", 7_200_000, 4)
+            ]
+        );
+        assert_eq!(cursor, 4);
+        assert_eq!(requests_since(&conn, 4).unwrap(), (vec![], 4));
+    }
+
+    #[test]
+    fn legacy_residual_is_hourly_less_the_requests_it_holds() {
+        let mut conn = open_rollup_db(Path::new(":memory:")).unwrap();
+        let hourly = HourlyRow {
+            hour_ms: 3_600_000,
+            project: "/p".into(),
+            model: "m".into(),
+            input_tokens: 25,
+            output_tokens: 4,
+            cache_read: 6,
+            cache_creation: 8,
+            reasoning: 0,
+            message_count: 3,
+        };
+        add_hourly_row(&conn, &hourly).unwrap();
+        add_hourly_row(
+            &conn,
+            &HourlyRow {
+                hour_ms: 7_200_000,
+                input_tokens: 10,
+                output_tokens: 2,
+                cache_read: 3,
+                cache_creation: 4,
+                message_count: 1,
+                ..hourly.clone()
+            },
+        )
+        .unwrap();
+        upsert(&mut conn, &request("a", 3_600_000, 2));
+        upsert(&mut conn, &request("b", 7_200_000, 2));
+        let mut larger = request("c", 3_600_000, 9);
+        larger.tokens.cache_read = 0;
+        upsert(&mut conn, &larger);
+
+        assert_eq!(
+            legacy_residual(&conn).unwrap(),
+            [HourlyRow {
+                input_tokens: 5,
+                output_tokens: 0,
+                cache_read: 3,
+                cache_creation: 0,
+                message_count: 1,
+                ..hourly
+            }]
+        );
+    }
+
+    #[test]
+    fn an_origin_mark_inserted_twice_is_stored_once() {
+        let conn = open_rollup_db(Path::new(":memory:")).unwrap();
+        insert_origin_mark(&conn, "s2", "host-b", 50).unwrap();
+        insert_origin_mark(&conn, "s1", "host-a", 100).unwrap();
+        insert_origin_mark(&conn, "s1", "host-a", 100).unwrap();
+        assert_eq!(
+            origin_marks(&conn).unwrap(),
+            [
+                ("s1".into(), "host-a".into(), 100),
+                ("s2".into(), "host-b".into(), 50),
+            ]
+        );
+    }
+
+    #[test]
+    fn each_rewind_raises_the_epoch_by_one_with_the_flag() {
+        let mut conn = open_rollup_db(Path::new(":memory:")).unwrap();
+        for expected in 1..=2 {
+            let tx = conn.transaction().unwrap();
+            assert_eq!(rewind_rollup(&tx).unwrap(), expected);
+            set_meta(&tx, LEDGER_REBUILD_PENDING, "0").unwrap();
+            drop(tx);
+            assert_eq!(replay_epoch(&conn).unwrap(), expected - 1, "rolled back");
+            let tx = conn.transaction().unwrap();
+            assert_eq!(rewind_rollup(&tx).unwrap(), expected);
+            tx.commit().unwrap();
+            assert_eq!(replay_epoch(&conn).unwrap(), expected);
+            assert_eq!(
+                get_meta(&conn, LEDGER_REBUILD_PENDING).unwrap().as_deref(),
+                Some("1")
+            );
+        }
     }
 }

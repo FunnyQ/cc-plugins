@@ -46,6 +46,7 @@ export type SourceName = (typeof SOURCES)[number];
 
 const INGEST_WALL_CLOCK_COLUMN = "updated_at";
 const RUST_ONLY_META_KEY = "writer";
+const RANDOM_META_KEY = "generation";
 
 const TABLE_KEYS = {
   meta: "key",
@@ -172,7 +173,9 @@ export function dumpRollup(dbPath: string, root: string): Dump {
         rows = rows.map(({ [INGEST_WALL_CLOCK_COLUMN]: _, ...rest }) => rest);
       }
       if (table === "meta")
-        rows = rows.filter((r) => r.key !== RUST_ONLY_META_KEY);
+        rows = rows.filter(
+          (r) => r.key !== RUST_ONLY_META_KEY && r.key !== RANDOM_META_KEY,
+        );
       dump[table] = normalizeFixturePaths(rows, root);
     }
     return dump;
