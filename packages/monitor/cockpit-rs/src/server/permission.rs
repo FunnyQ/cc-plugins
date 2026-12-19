@@ -381,7 +381,7 @@ mod tests {
     }
     #[tokio::test]
     async fn expired_pending_releases_watcher_and_aborts_timer() {
-        let (sender, receiver) = mpsc::unbounded_channel::<()>();
+        let (sender, mut receiver) = mpsc::unbounded_channel::<()>();
         let watcher = notify::recommended_watcher(move |_: notify::Result<notify::Event>| {
             let _ = &sender;
         })
@@ -401,7 +401,9 @@ mod tests {
         );
         assert!(take_pending(&mut entries, "session").is_none());
         assert!(entries.pending.is_empty());
-        assert!(receiver.is_closed());
+        // notify's inotify backend drops the event handler on its loop thread after Drop returns.
+        let closed = tokio::time::timeout(std::time::Duration::from_secs(5), receiver.recv()).await;
+        assert!(closed.expect("watcher handler was never released").is_none());
         assert!(task.await.unwrap_err().is_cancelled());
     }
 
