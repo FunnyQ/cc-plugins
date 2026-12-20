@@ -347,8 +347,9 @@ fn remote_tokens(row: &rusqlite::Row, first: usize) -> rusqlite::Result<ModelUsa
 }
 
 fn load_remote(id: &str) -> anyhow::Result<Remote> {
-    let db =
+    let mut conn =
         Connection::open_with_flags(paths::host_db_path(id), OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let db = conn.transaction()?;
     let requests = db
         .prepare(
             "SELECT request_key, session_key, ts_ms, hour_ms, project, model, input_tokens,
