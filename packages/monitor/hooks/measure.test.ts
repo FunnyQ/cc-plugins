@@ -1,10 +1,10 @@
-import { expect, test } from "claude-code/testing";
+import { expect, test, type TestBody } from "claude-code/testing";
 
 const context = { window: 200_000 } as const;
 
 const NOW = 1_790_000_000_123;
 
-type On = Parameters<Parameters<typeof test>[1]>[1];
+type On = Parameters<TestBody>[1];
 
 const runs = (on: On, outcome: "ok" | "reject" | "hang" = "ok") => {
   const calls: { argv: readonly string[]; stdin?: string }[] = [];
@@ -44,10 +44,10 @@ test("a measurement reaches `cockpit atlas measure` in the statusline rate_limit
     ],
   });
   expect(calls).toHaveLength(1);
-  const [bin, ...args] = calls[0].argv;
-  expect(bin.endsWith("/skills/cockpit/bin/cockpit")).toBe(true);
+  const [bin, ...args] = calls[0]!.argv;
+  expect(bin!.endsWith("/skills/cockpit/bin/cockpit")).toBe(true);
   expect(args).toEqual(["atlas", "measure"]);
-  expect(JSON.parse(calls[0].stdin!)).toEqual({
+  expect(JSON.parse(calls[0]!.stdin!)).toEqual({
     rate_limits: {
       five_hour: { used_percentage: 42.5, resets_at: 1790000000 },
       seven_day: { used_percentage: 7 },
@@ -61,7 +61,7 @@ test("a measurement with no rate-limit windows still nudges, with no rate_limits
   const calls = runs(on);
   await $.session.measure({ context, changed: ["context"], rateLimits: [] });
   expect(calls).toHaveLength(1);
-  expect(JSON.parse(calls[0].stdin!)).toEqual({ sessionId: "s-1", ts: NOW });
+  expect(JSON.parse(calls[0]!.stdin!)).toEqual({ sessionId: "s-1", ts: NOW });
 });
 
 const turn = { text: "hi", turnId: "t-1" };
@@ -71,8 +71,8 @@ test("a main turn start marks its origin through `cockpit atlas measure`", async
   await $.turn.start(turn);
   await Promise.resolve();
   expect(calls).toHaveLength(1);
-  expect(calls[0].argv.slice(1)).toEqual(["atlas", "measure"]);
-  expect(calls[0].stdin).toBe(`{"sessionId":"s-1","ts":${NOW}}`);
+  expect(calls[0]!.argv.slice(1)).toEqual(["atlas", "measure"]);
+  expect(calls[0]!.stdin).toBe(`{"sessionId":"s-1","ts":${NOW}}`);
 });
 
 test("a turn start does not wait for the mark to finish", async ($, on) => {

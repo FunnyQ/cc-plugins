@@ -77,7 +77,11 @@ function world(
     } else if (path === "/api/permission-pull") {
       answer = await verdict.promise;
     } else {
-      posts.push({ path, body: JSON.parse(e.init?.body ?? "{}") });
+      const body = e.init?.body;
+      posts.push({
+        path,
+        body: JSON.parse(typeof body === "string" ? body : "{}"),
+      });
     }
     return {
       value: {
