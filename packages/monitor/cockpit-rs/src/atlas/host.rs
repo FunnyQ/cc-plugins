@@ -41,8 +41,17 @@ pub fn load_config() -> Config {
 pub fn try_load_config() -> anyhow::Result<Config> {
     let path = atlas_config_path();
     match fs::read_to_string(&path) {
-        Ok(text) => serde_json::from_str(&text)
-            .map_err(|_| anyhow::anyhow!("cannot parse {}", path.display())),
+        Ok(text) => {
+            let config: Config = serde_json::from_str(&text)
+                .map_err(|_| anyhow::anyhow!("cannot parse {}", path.display()))?;
+            if config.remotes.iter().any(|r| has_userinfo(&r.url)) {
+                bail!(
+                    "{} has a remote url with credentials; remove them and pass the token separately",
+                    path.display()
+                );
+            }
+            Ok(config)
+        }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
         Err(_) => bail!("cannot read {}", path.display()),
     }
@@ -286,6 +295,14 @@ fn list(config: &Config) -> anyhow::Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+fn has_userinfo(url: &str) -> bool {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    rest.split(['/', '?', '#'])
+        .next()
+        .unwrap_or("")
+        .contains('@')
+}
+
 fn normalize_url(url: &str) -> Option<String> {
     let rest = url
         .strip_prefix("http://")
@@ -294,7 +311,11 @@ fn normalize_url(url: &str) -> Option<String> {
         return None;
     }
     let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
-    if authority.is_empty() || !path.is_empty() || authority.contains(char::is_whitespace) {
+    if authority.is_empty()
+        || !path.is_empty()
+        || authority.contains(char::is_whitespace)
+        || has_userinfo(url)
+    {
         return None;
     }
     Some(url.strip_suffix('/').unwrap_or(url).to_owned())
@@ -303,7 +324,7 @@ fn normalize_url(url: &str) -> Option<String> {
 fn add(mut config: Config, url: &str, token: &str) -> anyhow::Result<ExitCode> {
     let Some(url) = normalize_url(url) else {
         eprintln!(
-            "cockpit atlas host add: url must be http(s)://host[:port] with no path or query"
+            "cockpit atlas host add: url must be http(s)://host[:port] with no credentials, path or query"
         );
         return Ok(ExitCode::from(2));
     };
@@ -570,6 +591,26 @@ mod tests {
         };
         assert!(!display_name(&blank).is_empty());
         assert!(!display_name(&Config::default()).is_empty());
+    }
+
+    #[test]
+    fn url_credentials_are_rejected() {
+        assert_eq!(normalize_url("http://user:SECRET@machine:5939"), None);
+        assert_eq!(normalize_url("https://SECRET@machine"), None);
+        assert_eq!(
+            normalize_url("http://machine:5939/").as_deref(),
+            Some("http://machine:5939")
+        );
+        let _env = TestEnv::new();
+        fs::create_dir_all(atlas_config_path().parent().unwrap()).unwrap();
+        fs::write(
+            atlas_config_path(),
+            r#"{"remotes": [{"url": "http://user:SECRET@machine:5939", "token": "t"}]}"#,
+        )
+        .unwrap();
+        let error = try_load_config().unwrap_err().to_string();
+        assert!(!error.contains("SECRET"), "{error}");
+        assert_eq!(load_config(), Config::default());
     }
 
     #[test]
