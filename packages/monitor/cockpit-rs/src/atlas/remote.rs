@@ -8,6 +8,7 @@ use std::time::Duration;
 use rusqlite::{Connection, OpenFlags, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 
+use super::codex;
 use super::export::{
     ExportLegacy, ExportMark, ExportOpenCodeHour, ExportOpenCodeProject, ExportRequest,
 };
@@ -257,7 +258,10 @@ async fn fetch(
 }
 
 fn import(url: &str, body: &[u8], sent: Option<&Cursor>, state: &State, now: i64) -> Outcome {
-    let Ok(export) = serde_json::from_slice::<Export>(body) else {
+    let Some(export) = serde_json::from_slice::<Export>(body)
+        .ok()
+        .filter(|export| export.codex_threads.iter().all(record_matches_columns))
+    else {
         return Outcome::Failed(format!("malformed export from {url}"));
     };
     let config = host::load_config();
@@ -278,6 +282,28 @@ fn import(url: &str, body: &[u8], sent: Option<&Cursor>, state: &State, now: i64
     }
 }
 
+fn record_matches_columns(thread: &ExportThread) -> bool {
+    let usage = codex::thread_from_record(&thread.id, &thread.record)
+        .1
+        .session
+        .and_then(|summary| summary.token_usage)
+        .unwrap_or_default();
+    thread.record.is_object()
+        && [
+            usage.input_tokens,
+            usage.cached_input_tokens,
+            usage.output_tokens,
+            usage.reasoning_output_tokens,
+        ]
+        .map(|field| field.unwrap_or(0))
+            == [
+                thread.input,
+                thread.cached_input,
+                thread.output,
+                thread.reasoning_output,
+            ]
+}
+
 fn validate(id: &str, url: &str, state: &State, config: &Config) -> Result<(), String> {
     if !host::is_canonical_uuid(id) {
         return Err(format!("invalid host id from {url}"));
@@ -288,12 +314,16 @@ fn validate(id: &str, url: &str, state: &State, config: &Config) -> Result<(), S
             "host id collision: {url} reports this machine's id {id}"
         ));
     }
-    match state.get(id) {
-        Some(other) if other.url != url && in_config(config, &other.url) => Err(format!(
-            "host id collision: {url} and {} both report {id}",
-            other.url
+    let owners = [state.get(id).map(|entry| entry.url.clone()), stored_url(id)];
+    match owners
+        .into_iter()
+        .flatten()
+        .find(|other| other != url && in_config(config, other))
+    {
+        Some(other) => Err(format!(
+            "host id collision: {url} and {other} both report {id}"
         )),
-        _ => Ok(()),
+        None => Ok(()),
     }
 }
 
@@ -321,7 +351,10 @@ fn write_host_db(
         for table in TABLES {
             tx.execute(&format!("DELETE FROM {table}"), [])?;
         }
-    } else if stored_cursor(&tx).as_ref() != sent {
+    } else if stored_cursor(&tx).as_ref() != sent
+        || sent
+            .is_none_or(|sent| export.generation != sent.generation || export.cursor < sent.since)
+    {
         return Ok(false);
     }
     insert_rows(&tx, export)?;
@@ -337,10 +370,10 @@ fn write_host_db(
             params![key, value],
         )?;
     }
+    tx.commit()?;
     if let Some(old) = replaced {
         retire(old, now)?;
     }
-    tx.commit()?;
     Ok(true)
 }
 
@@ -472,6 +505,13 @@ fn read_cursor(id: &str) -> Option<Cursor> {
         Connection::open_with_flags(host_db_path(id), OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
     conn.busy_timeout(BUSY_TIMEOUT).ok()?;
     stored_cursor(&conn)
+}
+
+fn stored_url(id: &str) -> Option<String> {
+    let conn =
+        Connection::open_with_flags(host_db_path(id), OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+    conn.busy_timeout(BUSY_TIMEOUT).ok()?;
+    super::rollup_db::get_meta(&conn, "url").ok().flatten()
 }
 
 fn in_config(config: &Config, url: &str) -> bool {
@@ -729,7 +769,9 @@ mod tests {
             "version": 1, "host": host, "name": "box", "home": "~", "generation": GEN,
             "cursor": cursor, "full": full, "requests": requests,
             "marks": [{"session": "s1", "ts": 10}],
-            "codexThreads": [{"id": "t1", "record": {"createdMs": 1, "summary": null},
+            "codexThreads": [{"id": "t1", "record": {"createdMs": 1, "summary": {"tokenUsage": {
+                                  "input_tokens": 1, "cached_input_tokens": 2, "output_tokens": 3,
+                                  "reasoning_output_tokens": 4}}},
                               "input": 1, "cachedInput": 2, "output": 3, "reasoningOutput": 4}],
             "opencodeHourly": [{"hour": 3600000, "model": "opencode:m", "input": 1, "output": 2,
                                 "cacheRead": 3, "cacheCreation": 4, "reasoning": 5}],
@@ -867,7 +909,7 @@ mod tests {
         assert_eq!(
             rows(X, "codex_threads"),
             [
-                "Text(\"t1\")|Text(\"{\\\"createdMs\\\":1,\\\"summary\\\":null}\")|Integer(1)|Integer(2)|Integer(3)|Integer(4)"
+                "Text(\"t1\")|Text(\"{\\\"createdMs\\\":1,\\\"summary\\\":{\\\"tokenUsage\\\":{\\\"input_tokens\\\":1,\\\"cached_input_tokens\\\":2,\\\"output_tokens\\\":3,\\\"reasoning_output_tokens\\\":4}}}\")|Integer(1)|Integer(2)|Integer(3)|Integer(4)"
             ]
         );
         for (key, value) in [
@@ -906,7 +948,7 @@ mod tests {
             ],
         );
         delta["marks"] = json!([{"session": "s2", "ts": 20}]);
-        delta["codexThreads"] = json!([{"id": "t2", "record": {}, "input": 9, "cachedInput": 0, "output": 0, "reasoningOutput": 0}]);
+        delta["codexThreads"] = json!([{"id": "t2", "record": {}, "input": 0, "cachedInput": 0, "output": 0, "reasoningOutput": 0}]);
         delta["opencodeHourly"] = json!([]);
         delta["opencodeProjects"] = json!([{"project": "~/oc2", "model": "opencode:m", "input": 7, "output": 0, "cacheRead": 0, "cacheCreation": 0, "reasoning": 0}]);
         delta["legacy"] = json!([]);
@@ -930,7 +972,7 @@ mod tests {
         );
         assert_eq!(
             rows(X, "codex_threads"),
-            ["Text(\"t2\")|Text(\"{}\")|Integer(9)|Integer(0)|Integer(0)|Integer(0)"]
+            ["Text(\"t2\")|Text(\"{}\")|Integer(0)|Integer(0)|Integer(0)|Integer(0)"]
         );
         assert!(rows(X, "opencode_hourly").is_empty());
         assert_eq!(rows(X, "opencode_projects").len(), 1);
@@ -1025,6 +1067,47 @@ mod tests {
         );
         assert_eq!(meta(X, "cursor"), "7");
         assert_eq!(rows(X, "usage_requests").len(), 2);
+    }
+
+    #[test]
+    fn a_delta_that_changes_generation_or_regresses_the_cursor_writes_nothing() {
+        let (_env, rt, server) = setup();
+        server.export(&first_export(X));
+        pull(&rt, T0);
+        let before = dump(X);
+        let mut other = export(X, false, 9, vec![request("z", "s1", 0, "~/p", 1, 1, 9)]);
+        other["generation"] = json!("44444444-4444-4444-8444-444444444444");
+        server.export(&other);
+        let report = pull(&rt, T0 + PULL_INTERVAL_MS);
+        assert_eq!(report.outcomes[0].1, Outcome::StaleDelta);
+        assert_eq!(dump(X), before);
+        server.export(&export(
+            X,
+            false,
+            1,
+            vec![request("z", "s1", 0, "~/p", 1, 1, 1)],
+        ));
+        let report = pull(&rt, T0 + 2 * PULL_INTERVAL_MS);
+        assert_eq!(report.outcomes[0].1, Outcome::StaleDelta);
+        assert_eq!(dump(X), before);
+    }
+
+    #[test]
+    fn a_codex_record_that_disagrees_with_its_token_columns_writes_nothing() {
+        let (_env, rt, server) = setup();
+        server.export(&first_export(X));
+        pull(&rt, T0);
+        let before = fs::read(host_db_path(X)).unwrap();
+        let mut bad = first_export(X);
+        bad["codexThreads"] = json!([{"id": "t1", "record": null, "input": 5, "cachedInput": 0,
+                                      "output": 7, "reasoningOutput": 0}]);
+        server.export(&bad);
+        let report = pull(&rt, T0 + PULL_INTERVAL_MS);
+        assert_eq!(
+            report.outcomes[0].1,
+            Outcome::Failed(format!("malformed export from {}", server.url))
+        );
+        assert_eq!(fs::read(host_db_path(X)).unwrap(), before);
     }
 
     #[test]
@@ -1165,6 +1248,34 @@ mod tests {
     }
 
     #[test]
+    fn an_id_whose_db_belongs_to_another_configured_url_is_a_collision_without_state() {
+        let (_env, rt, first) = setup();
+        let second = rt.block_on(serve());
+        first.export(&first_export(X));
+        pull(&rt, T0);
+        let before = fs::read(host_db_path(X)).unwrap();
+        fs::remove_file(state_path()).unwrap();
+        configure(&[&first.url, &second.url]);
+        first.answer(503, Vec::new());
+        second.export(&export(
+            X,
+            true,
+            1,
+            vec![request("z", "s9", 0, "~/z", 1, 1, 1)],
+        ));
+        let report = pull(&rt, T0 + 1);
+        assert_eq!(
+            report.outcomes[1].1,
+            Outcome::Failed(format!(
+                "host id collision: {} and {} both report {X}",
+                second.url, first.url
+            ))
+        );
+        assert_eq!(fs::read(host_db_path(X)).unwrap(), before);
+        assert_eq!(meta(X, "url"), first.url);
+    }
+
+    #[test]
     fn two_urls_reporting_one_id_in_one_refresh_import_only_the_first() {
         let (_env, rt, first) = setup();
         let second = rt.block_on(serve());
@@ -1223,6 +1334,33 @@ mod tests {
             .query_row("SELECT count(*) FROM usage_requests", [], |row| row.get(0))
             .unwrap();
         assert_eq!(kept, 2);
+    }
+
+    #[test]
+    fn a_failed_commit_keeps_the_old_db_in_place() {
+        let (_env, rt, server) = setup();
+        server.export(&first_export(X));
+        pull(&rt, T0);
+        let old = host_db_path(X).display().to_string();
+        Connection::open(host_db_path(Y))
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE parent (v TEXT PRIMARY KEY);
+                 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL
+                   REFERENCES parent(v) DEFERRABLE INITIALLY DEFERRED);",
+            )
+            .unwrap();
+        server.export(&first_export(Y));
+        let now = T0 + PULL_INTERVAL_MS;
+        let report = pull(&rt, now);
+        assert!(
+            matches!(&report.outcomes[0].1, Outcome::Failed(_)),
+            "{:?}",
+            report.outcomes
+        );
+        assert!(Path::new(&old).exists(), "{old} was retired");
+        assert!(!Path::new(&format!("{old}.replaced-{now}")).exists());
+        assert_eq!(rows(X, "usage_requests").len(), 2);
     }
 
     #[test]
