@@ -214,7 +214,7 @@ describe("writeDeck", () => {
     const { out } = runWorkflow({});
     const args = argsOf(out);
     expect(args).toMatchObject({
-      root: repo,
+      root: git("rev-parse", "--show-toplevel").stdout.toString().trim(),
       shards: 1,
       skillDir: join(import.meta.dir, ".."),
       flightlog: null,
