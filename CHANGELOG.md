@@ -1,5 +1,23 @@
 # Changelog
 
+## [monitor 8.8.0] - 2026-12-20
+
+_tracks tag `monitor-v8.8.0`_
+
+### Added
+
+- Token atlas can now combine usage from several machines: a device picker, per-host sync chips and a by-device stacked daily cost chart appear in the usage dashboard when more than one host is reported, and you can filter stats to a single host. The session ledger and live panels are labelled as this machine only.
+- Remote atlas hosts can be pulled and imported in the background, with a throttled refresh of each due remote and a self-contained database per host.
+- Added an authenticated `/api/export` endpoint, optionally served alone on a separate `listen.addr` socket, so another host can pull your usage without exposing stats or static files.
+- Session origin marks are now recorded from the monitor mod, via a new turn-start hook that runs `cockpit atlas measure` and skips subagent turns, so usage can be attributed to the right host.
+- The rollup database moves to schema v6, adding per-request usage records, session origin marks and a generation id, with protection against double counting on replay.
+- Added host identity, configuration and the `cockpit atlas host list|add|remove|listen|unlisten` commands, with a stable per-machine host id.
+
+### Fixed
+
+- Fixed token atlas device picker visuals: healthy host chips no longer show a literal "null" tooltip, the by-device chart has a device legend and no longer uses orange device colours, the stale chip now shows a text badge instead of relying on colour alone, and the floating range pill no longer lets text show through.
+- Atlas now reads files in sorted name order, so session order and cost totals no longer vary between runs.
+
 ## [guard 0.9.5] - 2026-12-13
 
 _tracks tag `guard-v0.9.5`_
