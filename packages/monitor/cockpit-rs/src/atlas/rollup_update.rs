@@ -239,7 +239,12 @@ fn parse_slice(
     }
 
     for (key, request) in requests {
-        let seen = rollup_db::seen_request(db, &key)?;
+        let seen = match rollup_db::seen_request(db, &key)? {
+            Seen::Unseen => {
+                rollup_db::retained_request(db, &key)?.map_or(Seen::Unseen, Seen::Billed)
+            }
+            seen => seen,
+        };
         let bucket = match &seen {
             Seen::Billed(billed) => billed,
             Seen::Unseen | Seen::Legacy => &request.snapshot,
@@ -499,7 +504,7 @@ fn finish_run(
     Ok(())
 }
 
-// v5 → v6: fills usage_requests from every transcript on disk and writes nothing else. Upserting
+// v5 → v6: fills usage_requests with every billed request on disk and writes nothing else. Upserting
 // is idempotent, so a backfill that dies starts again from the first file.
 fn backfill_requests(db: &mut Connection, files: &[String]) -> anyhow::Result<()> {
     if rollup_db::get_meta(db, REQUESTS_BACKFILL_PENDING)?.as_deref() != Some("1") {
@@ -509,20 +514,24 @@ fn backfill_requests(db: &mut Connection, files: &[String]) -> anyhow::Result<()
         rollup_db::set_meta(db, REQUESTS_BACKFILL_PENDING, "0")?;
         return Ok(());
     }
+    let mut complete = true;
     for (i, file) in files.iter().enumerate() {
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let lines = read_jsonl_lines(
+        let mut lines = read_jsonl_lines(
             Path::new(file),
             JsonlLinesOptions {
                 emit_partial: false,
                 ..Default::default()
             },
         );
-        let slice = parse_slice(&tx, lines, file, false, &mut HashMap::new(), None)?;
+        let slice = parse_slice(&tx, &mut lines, file, false, &mut HashMap::new(), None)?;
+        complete &= !lines.failed();
         for row in &slice.requests {
-            rollup_db::upsert_request(&tx, row)?;
+            if rollup_db::seen_request(&tx, &row.request_key)? != Seen::Unseen {
+                rollup_db::upsert_request(&tx, row)?;
+            }
         }
-        if i + 1 == files.len() {
+        if complete && i + 1 == files.len() {
             rollup_db::set_meta(&tx, REQUESTS_BACKFILL_PENDING, "0")?;
         }
         tx.commit()?;
@@ -1814,6 +1823,85 @@ mod tests {
             rows[0].hour_ms,
             hour_start_ms(js_date_parse("2026-09-28T15:10:00.000Z").unwrap())
         );
+        assert!(rollup_db::legacy_residual(&f.db).unwrap().is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_unreadable_transcript_leaves_the_backfill_pending() {
+        use std::os::unix::fs::PermissionsExt;
+        let mut f = Fixture::new();
+        let (_, _, other) = sessions_with_subagent(&f);
+        f.update(false);
+        let expected = request_facts(requests(&f));
+        downgrade_to_v5(&mut f);
+
+        reopen(&mut f);
+        std::fs::set_permissions(&other, std::fs::Permissions::from_mode(0o000)).unwrap();
+        f.update(false);
+        assert_eq!(meta(&f, REQUESTS_BACKFILL_PENDING).as_deref(), Some("1"));
+
+        std::fs::set_permissions(&other, std::fs::Permissions::from_mode(0o644)).unwrap();
+        f.update(false);
+        assert_eq!(request_facts(requests(&f)), expected);
+        assert_eq!(meta(&f, REQUESTS_BACKFILL_PENDING).as_deref(), Some("0"));
+    }
+
+    #[test]
+    fn a_restored_transcript_bills_its_retained_requests_once() {
+        let mut f = Fixture::new();
+        let first = [user("U", 1), snap("U", "rC", "15:04", 11, 2)];
+        let lone = f.write("q/U.jsonl", &first);
+        f.update(false);
+        let hourly = f.hourly();
+        let models = f.models();
+
+        std::fs::remove_file(&lone).unwrap();
+        f.update(false);
+        f.write("q/U.jsonl", &first);
+        f.update(false);
+        assert_eq!(f.hourly(), hourly);
+        assert!(f.models().is_empty());
+        assert!(rollup_db::legacy_residual(&f.db).unwrap().is_empty());
+
+        f.write(
+            "q/U.jsonl",
+            &[
+                first[0].clone(),
+                first[1].clone(),
+                snap("U", "rC", "15:05", 11, 9),
+            ],
+        );
+        f.update(false);
+        assert_eq!(
+            f.hourly(),
+            [HourlyRow {
+                output_tokens: 9,
+                ..hourly[0].clone()
+            }]
+        );
+        assert_eq!(
+            f.models(),
+            [LedgerModelRow {
+                input_tokens: 0,
+                output_tokens: 7,
+                ..models[0].clone()
+            }]
+        );
+        assert!(rollup_db::legacy_residual(&f.db).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_request_the_backfill_meets_before_any_ingest_is_still_billed() {
+        let mut f = Fixture::new();
+        f.write("p/S.jsonl", &[assistant("S", "rA", "mA", 2, 5, false)]);
+        f.update(false);
+        downgrade_to_v5(&mut f);
+        f.write("q/U.jsonl", &[assistant("U", "rC", "mC", 4, 11, false)]);
+
+        reopen(&mut f);
+        f.update(false);
+        assert_eq!(f.hourly().iter().map(|r| r.input_tokens).sum::<i64>(), 16);
         assert!(rollup_db::legacy_residual(&f.db).unwrap().is_empty());
     }
 

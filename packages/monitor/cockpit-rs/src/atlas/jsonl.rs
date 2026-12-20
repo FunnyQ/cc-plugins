@@ -29,11 +29,16 @@ pub struct JsonlLines {
     carry: Vec<u8>,
     consumed: u64,
     emit_partial: bool,
+    failed: bool,
 }
 
 impl JsonlLines {
     pub fn bytes_consumed(&self) -> u64 {
         self.consumed
+    }
+
+    pub fn failed(&self) -> bool {
+        self.failed
     }
 }
 
@@ -42,6 +47,7 @@ pub fn read_jsonl_lines(path: &Path, opts: JsonlLinesOptions) -> JsonlLines {
         .ok()
         .and_then(|mut file| file.seek(SeekFrom::Start(opts.start)).ok().map(|_| file));
     JsonlLines {
+        failed: file.is_none(),
         file,
         chunk: vec![0; opts.chunk_size.max(1)],
         chunk_len: 0,
@@ -83,7 +89,10 @@ impl Iterator for JsonlLines {
             self.from = 0;
             self.chunk_len = 0;
             let read = match self.file.as_mut() {
-                Some(file) => file.read(&mut self.chunk).unwrap_or(0),
+                Some(file) => file.read(&mut self.chunk).unwrap_or_else(|_| {
+                    self.failed = true;
+                    0
+                }),
                 None => 0,
             };
             if read == 0 {

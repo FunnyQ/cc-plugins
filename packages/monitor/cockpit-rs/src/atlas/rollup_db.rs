@@ -408,6 +408,30 @@ pub(crate) fn seen_request(conn: &Connection, key: &str) -> rusqlite::Result<See
     Ok(row.unwrap_or(Seen::Unseen))
 }
 
+pub(crate) fn retained_request(
+    conn: &Connection,
+    key: &str,
+) -> rusqlite::Result<Option<BilledRequest>> {
+    conn.prepare_cached(
+        "SELECT input_tokens, output_tokens, cache_read, cache_creation, hour_ms, project, model
+           FROM usage_requests WHERE request_key = ?",
+    )?
+    .query_row([key], |row| {
+        Ok(BilledRequest {
+            tokens: BilledTokens {
+                input_tokens: row.get(0)?,
+                output_tokens: row.get(1)?,
+                cache_read: row.get(2)?,
+                cache_creation: row.get(3)?,
+            },
+            hour_ms: row.get(4)?,
+            project: row.get(5)?,
+            model: row.get(6)?,
+        })
+    })
+    .optional()
+}
+
 pub(crate) fn legacy_requests(conn: &Connection) -> rusqlite::Result<Vec<(String, String)>> {
     conn.prepare("SELECT request_key, path FROM seen_requests WHERE input_tokens IS NULL")?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
