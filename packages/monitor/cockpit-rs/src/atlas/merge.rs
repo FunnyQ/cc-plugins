@@ -275,6 +275,7 @@ fn attribute_legacy(hosts: &[HostRows], owned: &mut BTreeMap<String, Vec<HourlyR
 pub(crate) fn attribute(mut hosts: Vec<HostRows>) -> BTreeMap<String, Vec<HourlyRow>> {
     for host in &mut hosts {
         for request in &mut host.requests {
+            request.key = host::home_relative(&request.key, &host.home);
             request.project = project_key(&request.project, &host.home);
         }
         for row in &mut host.legacy {
@@ -812,6 +813,15 @@ mod tests {
         only.legacy = vec![legacy("/p", 3)];
         let owned = attribute(vec![only]);
         assert_eq!(inputs(&owned), BTreeMap::from([(A, 15)]));
+    }
+
+    #[test]
+    fn a_local_fallback_key_matches_its_home_relative_import() {
+        let mut local = host(A, vec![req("/home/q/.claude/projects/p/s.jsonl:42", "s1", 10, 5)]);
+        local.home = "/home/q".into();
+        let remote = host(B, vec![req("~/.claude/projects/p/s.jsonl:42", "s1", 10, 5)]);
+        let owned = attribute(vec![local, remote]);
+        assert_eq!(inputs(&owned).values().sum::<i64>(), 5);
     }
 
     #[test]
