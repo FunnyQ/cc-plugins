@@ -1,5 +1,20 @@
 # Changelog
 
+## [monitor 8.8.1] - 2026-12-20
+
+_tracks tag `monitor-v8.8.1`_
+
+### Fixed
+
+- Fixed a synced fallback request being counted twice when usage from several hosts was combined. Request keys are now made home-relative on every host before cross-host deduplication, and exported fallback request keys no longer contain the absolute transcript path.
+- Fixed a host's data mixing two versions when a pull committed partway through loading it. All of a host's tables are now read inside a single transaction.
+- Fixed restored transcripts being billed twice when their pruned request keys were retained. The v5 to v6 backfill now stays pending when a transcript cannot be read, and only updates requests that were already billed, so new requests are still billed by ingest.
+- Hardened remote atlas import against bad exports. A delta with a changed generation or regressed cursor no longer overwrites stored data. A Codex record that disagrees with its token columns is rejected before writing. A host DB owned by another configured URL is detected as a collision even when state.json is missing. The old host DB is retired only after the replacement commits.
+
+### Security
+
+- Atlas remote URLs that contain userinfo (username or password) are now rejected when normalizing URLs and when loading config, so embedded secrets are no longer accepted or echoed in host add/list output, state.json or pull errors.
+
 ## [monitor 8.8.0] - 2026-12-20
 
 _tracks tag `monitor-v8.8.0`_
