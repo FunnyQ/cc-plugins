@@ -214,7 +214,7 @@ fn rollup_part(
         )?
         .query_map([delta_from.unwrap_or(i64::MIN)], |row| {
             Ok(ExportRequest {
-                key: row.get(0)?,
+                key: host::home_relative(&row.get::<_, String>(0)?, home),
                 session: row.get(1)?,
                 ts: row.get(2)?,
                 hour: row.get(3)?,
@@ -636,6 +636,24 @@ mod tests {
         let part = rollup_part(&conn, &ExportQuery::default(), HOST, "/home/u").unwrap();
         let projects: Vec<&str> = part.requests.iter().map(|r| r.project.as_str()).collect();
         assert_eq!(projects, ["~/x", "/opt/x"]);
+    }
+
+    #[test]
+    fn fallback_request_keys_are_home_relative() {
+        let mut conn = db();
+        insert(
+            &mut conn,
+            "/home/u/.claude/projects/p/s.jsonl:42",
+            3_600_000,
+            "/home/u/x",
+            1,
+        );
+        insert(&mut conn, "req_1:msg_1", 3_600_000, "/home/u/x", 1);
+        let part = rollup_part(&conn, &ExportQuery::default(), HOST, "/home/u").unwrap();
+        assert_eq!(
+            keys(&part),
+            ["~/.claude/projects/p/s.jsonl:42", "req_1:msg_1"]
+        );
     }
 
     fn usage(input: i64, cached: i64, output: i64, reasoning: i64) -> CodexTokenUsage {
