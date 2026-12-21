@@ -325,7 +325,11 @@ export const bubble = (
     <Box flexDirection="column" width={1} flexShrink={0}>
       {Array.from({ length: rows.length + 2 }, (_, i) => (
         <Text key={String(i)} {...ink}>
-          {bar ? (side === "left" ? "🮉" : "▋") : " "}
+          {bar
+            ? side === "left"
+              ? config.bubble.bar_left
+              : config.bubble.bar_right
+            : " "}
         </Text>
       ))}
     </Box>

@@ -441,3 +441,30 @@ test("/runes explain off reads back as off", () => {
     after,
   );
 });
+
+test("bubble bars default to Block Elements glyphs, read from transcript.bubble, an invalid one falling back alone", () => {
+  expect(DEFAULTS.bubble).toEqual({
+    bar_left: "\u{2590}",
+    bar_right: "\u{258B}",
+  });
+  const { config, problems } = normalize({
+    transcript: { bubble: { bar_left: "\u{1FB89}", bar_right: "" } },
+  });
+  expect(config.bubble).toEqual({
+    bar_left: "\u{1FB89}",
+    bar_right: "\u{258B}",
+  });
+  expect(problems.join("\n")).toContain("transcript.bubble.bar_right");
+  const text = TEMPLATE(DEFAULTS.enabled);
+  expect(text).toContain('# bar_left: "\u{2590}"');
+  expect(text).toContain('# bar_right: "\u{258B}"');
+});
+
+test("upgrade adds the bubble block to a file written before it, with no switch", () => {
+  const full = TEMPLATE(DEFAULTS.enabled);
+  const lines = full.split("\n");
+  const at = lines.findIndex((l) => l === "  bubble:");
+  const end = lines.findIndex((l, i) => i > at && l === "  glow:");
+  const old = [...lines.slice(0, at), ...lines.slice(end)].join("\n");
+  expect(upgrade(old, CURRENT())).toBe(full);
+});

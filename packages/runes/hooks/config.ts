@@ -62,6 +62,7 @@ type Config = {
   repl: { color: string; icon: string };
   peer: { color: string; icon: string; side: Side; fold_lines: number };
   fold: { keep: string; min_calls: number };
+  bubble: { bar_left: string; bar_right: string };
   glow: { style: string };
   minimap: { bar_rows: number; gap: number; marker_color: string };
   teacher: { notice_ms: number };
@@ -133,6 +134,7 @@ export const DEFAULTS: Config = {
   // nf-md-robot U+F06A9, needs a Nerd Font
   peer: { color: "#9b7fd1", icon: "\u{F06A9}", side: "left", fold_lines: 8 },
   fold: { keep: "", min_calls: 1 },
+  bubble: { bar_left: "\u{2590}", bar_right: "\u{258B}" },
   glow: { style: "dark" },
   minimap: { bar_rows: 3, gap: 2, marker_color: "#ff8c00" },
   teacher: { notice_ms: 3000 },
@@ -223,6 +225,9 @@ transcript:
     enabled: ${enabled.fold}    # a run of finished calls between two replies folds to one summary row; press it to unfold
     # keep: "${DEFAULTS.fold.keep}"    # tools left drawn, comma-separated; "" folds every tool
     # min_calls: ${DEFAULTS.fold.min_calls}         # a finished run with fewer foldable calls is drawn as its cards
+  bubble:
+    # bar_left: "${DEFAULTS.bubble.bar_left}"     # a left bubble's bar, right-aligned to touch its frame; "\\U0001FB89" is thinner where your font has it
+    # bar_right: "${DEFAULTS.bubble.bar_right}"    # a right bubble's bar
   glow:
     # style: ${DEFAULTS.glow.style}          # glow -s: dark | light | a style file path
 minimap:
@@ -253,9 +258,10 @@ const UNDER = [
   "repl",
   "peer",
   "fold",
+  "bubble",
   "glow",
 ] as const;
-type Section = Rune | "glow" | "repl";
+type Section = Rune | "glow" | "repl" | "bubble";
 const pathOf = (s: Section): string[] =>
   (UNDER as readonly string[]).includes(s) ? ["transcript", s] : [s];
 
@@ -353,6 +359,10 @@ const RULES: {
   fold: {
     keep: [isList, "tool names, comma-separated"],
     min_calls: [isCount, "a whole number above 0"],
+  },
+  bubble: {
+    bar_left: [isText, "a glyph"],
+    bar_right: [isText, "a glyph"],
   },
   glow: { style: [isText, "dark | light | a style file path"] },
   minimap: {
@@ -605,6 +615,7 @@ export const upgrade = (text: string, raw: unknown): string => {
     } else if (
       s !== "glow" &&
       s !== "repl" &&
+      s !== "bubble" &&
       b.isOpen &&
       switchAt(lines, b) === -1
     ) {
