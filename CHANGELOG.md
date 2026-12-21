@@ -1,5 +1,13 @@
 # Changelog
 
+## [monitor 9.0.2] - 2026-12-22
+
+_tracks tag `monitor-v9.0.2`_
+
+### Fixed
+
+- The Pulse chart now keeps the forecast line when Claude usage-limit readings go stale (after 5 minutes without a Claude turn). The line is drawn from the rate at capture time and labelled "Last forecast" instead of being hidden.
+
 ## [monitor 9.0.1] - 2026-12-21
 
 _tracks tag `monitor-v9.0.1`_
