@@ -11,7 +11,7 @@
 >
 > **Depends on**: core/02, core/03
 > **Blocks**: finish/01
-> **Status**: todo
+> **Status**: done
 
 ## Goal
 
@@ -138,27 +138,27 @@ Every class starts with `panel-sessions` or `sessions-`. No colour literal; `rgb
 
 ## Acceptance criteria
 
-- [ ] `points` leaves out a row with `costUSD: null`, marks a row with cost 0 `floor: true` with a `y` of 0 (drawn on the dotted floor row 14px under the plot), clamps a cost between 0 and `floorUSD` onto `floorUSD`, and sets `r` to `3 + sqrt(toolCalls) / 2.2`; a test covers each case and an empty ledger.
-- [ ] `sortLedger` orders by `"date"`, `"cost"`, and `"tokens"` as specified, puts a `null` cost below a cost of 0, and leaves its input array unchanged; tests cover each.
-- [ ] `costLabel` returns `"n/a"` for an unavailable cost, a `~` prefix for `"thread_tokens"`, and a plain amount otherwise; tests cover each.
-- [ ] `headline` returns a `figure` of at most four characters and `{ figure: "", caption: "" }` for an empty ledger; tests cover both.
-- [ ] `SessionsPanel(store)`, tested with a stub store, colours a point with slot 1, 2, or 3 and gives every other model `var(--s-other)`; `setSort` resets `visibleCount` to 5; `showMore` adds 50.
-- [ ] `packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-sessions.js` is pure: it matches none of `\bwindow\.(location|document|setTimeout|addEventListener)|\bdocument\.|Date\.now|localStorage|\bfetch\(` (a store field is named `window`, so a bare `window.` is allowed).
-- [ ] `packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-sessions.html` contains no `v-scope` and no `style="` attribute holding a colour literal, `packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-sessions.css` holds no colour literal, and every selector in that sheet starts with a `.panel-sessions` or `.sessions-` class, so no shared shell class is redefined; the three `rg` checks under Verification print nothing.
-- [ ] `derive-sessions.test.ts` builds `SessionsPanel(createStore(fakeDeps))` on a store that was never started, so `store.stats` is `null`, and reads `figure`, `caption`, and every getter the partial binds (`available`, `scopeLabel`, `chart`, `legend`, `rows`, `hasMore`, `hiddenCount`); none throws.
-- [ ] (debrief) Open `docs/token-atlas-redesign/design/mock.html#sessions` beside the built page at `#sessions`, in light and dark, at 1280 and 420 wide: the scatter leaf, the floor row, the legend, and the ledger table match the mock, and nothing scrolls sideways at 420.
+- [x] `points` leaves out a row with `costUSD: null`, marks a row with cost 0 `floor: true` with a `y` of 0 (drawn on the dotted floor row 14px under the plot), clamps a cost between 0 and `floorUSD` onto `floorUSD`, and sets `r` to `3 + sqrt(toolCalls) / 2.2`; a test covers each case and an empty ledger.
+- [x] `sortLedger` orders by `"date"`, `"cost"`, and `"tokens"` as specified, puts a `null` cost below a cost of 0, and leaves its input array unchanged; tests cover each.
+- [x] `costLabel` returns `"n/a"` for an unavailable cost, a `~` prefix for `"thread_tokens"`, and a plain amount otherwise; tests cover each.
+- [x] `headline` returns a `figure` of at most four characters and `{ figure: "", caption: "" }` for an empty ledger; tests cover both.
+- [x] `SessionsPanel(store)`, tested with a stub store, colours a point with slot 1, 2, or 3 and gives every other model `var(--s-other)`; `setSort` resets `visibleCount` to 5; `showMore` adds 50.
+- [x] `packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-sessions.js` is pure: it matches none of `\bwindow\.(location|document|setTimeout|addEventListener)|\bdocument\.|Date\.now|localStorage|\bfetch\(` (a store field is named `window`, so a bare `window.` is allowed).
+- [x] `packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-sessions.html` contains no `v-scope` and no `style="` attribute holding a colour literal, `packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-sessions.css` holds no colour literal, and every selector in that sheet starts with a `.panel-sessions` or `.sessions-` class, so no shared shell class is redefined; the three `rg` checks under Verification print nothing.
+- [x] `derive-sessions.test.ts` builds `SessionsPanel(createStore(fakeDeps))` on a store that was never started, so `store.stats` is `null`, and reads `figure`, `caption`, and every getter the partial binds (`available`, `scopeLabel`, `chart`, `legend`, `rows`, `hasMore`, `hiddenCount`); none throws.
+- [x] (debrief) Open `docs/token-atlas-redesign/design/mock.html#sessions` beside the built page at `#sessions`, in light and dark, at 1280 and 420 wide: the scatter leaf, the floor row, the legend, and the ledger table match the mock, and nothing scrolls sideways at 420.
 
 ## Verification
 
-- [ ] `bun test packages/monitor/skills/usage-dashboard/dashboard/` passes, including `derive-sessions.test.ts`.
-- [ ] `bunx --bun tsc --noEmit` prints nothing.
-- [ ] `rg -n '\bwindow\.(location|document|setTimeout|addEventListener)|\bdocument\.|Date\.now|localStorage|\bfetch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-sessions.js` prints nothing.
-- [ ] `rg -n "v-scope" packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-sessions.html` prints nothing.
-- [ ] `rg --pcre2 -n '(^|[^&\w])#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\(|oklab\(|\blab\(|\blch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-sessions.css` prints nothing.
-- [ ] `rg --pcre2 -n '^\s*\.(?!panel-sessions\b|sessions-)[A-Za-z_-]' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-sessions.css` prints nothing.
-- [ ] `rg --pcre2 -n 'style="[^"]*(#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\()' packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-sessions.html` prints nothing.
-- [ ] `rg -n 'store\.stats\.' packages/monitor/skills/usage-dashboard/dashboard/dist/modules/panel-sessions.js packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-sessions.html` prints nothing.
-- [ ] `git status --short -- packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-sessions.js packages/monitor/skills/usage-dashboard/dashboard/derive-sessions.test.ts packages/monitor/skills/usage-dashboard/dashboard/dist/modules/panel-sessions.js packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-sessions.html packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-sessions.css` lists all five paths.
+- [x] `bun test packages/monitor/skills/usage-dashboard/dashboard/` passes, including `derive-sessions.test.ts`.
+- [x] `bunx --bun tsc --noEmit` prints nothing.
+- [x] `rg -n '\bwindow\.(location|document|setTimeout|addEventListener)|\bdocument\.|Date\.now|localStorage|\bfetch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-sessions.js` prints nothing.
+- [x] `rg -n "v-scope" packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-sessions.html` prints nothing.
+- [x] `rg --pcre2 -n '(^|[^&\w])#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\(|oklab\(|\blab\(|\blch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-sessions.css` prints nothing.
+- [x] `rg --pcre2 -n '^\s*\.(?!panel-sessions\b|sessions-)[A-Za-z_-]' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-sessions.css` prints nothing.
+- [x] `rg --pcre2 -n 'style="[^"]*(#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\()' packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-sessions.html` prints nothing.
+- [x] `rg -n 'store\.stats\.' packages/monitor/skills/usage-dashboard/dashboard/dist/modules/panel-sessions.js packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-sessions.html` prints nothing.
+- [x] `git status --short -- packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-sessions.js packages/monitor/skills/usage-dashboard/dashboard/derive-sessions.test.ts packages/monitor/skills/usage-dashboard/dashboard/dist/modules/panel-sessions.js packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-sessions.html packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-sessions.css` lists all five paths.
 
 ## Eval rubric
 

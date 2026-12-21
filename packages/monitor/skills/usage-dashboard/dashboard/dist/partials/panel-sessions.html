@@ -1,1 +1,81 @@
-<section class="panel panel-sessions"></section>
+<section class="panel panel-sessions">
+  <article class="leaf" v-if="!sessions.available">
+    Sessions are kept for this machine only. Pick this machine or All devices.
+  </article>
+  <article class="leaf" v-else-if="!store.ledger.length">
+    No sessions in this range.
+  </article>
+  <template v-else>
+    <article class="leaf ringed" v-for="chart in [sessions.chart]">
+      <h2>Sessions <span v-if="sessions.scopeLabel" class="badge">{{ sessions.scopeLabel }}</span></h2>
+      <p v-if="!chart.points.length">No priced session in this range.</p>
+      <template v-else>
+        <svg class="chart" viewBox="0 0 1000 300" role="img"
+          aria-label="Sessions over time by cost in USD on a logarithmic scale. Size indicates tool calls."
+          @click="sessions.activate($event)" @keydown.enter="sessions.activate($event)">
+          <g v-for="tick in chart.yTicks">
+            <line class="grid" :x1="chart.left" :x2="chart.right" :y1="tick.y" :y2="tick.y" />
+            <text x="4" :y="tick.y + 4">{{ tick.label }}</text>
+          </g>
+          <line class="axis" :x1="chart.left" :x2="chart.right" :y1="chart.bottom" :y2="chart.bottom" />
+          <line stroke="var(--ink)" stroke-opacity=".3" stroke-dasharray="2 4"
+            :x1="chart.left" :x2="chart.right" :y1="chart.floorY" :y2="chart.floorY" />
+          <text x="4" :y="chart.floorY + 4">$0</text>
+          <text v-for="tick in chart.xTicks" :x="tick.x" y="296" text-anchor="middle">{{ tick.label }}</text>
+          <circle v-for="point in chart.points" :key="point.id"
+            :class="point.open ? 'sessions-point click' : 'sessions-point inert'"
+            :tabindex="point.open ? 0 : null" :data-session="point.open ? point.id : null"
+            :cx="point.cx" :cy="point.cy" :r="point.r" :fill="point.fill"
+            fill-opacity=".8" stroke="var(--leaf)" stroke-width="2" :data-tip="point.tip" />
+        </svg>
+        <div class="legend">
+          <span v-for="item in sessions.legend" :key="item.slot">
+            <i class="sw" :style="{ background: item.fill }"></i>{{ item.label }}
+          </span>
+        </div>
+      </template>
+    </article>
+    <article class="leaf">
+      <h2>Ledger</h2>
+      <div class="scroll">
+        <table class="sessions-table">
+          <thead>
+            <tr>
+              <th :aria-sort="sessions.sortKey === 'date' ? 'descending' : null">
+                <button type="button" @click="sessions.setSort('date')">When</button>
+              </th>
+              <th>Project</th>
+              <th>Model</th>
+              <th class="n">Interactions</th>
+              <th class="n">Tools</th>
+              <th class="n" :aria-sort="sessions.sortKey === 'tokens' ? 'descending' : null">
+                <button type="button" @click="sessions.setSort('tokens')">Tokens</button>
+              </th>
+              <th class="n" :aria-sort="sessions.sortKey === 'cost' ? 'descending' : null">
+                <button type="button" @click="sessions.setSort('cost')">Cost</button>
+              </th>
+            </tr>
+          </thead>
+          <tbody @click="sessions.activate($event)" @keydown.enter="sessions.activate($event)">
+            <tr v-for="row in sessions.rows" :key="row.id" :class="row.open ? 'click' : 'inert'"
+              :tabindex="row.open ? 0 : null" :data-session="row.open ? row.id : null">
+              <td>{{ row.when }}</td>
+              <td><b>{{ row.projectName }}</b></td>
+              <td>{{ row.modelName }}</td>
+              <td class="n">{{ row.interactions }}</td>
+              <td class="n">{{ row.toolCalls }}</td>
+              <td class="n">{{ row.tokenLabel }}</td>
+              <td class="n">{{ row.cost }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="sessions-footer">
+        <span class="sub">~ marks a cost estimated from thread tokens; n/a means no usage was recorded.</span>
+        <button type="button" class="btn" v-if="sessions.hasMore" @click="sessions.showMore()">
+          Show {{ sessions.hiddenCount }} more
+        </button>
+      </div>
+    </article>
+  </template>
+</section>

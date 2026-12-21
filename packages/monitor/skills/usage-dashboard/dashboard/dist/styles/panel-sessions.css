@@ -1,0 +1,26 @@
+.sessions-point[tabindex] {
+  cursor: pointer;
+}
+
+.sessions-point:hover,
+.sessions-point:focus,
+.sessions-table button:focus-visible {
+  outline: 2px solid var(--ink);
+}
+
+.sessions-table {
+  min-width: 520px;
+}
+
+.sessions-table th[aria-sort] button::after {
+  content: " ↓";
+}
+
+.sessions-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
