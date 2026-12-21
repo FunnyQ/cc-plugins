@@ -48,7 +48,7 @@ export function CachePanel(store) {
         segment.push(mark);
       }
       if (segment.length) paths.push(line(segment));
-      return { x, y, ticks, points, paths };
+      return { ticks, points, paths };
     },
 
     get saved() {

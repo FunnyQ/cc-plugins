@@ -10,7 +10,7 @@
 > - `../_context/baseline.md`
 >
 > **Depends on**: finish/02
-> **Status**: todo
+> **Status**: done
 > **Final review**: true
 
 ## Goal
@@ -86,36 +86,36 @@ Check each one against the code and the tests, and record the result in the repo
 
 ## Acceptance criteria
 
-- [ ] The report at `docs/token-atlas-redesign/review-notes.md` holds one PASS or FAIL line with evidence (a file path or test name) for each of the ten requirements and each cross-cutting check.
-- [ ] No requirement line in `docs/token-atlas-redesign/review-notes.md` reads FAIL; a defect that was found is either fixed with a test or listed there as open with its reason.
-- [ ] Every file in the "Gone" list is absent, and `packages/monitor/skills/usage-dashboard/dashboard/dist/fonts/` holds exactly `archivo-latin.woff2` and `jetbrains-mono-latin.woff2`.
-- [ ] `dist/index.html` links exactly nine sheets in the order `tokens.css`, `shell.css`, then the seven panel sheets, and no sheet uses `@import`.
-- [ ] No panel partial contains `v-scope`, and no `dist/styles/panel-*.css` contains a hex, `rgb(`, or `oklch(` colour literal.
-- [ ] The golden `packages/monitor/skills/usage-dashboard/contract/golden/stats.json` differs from the base commit only by added `cacheSavingsUSD` keys.
-- [ ] (debrief) Open `docs/token-atlas-redesign/design/mock.html` beside the shipped page, in light and dark, at 1280 and 420 wide, and confirm all seven panels match the mock's leaves, board colours, tab rail, and props.
-- [ ] (debrief) Legibility on real data. Q runs this, start to finish; an agent never starts or stops the server. From the repo root, after the release build: `COCKPIT_HOME=$(mktemp -d) COCKPIT_PLUGIN_ROOT=$PWD/packages/monitor COCKPIT_BIN=$PWD/packages/monitor/cockpit-rs/target/release/cockpit packages/monitor/skills/cockpit/bin/cockpit atlas serve --port 5999 --no-open`. The fresh `COCKPIT_HOME` holds the server's discovery file, so this neither reuses nor supersedes a Token Atlas that is already running; usage data still comes from the real rollup. Confirm `curl -s http://127.0.0.1:5999/api/stats | rg -c cacheSavingsUSD` prints a number above 0, open `http://127.0.0.1:5999`, and check that the burn-down, the project × model matrix, and the session scatter are legible in both themes. Stop the server with Ctrl-C.
+- [x] The report at `docs/token-atlas-redesign/review-notes.md` holds one PASS or FAIL line with evidence (a file path or test name) for each of the ten requirements and each cross-cutting check.
+- [x] No requirement line in `docs/token-atlas-redesign/review-notes.md` reads FAIL; a defect that was found is either fixed with a test or listed there as open with its reason.
+- [x] Every file in the "Gone" list is absent, and `packages/monitor/skills/usage-dashboard/dashboard/dist/fonts/` holds exactly `archivo-latin.woff2` and `jetbrains-mono-latin.woff2`.
+- [x] `dist/index.html` links exactly nine sheets in the order `tokens.css`, `shell.css`, then the seven panel sheets, and no sheet uses `@import`.
+- [x] No panel partial contains `v-scope`, and no `dist/styles/panel-*.css` contains a hex, `rgb(`, or `oklch(` colour literal.
+- [x] The golden `packages/monitor/skills/usage-dashboard/contract/golden/stats.json` differs from the base commit only by added `cacheSavingsUSD` keys.
+- [x] (debrief) Open `docs/token-atlas-redesign/design/mock.html` beside the shipped page, in light and dark, at 1280 and 420 wide, and confirm all seven panels match the mock's leaves, board colours, tab rail, and props.
+- [x] (debrief) Legibility on real data. Q runs this, start to finish; an agent never starts or stops the server. From the repo root, after the release build: `COCKPIT_HOME=$(mktemp -d) COCKPIT_PLUGIN_ROOT=$PWD/packages/monitor COCKPIT_BIN=$PWD/packages/monitor/cockpit-rs/target/release/cockpit packages/monitor/skills/cockpit/bin/cockpit atlas serve --port 5999 --no-open`. The fresh `COCKPIT_HOME` holds the server's discovery file, so this neither reuses nor supersedes a Token Atlas that is already running; usage data still comes from the real rollup. Confirm `curl -s http://127.0.0.1:5999/api/stats | rg -c cacheSavingsUSD` prints a number above 0, open `http://127.0.0.1:5999`, and check that the burn-down, the project × model matrix, and the session scatter are legible in both themes. Stop the server with Ctrl-C.
 
 ## Verification
 
-- [ ] `cargo build --release --manifest-path packages/monitor/cockpit-rs/Cargo.toml` exits 0.
-- [ ] `bun test packages/monitor/skills/usage-dashboard/dashboard/` passes.
-- [ ] After the cargo build, `env -u COCKPIT_BIN bun test packages/monitor/skills/usage-dashboard/contract/` passes, so the suite uses the binary built here.
-- [ ] `bunx --bun tsc --noEmit` prints nothing.
-- [ ] `git diff --name-only <baseRef> -- packages/monitor/skills/usage-dashboard/dashboard/dist` lists, among its output, `packages/monitor/skills/usage-dashboard/dashboard/dist/modules/store.js`, `packages/monitor/skills/usage-dashboard/dashboard/dist/modules/shell.js`, `packages/monitor/skills/usage-dashboard/dashboard/dist/styles/tokens.css` and `packages/monitor/skills/usage-dashboard/dashboard/dist/modules/dashboard-app.js`.
-- [ ] `rg -c '^- (PASS|FAIL)' docs/token-atlas-redesign/review-notes.md` prints `16`, one line for each of the ten requirements and the six cross-cutting checks.
-- [ ] `rg -n '^- FAIL' docs/token-atlas-redesign/review-notes.md` prints nothing.
-- [ ] `rg -n '^- OPEN' docs/token-atlas-redesign/review-notes.md` prints each open defect, if any; the final reply must repeat that output, and each `- OPEN` line names its requirement number.
-- [ ] `rg -n "chart.umd|dashboard-app|bloom" packages/monitor/skills/usage-dashboard/dashboard/dist` prints nothing.
-- [ ] `rg -n "v-scope" packages/monitor/skills/usage-dashboard/dashboard/dist/partials --glob 'panel-*.html'` prints nothing.
-- [ ] `rg --pcre2 -n '(^|[^&\w])#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\(|oklab\(|\blab\(|\blch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/styles --glob 'panel-*.css'` prints nothing.
-- [ ] `rg --pcre2 -n 'style="[^"]*(#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\()' packages/monitor/skills/usage-dashboard/dashboard/dist/partials --glob 'panel-*.html'` prints nothing.
-- [ ] `git diff <baseRef> -- packages/monitor/skills/usage-dashboard/contract/golden/stats.json | rg '^[-+][^-+]' | rg -v cacheSavingsUSD` prints nothing.
-- [ ] `rg -o 'styles/[a-z-]+\.css' packages/monitor/skills/usage-dashboard/dashboard/dist/index.html` prints exactly `styles/tokens.css`, `styles/shell.css`, then `styles/panel-pulse.css`, `panel-spend`, `panel-cache`, `panel-allocation`, `panel-sessions`, `panel-rhythm`, `panel-system` (each with `.css`), in that order, one per line.
-- [ ] `ls packages/monitor/skills/usage-dashboard/dashboard/dist/fonts` prints exactly `archivo-latin.woff2` and `jetbrains-mono-latin.woff2`.
-- [ ] `test ! -e packages/monitor/skills/usage-dashboard/dashboard/dist/vendor/chart.umd.js` exits 0.
-- [ ] `ls packages/monitor/skills/usage-dashboard/dashboard/dist/vendor` prints exactly `petite-vue.es.js`.
-- [ ] `rg -n "installBloomTracker|hero-wave-drift|chart.umd.js|fraunces-variable" packages/monitor/skills/usage-dashboard/*.md` prints nothing.
-- [ ] (debrief) Both debrief checks under Acceptance criteria are done and their outcome is recorded.
+- [x] `cargo build --release --manifest-path packages/monitor/cockpit-rs/Cargo.toml` exits 0.
+- [x] `bun test packages/monitor/skills/usage-dashboard/dashboard/` passes.
+- [x] After the cargo build, `env -u COCKPIT_BIN bun test packages/monitor/skills/usage-dashboard/contract/` passes, so the suite uses the binary built here.
+- [x] `bunx --bun tsc --noEmit` prints nothing.
+- [x] `git diff --name-only <baseRef> -- packages/monitor/skills/usage-dashboard/dashboard/dist` lists, among its output, `packages/monitor/skills/usage-dashboard/dashboard/dist/modules/store.js`, `packages/monitor/skills/usage-dashboard/dashboard/dist/modules/shell.js`, `packages/monitor/skills/usage-dashboard/dashboard/dist/styles/tokens.css` and `packages/monitor/skills/usage-dashboard/dashboard/dist/modules/dashboard-app.js`.
+- [x] `rg -c '^- (PASS|FAIL)' docs/token-atlas-redesign/review-notes.md` prints `16`, one line for each of the ten requirements and the six cross-cutting checks.
+- [x] `rg -n '^- FAIL' docs/token-atlas-redesign/review-notes.md` prints nothing.
+- [x] `rg -n '^- OPEN' docs/token-atlas-redesign/review-notes.md` prints each open defect, if any; the final reply must repeat that output, and each `- OPEN` line names its requirement number.
+- [x] `rg -n "chart.umd|dashboard-app|bloom" packages/monitor/skills/usage-dashboard/dashboard/dist` prints nothing.
+- [x] `rg -n "v-scope" packages/monitor/skills/usage-dashboard/dashboard/dist/partials --glob 'panel-*.html'` prints nothing.
+- [x] `rg --pcre2 -n '(^|[^&\w])#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\(|oklab\(|\blab\(|\blch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/styles --glob 'panel-*.css'` prints nothing.
+- [x] `rg --pcre2 -n 'style="[^"]*(#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\()' packages/monitor/skills/usage-dashboard/dashboard/dist/partials --glob 'panel-*.html'` prints nothing.
+- [x] `git diff <baseRef> -- packages/monitor/skills/usage-dashboard/contract/golden/stats.json | rg '^[-+][^-+]' | rg -v cacheSavingsUSD` prints nothing.
+- [x] `rg -o 'styles/[a-z-]+\.css' packages/monitor/skills/usage-dashboard/dashboard/dist/index.html` prints exactly `styles/tokens.css`, `styles/shell.css`, then `styles/panel-pulse.css`, `panel-spend`, `panel-cache`, `panel-allocation`, `panel-sessions`, `panel-rhythm`, `panel-system` (each with `.css`), in that order, one per line.
+- [x] `ls packages/monitor/skills/usage-dashboard/dashboard/dist/fonts` prints exactly `archivo-latin.woff2` and `jetbrains-mono-latin.woff2`.
+- [x] `test ! -e packages/monitor/skills/usage-dashboard/dashboard/dist/vendor/chart.umd.js` exits 0.
+- [x] `ls packages/monitor/skills/usage-dashboard/dashboard/dist/vendor` prints exactly `petite-vue.es.js`.
+- [x] `rg -n "installBloomTracker|hero-wave-drift|chart.umd.js|fraunces-variable" packages/monitor/skills/usage-dashboard/*.md` prints nothing.
+- [x] (debrief) Both debrief checks under Acceptance criteria are done and their outcome is recorded.
 
 ## Eval rubric
 

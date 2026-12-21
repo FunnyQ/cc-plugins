@@ -68,13 +68,13 @@ export function providerLabel(key) {
   return Object.hasOwn(labels, key) ? labels[key] : key;
 }
 
-export function modelLabel(key) {
+export function modelLabel(key, provider = providerOf(key)) {
   const raw = key
     .replace(/^(claude|codex|opencode):/, "")
     .replace("anthropic/", "")
     .replace(/-\d{8}$/, "")
     .replace("claude-", "");
-  return providerLabel(providerOf(key)) + " · " + raw.split("/").at(-1);
+  return providerLabel(provider) + " · " + raw.split("/").at(-1);
 }
 
 export function isTempPath(path) {

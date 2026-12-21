@@ -1,8 +1,7 @@
-const MINUTE_MS = 60_000;
-const STALE_AFTER_MS = 15 * MINUTE_MS;
+import { formatFigure } from "./format.js";
+
+const STALE_AFTER_MS = 15 * 60_000;
 const ERROR_LIMIT = 40;
-const MINUTES_PER_HOUR = 60;
-const MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR;
 
 export function isHostStale(host, nowMs) {
   if (host.local || host.id?.startsWith("unattributed:")) return false;
@@ -18,12 +17,14 @@ export function hostSyncLabel(host, nowMs) {
       : host.error;
   }
   if (host.lastSuccessMs === null) return "Never synced";
-  const minutes = Math.max(0, Math.floor((nowMs - host.lastSuccessMs) / MINUTE_MS));
+  const minutes = Math.max(
+    0,
+    Math.floor((nowMs - host.lastSuccessMs) / 60_000),
+  );
   if (minutes < 1) return "Synced just now";
-  if (minutes < MINUTES_PER_HOUR) return `Synced ${minutes} min ago`;
-  if (minutes < MINUTES_PER_DAY)
-    return `Synced ${Math.floor(minutes / MINUTES_PER_HOUR)} h ago`;
-  return `Synced ${Math.floor(minutes / MINUTES_PER_DAY)} d ago`;
+  if (minutes < 60) return `Synced ${minutes} min ago`;
+  if (minutes < 1440) return `Synced ${Math.floor(minutes / 60)} h ago`;
+  return `Synced ${Math.floor(minutes / 1440)} d ago`;
 }
 
 export function hostTitle(host, nowMs) {
@@ -87,7 +88,7 @@ export function headline(hosts, dataHealth, nowMs) {
   const count = hosts.filter((host) => hostState(host, nowMs) !== "ok").length;
   if (!count) return { figure: "OK", caption: "Every source answered." };
   return {
-    figure: count > 9999 ? "999+" : String(count),
+    figure: formatFigure(count, "count"),
     caption: `${count} of ${hosts.length} hosts need a look.`,
   };
 }

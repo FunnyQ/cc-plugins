@@ -112,7 +112,7 @@ export function anomalies(daily) {
     const highCost = row.costUSD >= MIN_COST && costRatio >= MIN_RATIO;
     const highTokens = row.tokens >= MIN_TOKENS && tokenRatio >= MIN_RATIO;
     if (!highCost && !highTokens) continue;
-    const useCost = highCost && costRatio >= tokenRatio;
+    const useCost = highCost && (!highTokens || costRatio >= tokenRatio);
     const metric = useCost ? "cost" : "tokens";
     const top = modelValues(row, metric).sort((a, b) => b[1] - a[1])[0];
     results.push({

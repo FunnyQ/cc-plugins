@@ -33,7 +33,12 @@ export function heatmap(matrix) {
 }
 
 export function calendar(dailyHourCounts, activityDays, nowMs) {
-  const messages = new Map(activityDays.map(day => [day.date, day.messages ?? 0]));
+  const interactions = new Map(
+    activityDays.map((day) => [
+      day.date,
+      day.interactions ?? day.messages ?? 0,
+    ]),
+  );
   const cursor = new Date(nowMs);
   const today = formatDate(cursor);
   const weekCount = 26;
@@ -50,8 +55,11 @@ export function calendar(dailyHourCounts, activityDays, nowMs) {
       }
       const date = formatDate(cursor);
       const future = date > today;
-      const count = future ? 0 : messages.get(date) ??
-        dailyHourCounts[date]?.reduce((sum, value) => sum + value, 0) ?? 0;
+      const count = future
+        ? 0
+        : (interactions.get(date) ??
+          dailyHourCounts[date]?.reduce((sum, value) => sum + value, 0) ??
+          0);
       max = Math.max(max, count);
       cursor.setDate(cursor.getDate() + 1);
       return { date, count, future };

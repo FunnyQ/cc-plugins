@@ -57,3 +57,8 @@ test("board figures fit four characters including currency", () => {
       expect(formatFigure(n, kind).length).toBeLessThanOrEqual(4);
   }
 });
+
+test("a mixed-model session takes its provider from the row", () => {
+  expect(modelLabel("mixed", "opencode")).toBe("OpenCode · mixed");
+  expect(modelLabel("codex:gpt-5")).toBe("Codex · gpt-5");
+});

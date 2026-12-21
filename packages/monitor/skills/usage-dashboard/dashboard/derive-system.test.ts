@@ -156,3 +156,12 @@ test("hidden panel is safe before start, on older servers and during host switch
   store.stats = null;
   checkEmpty();
 });
+
+test("the board figure is the plain count of hosts needing a look", () => {
+  const stale = Array.from({ length: 12 }, (_, i) => ({
+    ...remote,
+    id: "r" + i,
+    lastSuccessMs: null,
+  }));
+  expect(headline(stale, null, 0).figure).toBe("12");
+});

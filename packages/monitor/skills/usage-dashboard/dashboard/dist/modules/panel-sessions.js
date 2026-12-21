@@ -37,7 +37,7 @@ export function SessionsPanel(store) {
       const data = points(store.ledger, FLOOR_USD);
       const period = store.window;
       let { fromMs, toMs } = period;
-      const all = store.rangeKey === "all" || period.label === "All time";
+      const all = store.rangeKey === "all";
       if (all && data.length) {
         fromMs = data[0].tMs;
         toMs = data[0].tMs;
@@ -70,8 +70,11 @@ export function SessionsPanel(store) {
           cy: point.floor ? floorY : y(point.y),
           fill: store.seriesColor(scatterSlot(store, point.model)),
           tip: [
-            point.row.projectName, modelLabel(point.model), formatDateTime(point.tMs),
-            costLabel(point.row), formatTokens(point.row.tokens) + " tokens",
+            point.row.projectName,
+            modelLabel(point.model, point.row.provider),
+            formatDateTime(point.tMs),
+            costLabel(point.row),
+            formatTokens(point.row.tokens) + " tokens",
             (point.toolCalls ?? 0) + " tool calls",
           ].join(" · "),
           open: store.canOpenLedgerRow(point.row),
@@ -94,14 +97,16 @@ export function SessionsPanel(store) {
     },
 
     get rows() {
-      return sortLedger(store.ledger, this.sortKey).slice(0, this.visibleCount).map(row => ({
-        ...row,
-        when: formatDateTime(row.timestampMs),
-        modelName: modelLabel(row.model),
-        tokenLabel: formatTokens(row.tokens),
-        cost: costLabel(row),
-        open: store.canOpenLedgerRow(row),
-      }));
+      return sortLedger(store.ledger, this.sortKey)
+        .slice(0, this.visibleCount)
+        .map((row) => ({
+          ...row,
+          when: formatDateTime(row.timestampMs),
+          modelName: modelLabel(row.model, row.provider),
+          tokenLabel: formatTokens(row.tokens),
+          cost: costLabel(row),
+          open: store.canOpenLedgerRow(row),
+        }));
     },
     get hasMore() {
       return this.hiddenCount > 0;

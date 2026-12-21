@@ -156,3 +156,37 @@ test("previous totals share the chart scale and sessions compare independently",
   expect(panel.change.cost.sign).toBe("flat");
   expect(panel.previousLine).toMatch(/^M[\d.,]+L[\d.,]+$/);
 });
+
+test("an anomaly reports only a metric that passed its own threshold", () => {
+  const days = [1, 1, 1, 1, 3].map((costUSD, i) => ({
+    date: "2024-02-0" + (i + 1),
+    costUSD,
+    tokens: i === 4 ? 9000 : 1000,
+    usageByModel: { a: { costUSD } },
+    tokensByModel: { a: i === 4 ? 9000 : 1000 },
+  }));
+  expect(anomalies(days)).toEqual([
+    { date: "2024-02-05", metric: "cost", ratio: 3, value: 3, topModel: "a" },
+  ]);
+});
+
+test("host series follow the picker's local-first order, so keys and colours agree", () => {
+  const local = { id: "l", name: "Local", local: true };
+  const remote = { id: "r", name: "Remote", local: false };
+  const hostOptions = [{ id: "all", name: "All" }, local, remote];
+  const panel = SpendPanel({
+    hostKey: "all",
+    providerKey: "all",
+    window: { isHourly: false },
+    daily: [{ date }],
+    stats: { hosts: [remote, local], dailyByHost: { [date]: { r: 2, l: 5 } } },
+    hostOptions,
+    hostSlot: (id: string) => hostOptions.findIndex((host) => host.id === id),
+    seriesColor: (slot: number) => "s" + slot,
+  });
+  expect(panel.series.keys).toEqual(["l", "r"]);
+  expect(panel.legend).toEqual([
+    { color: "s1", label: "Local" },
+    { color: "s2", label: "Remote" },
+  ]);
+});

@@ -73,9 +73,10 @@ export function headline(views, frontIndex) {
   const figure = state === "forecast" || (state === "percent-only" && !view.stale)
     ? formatFigure(usedPercent, "percent") : "?";
   if (state === "forecast") {
-    const caption = f.crossesAtMs !== null
-      ? `${label} runs out at ${view.crossing}, before it resets.`
-      : `${label} lands at ${formatPercent(f.projectedPercentAtReset)} by reset.`;
+    const caption =
+      f.crossesAtMs !== null
+        ? `${label} runs out at ${view.crossing}, before it resets.`
+        : `${label} lands at ${formatPercent(f.projectedPercentAtReset)} by reset.`;
     return { figure, caption };
   }
   const caption = {

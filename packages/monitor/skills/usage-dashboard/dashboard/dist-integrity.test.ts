@@ -475,3 +475,24 @@ test("tooltip keeps plain text in bounds and hides on exit or Escape", () => {
   expect(tip.hidden).toBe(true);
   root.unmounted();
 });
+
+test("refresh is inert while a request is in flight", () => {
+  expect(html).toMatch(
+    /<button\s+class="btn"\s+:disabled="store\.loading \|\| store\.refreshing"\s+@click="store\.refresh\(\)"/,
+  );
+});
+
+test("composition hides empty parts and keeps the 2px floor for small ones", () => {
+  expect(read("partials/panel-cache.html")).toContain(
+    'v-show="part.tokens > 0"',
+  );
+  expect(read("styles/panel-cache.css")).toMatch(
+    /\.cache-stack > i\s*\{[^}]*min-width:\s*2px/,
+  );
+});
+
+test("app boot survives blocked storage", () => {
+  expect(read("app.js")).toMatch(
+    /try\s*\{\s*storage = localStorage;?\s*\}\s*catch/,
+  );
+});

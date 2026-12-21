@@ -500,3 +500,40 @@ test("both CSV exports protect text, preserve numbers and escape delimiters", as
   expect(h.downloads[2].name).toBe("token-atlas-all-all-current-view-2026-01-10.json");
   expect(JSON.parse(await h.downloads[2].blob.text()).models).toHaveLength(7);
 });
+
+test("a provider pick hides projects it never touched and scopes their provider split", async () => {
+  const h = harness();
+  const zero = {
+    messages: 0,
+    sessions: 0,
+    toolCalls: 0,
+    tokens: 0,
+    costUSD: 0,
+  };
+  const both = {
+    name: "both",
+    path: "/both",
+    costUSD: 3,
+    models: [],
+    providers: {
+      claude: { ...zero, messages: 1, tokens: 10, costUSD: 1 },
+      codex: { ...zero, tokens: 20, costUSD: 2 },
+    },
+  };
+  const codexOnly = {
+    name: "codex",
+    path: "/codex",
+    costUSD: 2,
+    models: [],
+    providers: { claude: zero, codex: { ...zero, costUSD: 2 } },
+  };
+  await h.load({ ...payload(), projects: [both, codexOnly] });
+  expect(Object.isFrozen(h.s.stats)).toBe(true);
+  h.s.setProvider("claude");
+  expect(h.s.allProjects.map((p: any) => p.name)).toEqual(["both"]);
+  expect(h.s.allProjects[0]).toMatchObject({
+    costUSD: 1,
+    providers: { claude: both.providers.claude },
+  });
+  expect(Object.keys(h.s.allProjects[0].providers)).toEqual(["claude"]);
+});

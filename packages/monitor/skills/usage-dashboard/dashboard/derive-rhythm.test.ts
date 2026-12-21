@@ -132,3 +132,17 @@ test("late Sunday stays in the Monday week across New Year", () => {
   expect(last.cells[6]).toMatchObject({ date: "2027-01-03", future: false });
   expect(view.monthLabels.at(-1)).toEqual({ week: 25, label: "Jan" });
 });
+
+test("the calendar counts interactions, falling back to messages", () => {
+  const view = calendar(
+    {},
+    [
+      { date: "2026-12-20", messages: 6, interactions: 7 },
+      { date: "2026-12-19", messages: 4 },
+    ],
+    now,
+  );
+  const cells = view.weeks.flatMap((week: any) => week.cells);
+  expect(cells.find((cell: any) => cell.date === "2026-12-20").count).toBe(7);
+  expect(cells.find((cell: any) => cell.date === "2026-12-19").count).toBe(4);
+});

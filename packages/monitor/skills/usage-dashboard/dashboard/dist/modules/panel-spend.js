@@ -76,15 +76,19 @@ export function SpendPanel(store) {
     get series() {
       const rows = this.rows;
       return this.byHost
-        ? hostSeries(store.stats?.dailyByHost ?? {}, store.stats?.hosts ?? [], rows.map(row => row.date))
+        ? hostSeries(
+            store.stats?.dailyByHost ?? {},
+            store.hostOptions.slice(1),
+            rows.map((row) => row.date),
+          )
         : trendSeries(rows, this.mode, store.modelSlots.keys());
     },
     get legend() {
       return this.legendFor(this.series.keys);
     },
     legendFor(keys) {
-      const hosts = store.stats?.hosts ?? [];
       const byHost = this.byHost;
+      const hosts = byHost ? store.hostOptions.slice(1) : [];
       return keys.map(key => {
         if (key === "other") {
           if (byHost) return { color: store.seriesColor(0), label: (hosts.length - 6) + " more hosts" };
@@ -117,8 +121,7 @@ export function SpendPanel(store) {
         this.mode === "cost" ? formatUSD : formatTokens);
     },
     get previousLine() {
-      const previous = store.previous;
-      return previous ? this.drawTrend(previous).previousLine : "";
+      return this.trend.previousLine;
     },
     get title() {
       return (store.window.isHourly ? "Hourly " : "Daily ") + this.mode +

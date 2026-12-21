@@ -1,16 +1,8 @@
 import { formatDate, isTempPath, modelLabel, providerOf } from "./format.js";
+import { PANELS } from "./shell.js";
 
 const PREFS = "token-atlas:prefs:v1";
 const THEME = "token-atlas:theme:v1";
-const panels = [
-  "pulse",
-  "spend",
-  "cache",
-  "allocation",
-  "sessions",
-  "rhythm",
-  "system",
-];
 const ranges = ["24h", "7d", "30d", "90d", "all"];
 const providers = ["all", "claude", "codex", "opencode"];
 const hour = 3600000;
@@ -156,14 +148,7 @@ function hasWindow(store, offset) {
         if (row.timestampMs >= end) return false;
         const usage = filterUsage(row, store.providerKey);
         return usage.tokens > 0 || usage.costUSD > 0;
-      }) ||
-      (store.ledgerAvailable &&
-        (store.stats.ledger ?? []).some(
-          (row) =>
-            row.timestampMs < end &&
-            !isTempPath(row.projectPath) &&
-            matches(row.provider, store.providerKey),
-        ))
+      }) || ledgerRows(store, { fromMs: -Infinity, toMs: end }).length > 0
     );
   }
   return sliceDays(store, offset).some((row) => {
@@ -459,9 +444,11 @@ export function createStore(deps) {
             save(storage, this);
           }
         }
-        this.stats = data.daily
-          ? { ...data, daily: data.daily.map(normalizeDay) }
-          : data;
+        this.stats = Object.freeze(
+          data.daily
+            ? { ...data, daily: data.daily.map(normalizeDay) }
+            : { ...data },
+        );
         this.nowTick = deps.now();
         while (this.rangeOffset && !hasWindow(this, this.rangeOffset))
           this.rangeOffset--;
@@ -519,11 +506,11 @@ export function createStore(deps) {
 
     syncPanel() {
       const name = location.hash.replace(/^#/, "");
-      this.panel = panels.includes(name) ? name : "pulse";
+      this.panel = PANELS.includes(name) ? name : "pulse";
     },
 
     setPanel(name) {
-      if (!panels.includes(name)) return;
+      if (!PANELS.includes(name)) return;
       this.panel = name;
       if (location.hash.replace(/^#/, "") !== name) location.hash = name;
     },
@@ -650,10 +637,21 @@ export function createStore(deps) {
       const projects = this.stats?.projects ?? [];
       if (key === "all") return [...projects].sort(byCost);
       return projects
-        .filter((p) => p.providers?.[key])
+        .filter((p) => {
+          const usage = p.providers?.[key];
+          return (
+            usage &&
+            (usage.messages ||
+              usage.sessions ||
+              usage.toolCalls ||
+              usage.tokens ||
+              usage.costUSD)
+          );
+        })
         .map((p) => ({
           ...p,
           ...p.providers[key],
+          providers: { [key]: p.providers[key] },
           messageCount: p.providers[key].messages,
           models: (p.models ?? []).filter((model) => model.provider === key),
         }))
