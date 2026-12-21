@@ -26,9 +26,7 @@ const os = Bun.spawnSync(["uname", "-s"]).stdout.toString().trim();
 const arch = Bun.spawnSync(["uname", "-m"]).stdout.toString().trim();
 const target =
   os === "Darwin"
-    ? arch === "arm64"
-      ? "aarch64-apple-darwin"
-      : "x86_64-apple-darwin"
+    ? "aarch64-apple-darwin"
     : arch === "x86_64"
       ? "x86_64-unknown-linux-musl"
       : "aarch64-unknown-linux-musl";
@@ -42,6 +40,7 @@ afterEach(() => {
 
 function fixture(
   options: {
+    assetTarget?: string;
     wrongHash?: boolean;
     missing?: boolean;
     delay?: number;
@@ -50,6 +49,7 @@ function fixture(
     assetsDir?: string;
   } = {},
 ) {
+  const assetTarget = options.assetTarget ?? target;
   const version = options.version ?? "9.9.9";
   const root = mkdtempSync(join(tmpdir(), "cockpit-test-"));
   cleanups.push(() => rmSync(root, { recursive: true, force: true }));
@@ -81,10 +81,10 @@ function fixture(
       const path = new URL(request.url).pathname;
       if (options.assetsDir && path.startsWith(`/monitor-v${version}/`)) {
         const name = path.slice(`/monitor-v${version}/`.length);
-        if (name === `cockpit-${target}` || name === "SHA256SUMS")
+        if (name === `cockpit-${assetTarget}` || name === "SHA256SUMS")
           return new Response(Bun.file(join(options.assetsDir, name)));
       }
-      if (path === `/monitor-v${version}/cockpit-${target}`) {
+      if (path === `/monitor-v${version}/cockpit-${assetTarget}`) {
         assets++;
         const range = request.headers.get("range");
         ranges.push(range);
@@ -103,7 +103,7 @@ function fixture(
         const hash = options.wrongHash
           ? "0".repeat(64)
           : createHash("sha256").update(binary).digest("hex");
-        return new Response(`${hash}  cockpit-${target}\n`);
+        return new Response(`${hash}  cockpit-${assetTarget}\n`);
       }
       return new Response("missing", { status: 404 });
     },
@@ -269,6 +269,25 @@ test("Foreground failure", async () => {
   expect(result.stderr).toMatch(
     /^cockpit: binary for 9\.9\.9\/[^ ]+ unavailable \(download failed\); retry later or set COCKPIT_BIN\n$/,
   );
+});
+
+test("Intel Macs skip downloads and Rosetta selects Apple Silicon", async () => {
+  const f = fixture({ assetTarget: "aarch64-apple-darwin" });
+  const stubs = join(f.root, "stubs");
+  mkdirSync(stubs);
+  writeFileSync(join(stubs, "uname"), "#!/bin/sh\necho Darwin x86_64\n", {
+    mode: 0o755,
+  });
+  writeFileSync(join(stubs, "sysctl"), '#!/bin/sh\necho "$TRANSLATED"\n', {
+    mode: 0o755,
+  });
+  const PATH = `${stubs}:${process.env.PATH}`;
+  const intel = await f.run([], { PATH, TRANSLATED: "0" });
+  expect(intel.code).toBe(1);
+  expect(intel.stderr).toContain("COCKPIT_BIN");
+  expect(f.requests()).toBe(0);
+  expect((await f.run([], { PATH, TRANSLATED: "1" })).code).toBe(0);
+  expect(f.requests()).toBeGreaterThan(0);
 });
 
 test("Unsupported platform", async () => {
