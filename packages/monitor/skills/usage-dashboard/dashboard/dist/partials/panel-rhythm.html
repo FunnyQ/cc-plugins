@@ -1,1 +1,52 @@
-<section class="panel panel-rhythm"></section>
+<section class="panel panel-rhythm">
+  <article class="leaf ringed c7">
+    <h2>Weekday × hour
+      <span class="sub rhythm-note" v-if="rhythm.heat.rows.length && rhythm.heatNote">{{ rhythm.heatNote }}</span>
+    </h2>
+    <p class="sub" v-if="!rhythm.heat.rows.length">{{ rhythm.heatNote }}</p>
+    <template v-else>
+      <div class="scroll">
+        <div class="mx rhythm-hours">
+          <template v-for="row in rhythm.heat.rows" :key="row.day">
+            <span class="h">{{ row.day }}</span>
+            <i class="cell" v-for="cell in row.cells" :key="cell.hour"
+               :data-q="cell.q === -1 ? 'e' : cell.q"
+               :data-tip="rhythm.cellTip(cell)"></i>
+          </template>
+          <span class="rhythm-hour" v-for="hour in [0, 6, 12, 18]"
+                :style="{ gridColumn: hour + 2 }">{{ hour }}</span>
+        </div>
+      </div>
+      <div class="legend rhythm-legend">
+        less
+        <i class="cell rhythm-step" v-for="q in [0, 1, 2, 3, 4, 5]" :data-q="q"></i>
+        more
+      </div>
+    </template>
+  </article>
+  <article class="leaf c5">
+    <h2>Last 26 weeks</h2>
+    <div class="scroll">
+      <div class="rhythm-calendar">
+        <div class="mx rhythm-columns">
+          <span class="rhythm-month" v-for="month in rhythm.weeks.monthLabels"
+                :class="{ 'rhythm-month-end': month.week >= 24 }"
+                :style="{ gridColumn: month.week + 1 }">{{ month.label }}</span>
+        </div>
+        <div class="mx rhythm-columns">
+          <div class="mx" v-for="week in rhythm.weeks.weeks" :key="week.key">
+            <i class="cell rhythm-day" v-for="cell in week.cells" :key="cell.date"
+               :class="{ 'rhythm-future': cell.future }"
+               :data-q="cell.q === -1 ? 'e' : cell.q"
+               :data-tip="rhythm.dayTip(cell) || null"></i>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="legend rhythm-legend">
+      less
+      <i class="cell rhythm-step" v-for="q in [0, 1, 2, 3, 4, 5]" :data-q="q"></i>
+      more
+    </div>
+  </article>
+</section>

@@ -11,7 +11,7 @@
 >
 > **Depends on**: core/02, core/03
 > **Blocks**: finish/01
-> **Status**: todo
+> **Status**: done
 
 ## Goal
 
@@ -125,27 +125,27 @@ Under 900px wide both leaves span the full width; wrap each grid in `.scroll` so
 
 ## Acceptance criteria
 
-- [ ] `derive-rhythm.test.ts` exists and passes; it covers the sample above, an all-zero matrix, a `null` matrix, and a matrix with a short row.
-- [ ] `heatmap` returns 7 rows of 24 cells starting on Monday, with `level` in 0–1 and `q` from `quantize(level, 6)`.
-- [ ] `calendar` returns exactly 26 weeks of 7 cells ending in the week of `nowMs`, marks later dates `future`, and falls back from `activityDays` to the sum of `dailyHourCounts`; a test pins each of the three.
-- [ ] `headline` returns empty strings for a zero total and a `figure` of at most four characters otherwise.
-- [ ] `dist/modules/derive-rhythm.js` contains no `window.location`, `window.document`, `window.setTimeout`, `window.addEventListener`, `document.`, `Date.now`, `localStorage` or `fetch(` (a store field is named `window`, so a bare `window.` is allowed).
-- [ ] `dist/partials/panel-rhythm.html` has the root `<section class="panel panel-rhythm">`, no `v-scope`, and both leaf titles "Weekday × hour" and "Last 26 weeks".
-- [ ] `dist/styles/panel-rhythm.css` holds no colour literal (hex, `rgb()`/`rgba()` not wrapping a `var()`, `hsl()`, `oklch()`, `oklab()`, `lab()`, `lch()`), and `dist/partials/panel-rhythm.html` holds none in a `style="` attribute.
-- [ ] Every selector in `dist/styles/panel-rhythm.css` starts with a `.panel-rhythm` or `.rhythm-` class, so no shared shell class is redefined.
-- [ ] `derive-rhythm.test.ts` also builds `RhythmPanel(createStore(fakeDeps))` on a store that was never started (`stats` is `null`) and reads `figure`, `caption`, and every getter the partial binds (`heat`, `weeks`, `heatNote`, and the calls `cellTip` and `dayTip`): none throws.
-- [ ] (debrief) Open `docs/token-atlas-redesign/design/mock.html#rhythm` beside the built page on the Rhythm tab, in light and dark, at 1280 and 420 wide: leaves, cell size, legend and labels match, and nothing overflows the page.
+- [x] `derive-rhythm.test.ts` exists and passes; it covers the sample above, an all-zero matrix, a `null` matrix, and a matrix with a short row.
+- [x] `heatmap` returns 7 rows of 24 cells starting on Monday, with `level` in 0–1 and `q` from `quantize(level, 6)`.
+- [x] `calendar` returns exactly 26 weeks of 7 cells ending in the week of `nowMs`, marks later dates `future`, and falls back from `activityDays` to the sum of `dailyHourCounts`; a test pins each of the three.
+- [x] `headline` returns empty strings for a zero total and a `figure` of at most four characters otherwise.
+- [x] `dist/modules/derive-rhythm.js` contains no `window.location`, `window.document`, `window.setTimeout`, `window.addEventListener`, `document.`, `Date.now`, `localStorage` or `fetch(` (a store field is named `window`, so a bare `window.` is allowed).
+- [x] `dist/partials/panel-rhythm.html` has the root `<section class="panel panel-rhythm">`, no `v-scope`, and both leaf titles "Weekday × hour" and "Last 26 weeks".
+- [x] `dist/styles/panel-rhythm.css` holds no colour literal (hex, `rgb()`/`rgba()` not wrapping a `var()`, `hsl()`, `oklch()`, `oklab()`, `lab()`, `lch()`), and `dist/partials/panel-rhythm.html` holds none in a `style="` attribute.
+- [x] Every selector in `dist/styles/panel-rhythm.css` starts with a `.panel-rhythm` or `.rhythm-` class, so no shared shell class is redefined.
+- [x] `derive-rhythm.test.ts` also builds `RhythmPanel(createStore(fakeDeps))` on a store that was never started (`stats` is `null`) and reads `figure`, `caption`, and every getter the partial binds (`heat`, `weeks`, `heatNote`, and the calls `cellTip` and `dayTip`): none throws.
+- [x] (debrief) Open `docs/token-atlas-redesign/design/mock.html#rhythm` beside the built page on the Rhythm tab, in light and dark, at 1280 and 420 wide: leaves, cell size, legend and labels match, and nothing overflows the page.
 
 ## Verification
 
-- [ ] `bun test packages/monitor/skills/usage-dashboard/dashboard/` passes.
-- [ ] `bunx --bun tsc --noEmit` prints nothing.
-- [ ] `rg -n '\bwindow\.(location|document|setTimeout|addEventListener)|\bdocument\.|Date\.now|localStorage|\bfetch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-rhythm.js` prints nothing.
-- [ ] `rg -n 'v-scope' packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-rhythm.html` prints nothing.
-- [ ] `rg --pcre2 -n '(^|[^&\w])#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\(|oklab\(|\blab\(|\blch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-rhythm.css` prints nothing.
-- [ ] `rg --pcre2 -n '^\s*\.(?!panel-rhythm\b|rhythm-)[A-Za-z_-]' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-rhythm.css` prints nothing.
-- [ ] `rg --pcre2 -n 'style="[^"]*(#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\()' packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-rhythm.html` prints nothing.
-- [ ] `git status --short -- packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-rhythm.js packages/monitor/skills/usage-dashboard/dashboard/derive-rhythm.test.ts packages/monitor/skills/usage-dashboard/dashboard/dist/modules/panel-rhythm.js packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-rhythm.html packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-rhythm.css` lists all five paths.
+- [x] `bun test packages/monitor/skills/usage-dashboard/dashboard/` passes.
+- [x] `bunx --bun tsc --noEmit` prints nothing.
+- [x] `rg -n '\bwindow\.(location|document|setTimeout|addEventListener)|\bdocument\.|Date\.now|localStorage|\bfetch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-rhythm.js` prints nothing.
+- [x] `rg -n 'v-scope' packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-rhythm.html` prints nothing.
+- [x] `rg --pcre2 -n '(^|[^&\w])#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\(|oklab\(|\blab\(|\blch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-rhythm.css` prints nothing.
+- [x] `rg --pcre2 -n '^\s*\.(?!panel-rhythm\b|rhythm-)[A-Za-z_-]' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-rhythm.css` prints nothing.
+- [x] `rg --pcre2 -n 'style="[^"]*(#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\()' packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-rhythm.html` prints nothing.
+- [x] `git status --short -- packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-rhythm.js packages/monitor/skills/usage-dashboard/dashboard/derive-rhythm.test.ts packages/monitor/skills/usage-dashboard/dashboard/dist/modules/panel-rhythm.js packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-rhythm.html packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-rhythm.css` lists all five paths.
 
 ## Eval rubric
 

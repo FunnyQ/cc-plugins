@@ -1,0 +1,55 @@
+.rhythm-note {
+  margin-left: 8px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.rhythm-hours {
+  grid-template-columns: 34px repeat(24, minmax(14px, 1fr));
+  min-width: 440px;
+}
+
+.rhythm-hour {
+  font: 500 11px var(--f-num);
+  text-align: center;
+  color: var(--ink-2);
+}
+
+.rhythm-calendar {
+  min-width: 260px;
+}
+
+.rhythm-columns {
+  grid-template-columns: repeat(26, minmax(0, 1fr));
+}
+
+.rhythm-month {
+  font-size: 11px;
+  color: var(--ink-2);
+  margin-bottom: 2px;
+}
+
+.rhythm-month-end {
+  justify-self: end;
+}
+
+.rhythm-day {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.rhythm-future {
+  visibility: hidden;
+}
+
+.rhythm-legend {
+  align-items: center;
+  gap: 6px;
+}
+
+.rhythm-step {
+  width: 22px;
+  height: 12px;
+}
