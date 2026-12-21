@@ -141,6 +141,20 @@ test("empty store, preferences, theme and hash ownership", async () => {
   s.stop();
 });
 
+test("a pseudo-host pick is URL-encoded and round-trips through preferences", async () => {
+  const h = harness();
+  const id = "unattributed:a,b";
+  const data = { hosts: [...hosts, { id, local: false }] };
+  await h.load(data);
+  const pick = h.s.setHost(id);
+  expect(h.urls()).toEqual([stats, stats + "?host=unattributed%3Aa%2Cb"]);
+  h.requests[1].reply(data);
+  await pick;
+  const saved = JSON.parse(h.storage.get(prefs)!);
+  expect(saved.hostKey).toBe(id);
+  expect(harness(saved).s.hostKey).toBe(id);
+});
+
 test("saved picks are validated on the all-host payload", async () => {
   for (const listed of [true, false]) {
     const h = harness({ hostKey: hosts[0].id, providerKey: "claude", rangeKey: "30d" });

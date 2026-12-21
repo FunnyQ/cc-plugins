@@ -10,7 +10,7 @@
 >
 > **Depends on**: panels/01, panels/02, panels/03, panels/04, panels/05, panels/06, panels/07
 > **Blocks**: finish/02
-> **Status**: todo
+> **Status**: done
 
 ## Goal
 
@@ -112,25 +112,25 @@ This suite needs the binary at `packages/monitor/cockpit-rs/target/release/cockp
 
 ## Acceptance criteria
 
-- [ ] Each of the 22 tests of `dashboard-app.test.ts` has a named counterpart, and the mapping is in the final reply.
-- [ ] None of these exists: `dist/modules/dashboard-app.js`, `dashboard-utils.js`, `bloom-tracker.js`, `hero-motion-settler.js`, `dist/partials/dashboard.html`, `dist/partials/dashboard/`, the 12 old sheets, `dist/vendor/chart.umd.js`, `dist/assets/`, `dist/fonts/fraunces-variable.woff2`, `dashboard-app.test.ts`, `contract/bloom-selector.test.ts`.
-- [ ] `packages/monitor/skills/usage-dashboard/dashboard/dist/vendor/chart.umd.js` does not exist, and `packages/monitor/skills/usage-dashboard/dashboard/dist/vendor` holds exactly `petite-vue.es.js`.
-- [ ] `dist-integrity.test.ts` reads every `.html`, `.js`, and `.css` file under `dist/` outside `dist/vendor/`, and fails when a file is added under `dist/` that nothing references.
-- [ ] `dist-integrity.test.ts` asserts that `dist/fonts/` holds exactly the two new fonts and that `dist/assets` is absent.
-- [ ] `http.contract.test.ts` differs from before only in the two paths of the "is never gzipped" loop.
-- [ ] No file outside the list in "Files to create / modify" is changed.
-- [ ] No text under `dist/` names `chart.umd`, `dashboard-app`, or `bloom`.
+- [x] Each of the 22 tests of `dashboard-app.test.ts` has a named counterpart, and the mapping is in the final reply.
+- [x] None of these exists: `dist/modules/dashboard-app.js`, `dashboard-utils.js`, `bloom-tracker.js`, `hero-motion-settler.js`, `dist/partials/dashboard.html`, `dist/partials/dashboard/`, the 12 old sheets, `dist/vendor/chart.umd.js`, `dist/assets/`, `dist/fonts/fraunces-variable.woff2`, `dashboard-app.test.ts`, `contract/bloom-selector.test.ts`.
+- [x] `packages/monitor/skills/usage-dashboard/dashboard/dist/vendor/chart.umd.js` does not exist, and `packages/monitor/skills/usage-dashboard/dashboard/dist/vendor` holds exactly `petite-vue.es.js`.
+- [x] `dist-integrity.test.ts` reads every `.html`, `.js`, and `.css` file under `dist/` outside `dist/vendor/`, and fails when a file is added under `dist/` that nothing references.
+- [x] `dist-integrity.test.ts` asserts that `dist/fonts/` holds exactly the two new fonts and that `dist/assets` is absent.
+- [x] `http.contract.test.ts` differs from before only in the two paths of the "is never gzipped" loop.
+- [x] No file outside the list in "Files to create / modify" is changed.
+- [x] No text under `dist/` names `chart.umd`, `dashboard-app`, or `bloom`.
 
 ## Verification
 
-- [ ] `bun test packages/monitor/skills/usage-dashboard/dashboard/` passes.
-- [ ] `cargo build --release --manifest-path packages/monitor/cockpit-rs/Cargo.toml` succeeds, then `env -u COCKPIT_BIN bun test packages/monitor/skills/usage-dashboard/contract/` passes.
-- [ ] `test ! -e packages/monitor/skills/usage-dashboard/dashboard/dist/vendor/chart.umd.js` exits 0, and `ls packages/monitor/skills/usage-dashboard/dashboard/dist/vendor` prints exactly `petite-vue.es.js`.
-- [ ] `bunx --bun tsc --noEmit` prints nothing.
-- [ ] `rg -n "chart.umd|dashboard-app|bloom" packages/monitor/skills/usage-dashboard/dashboard/dist` prints nothing.
-- [ ] `ls packages/monitor/skills/usage-dashboard/dashboard/dist/fonts` prints exactly `archivo-latin.woff2` and `jetbrains-mono-latin.woff2`, and `test ! -e packages/monitor/skills/usage-dashboard/dashboard/dist/assets && test ! -e packages/monitor/skills/usage-dashboard/dashboard/dist/partials/dashboard && test ! -e packages/monitor/skills/usage-dashboard/dashboard/dashboard-app.test.ts && test ! -e packages/monitor/skills/usage-dashboard/contract/bloom-selector.test.ts` exits 0.
-- [ ] `git diff --stat -- packages/monitor/skills/usage-dashboard/contract/http.contract.test.ts` shows 2 insertions and 2 deletions.
-- [ ] `git diff --cached --quiet -- packages/monitor/skills/usage-dashboard` exits 0.
+- [x] `bun test packages/monitor/skills/usage-dashboard/dashboard/` passes.
+- [x] `cargo build --release --manifest-path packages/monitor/cockpit-rs/Cargo.toml` succeeds, then `env -u COCKPIT_BIN bun test packages/monitor/skills/usage-dashboard/contract/` passes.
+- [x] `test ! -e packages/monitor/skills/usage-dashboard/dashboard/dist/vendor/chart.umd.js` exits 0, and `ls packages/monitor/skills/usage-dashboard/dashboard/dist/vendor` prints exactly `petite-vue.es.js`.
+- [x] `bunx --bun tsc --noEmit` prints nothing.
+- [x] `rg -n "chart.umd|dashboard-app|bloom" packages/monitor/skills/usage-dashboard/dashboard/dist` prints nothing.
+- [x] `ls packages/monitor/skills/usage-dashboard/dashboard/dist/fonts` prints exactly `archivo-latin.woff2` and `jetbrains-mono-latin.woff2`, and `test ! -e packages/monitor/skills/usage-dashboard/dashboard/dist/assets && test ! -e packages/monitor/skills/usage-dashboard/dashboard/dist/partials/dashboard && test ! -e packages/monitor/skills/usage-dashboard/dashboard/dashboard-app.test.ts && test ! -e packages/monitor/skills/usage-dashboard/contract/bloom-selector.test.ts` exits 0.
+- [x] `git diff --stat -- packages/monitor/skills/usage-dashboard/contract/http.contract.test.ts` shows 2 insertions and 2 deletions.
+- [x] `git diff --cached --quiet -- packages/monitor/skills/usage-dashboard` exits 0.
 
 ## Eval rubric
 

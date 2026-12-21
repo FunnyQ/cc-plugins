@@ -1,5 +1,12 @@
+import { Glob } from "bun";
 import { expect, test, mock } from "bun:test";
-import { readFileSync, statSync, realpathSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 
 const dist = join(import.meta.dir, "dist");
@@ -19,16 +26,10 @@ const { createStore } = await load("store");
 const html = read("partials/shell.html");
 const index = read("index.html");
 
-test("shell references resolve inside dist or to shell IDs", () => {
-  const refs: string[] = [];
-  for (const file of [
-    "index.html",
-    "app.js",
-    "partials/shell.html",
-    "modules/shell.js",
-    "styles/tokens.css",
-    "styles/shell.css",
-  ]) {
+function references() {
+  const refs: { file: string; url: string }[] = [];
+  for (const file of new Glob("**/*.{html,js,css}").scanSync(dist)) {
+    if (file.startsWith("vendor/")) continue;
     const source = read(file);
     const paths = [
       ...source.matchAll(/\b(?:href|src)\s*=\s*["']([^"']+)["']/g),
@@ -40,23 +41,45 @@ test("shell references resolve inside dist or to shell IDs", () => {
     const urls = paths.map((m) => m[1] ?? m[2] ?? m[3]!);
     for (const m of source.matchAll(/data-partial=["']([^"']+)["']/g))
       urls.push("/partials/" + m[1] + ".html");
-    for (const url of urls) {
-      refs.push(url);
-      if (url.startsWith("data:")) continue;
-      if (url.startsWith("#")) {
-        expect(html).toContain('id="' + url.slice(1) + '"');
-        continue;
-      }
-      const path = realpathSync(
-        url.startsWith("/")
-          ? resolve(dist, url.slice(1))
-          : resolve(dist, dirname(file), url),
-      );
-      expect(path.startsWith(dist + sep)).toBe(true);
-      expect(statSync(path).isFile()).toBe(true);
-    }
+    for (const url of urls) refs.push({ file, url });
   }
-  expect(refs).toContain("/partials/shell.html");
+  return refs;
+}
+
+const refs = references();
+const targets = new Set(
+  refs
+    .filter(({ url }) => !url.startsWith("data:") && !url.startsWith("#"))
+    .map(({ file, url }) =>
+      url.startsWith("/")
+        ? resolve(dist, url.slice(1))
+        : resolve(dist, dirname(file), url),
+    ),
+);
+
+test("dist references resolve inside dist or to shell IDs", () => {
+  for (const { url } of refs) {
+    if (url.startsWith("#")) expect(html).toContain('id="' + url.slice(1) + '"');
+  }
+  for (const file of targets) {
+    const path = realpathSync(file);
+    expect(path.startsWith(dist + sep)).toBe(true);
+    expect(statSync(path).isFile()).toBe(true);
+  }
+  expect(refs.map(({ url }) => url)).toContain("/partials/shell.html");
+  expect(refs).toContainEqual({ file: "app.js", url: "/vendor/petite-vue.es.js" });
+});
+
+test("every non-vendor file except index.html is referenced", () => {
+  const orphans = [...new Glob("**/*").scanSync({ cwd: dist, dot: true })]
+    .filter(
+      (file) =>
+        file !== "index.html" &&
+        !file.startsWith("vendor/") &&
+        !targets.has(join(dist, file)),
+    )
+    .sort();
+  expect(orphans).toEqual([]);
 });
 
 test("ordered styles, mount scope, host picker, tabs and slots", () => {
@@ -121,6 +144,11 @@ const palette = {
   q5: ["#473212", "#EDD493"],
 };
 test("both palettes, panel hues, spacing and fonts", () => {
+  expect(readdirSync(join(dist, "fonts")).sort()).toEqual([
+    "archivo-latin.woff2",
+    "jetbrains-mono-latin.woff2",
+  ]);
+  expect(existsSync(join(dist, "assets"))).toBe(false);
   const css = read("styles/tokens.css");
   function values(block: string) {
     return Object.fromEntries(
