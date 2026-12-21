@@ -1,4 +1,5 @@
-name: Cockpit release
+name: Cockpit Linux assets
+run-name: Cockpit Linux ${{ inputs.tag || github.ref_name }}
 
 on:
   push:
@@ -11,49 +12,28 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  tag:
-    runs-on: ubuntu-latest
-    outputs:
-      TAG: ${{ steps.tag.outputs.TAG }}
-    steps:
-      - id: tag
-        env:
-          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
-        run: |
-          [[ "$TAG" == monitor-v* && "$TAG" != *$'\n'* ]] || exit 1
-          echo "TAG=$TAG" >> "$GITHUB_OUTPUT"
-
   build:
-    needs: tag
-    runs-on: ${{ matrix.runner }}
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Apple's linker adds the ad-hoc signature required by arm64 macOS.
-          - runner: macos-latest
-            target: aarch64-apple-darwin
-            flags: ""
-          - runner: macos-latest
-            target: x86_64-apple-darwin
-            flags: ""
-          - runner: ubuntu-latest
-            target: x86_64-unknown-linux-musl
-            flags: "--zig"
-          - runner: ubuntu-latest
-            target: aarch64-unknown-linux-musl
-            flags: "--zig"
+        target: [x86_64-unknown-linux-musl, aarch64-unknown-linux-musl]
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
+      - name: Validate tag
+        run: '[[ "$TAG" =~ ^monitor-v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
       - uses: actions/checkout@v4
+        id: source
         with:
-          ref: ${{ needs.tag.outputs.TAG }}
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
       # The shim requests plugin.json's version, so mismatched tags produce unreachable assets.
       - name: Verify release version
-        env:
-          TAG: ${{ needs.tag.outputs.TAG }}
         run: |
           python3 - <<'PYTHON'
           import json, os, tomllib
@@ -69,40 +49,16 @@ jobs:
         with:
           targets: ${{ matrix.target }}
       - uses: mlugg/setup-zig@v2
-        if: runner.os == 'Linux'
       # Prebuilt binary; cargo install compiled it from source in each Linux job.
       - uses: taiki-e/install-action@v2
-        if: runner.os == 'Linux'
         with:
           tool: cargo-zigbuild
       - name: Build asset
         env:
           TARGET: ${{ matrix.target }}
-          FLAGS: ${{ matrix.flags }}
-        run: packages/monitor/cockpit-rs/scripts/build-release.sh "$TARGET" dist $FLAGS
+        run: packages/monitor/cockpit-rs/scripts/build-release.sh "$TARGET" dist --zig
       - uses: actions/upload-artifact@v4
         with:
-          name: cockpit-${{ matrix.target }}
+          name: cockpit-${{ matrix.target }}-${{ steps.source.outputs.commit }}
           path: dist/cockpit-${{ matrix.target }}
           if-no-files-found: error
-
-  release:
-    needs: [tag, build]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.tag.outputs.TAG }}
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: cockpit-*
-          path: dist
-          merge-multiple: true
-      - run: packages/monitor/cockpit-rs/scripts/build-release.sh --sums dist
-      - name: Publish assets
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.tag.outputs.TAG }}
-        run: |
-          gh release view "$TAG" || gh release create "$TAG" --title "$TAG" --notes "cockpit binaries for $TAG" --verify-tag
-          gh release upload "$TAG" dist/cockpit-* dist/SHA256SUMS --clobber
