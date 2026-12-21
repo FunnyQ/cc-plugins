@@ -120,3 +120,49 @@ test("hidden sessions bindings are safe before the first response", () => {
   expect(panel.hasMore).toBe(false);
   expect(panel.hiddenCount).toBe(0);
 });
+
+test("preview overrides a pin temporarily, including sessions without a recorded cost", () => {
+  const ledger = [row(1, 20), row(2, 4), row(3, null)];
+  const opened: string[] = [];
+  const panel = SessionsPanel({
+    ledger, window: { fromMs: 0, toMs: 5 }, slotOf: () => 0, seriesColor: () => "",
+    canOpenLedgerRow: (r: { id: string }) => r.id === ledger[1].id,
+    openLedgerInCockpit: (r: { id: string }) => opened.push(r.id),
+  });
+  const chart = panel.chart;
+  expect(panel.selection(chart)[0].title).toBe("Highest cost");
+  expect(panel.marker(chart)[0].id).toBe(ledger[0].id);
+  panel.toggle(ledger[1].id);
+  expect(panel.selection(chart)[0].title).toBe("Pinned session");
+  panel.open(panel.selection(chart)[0]);
+  panel.preview = ledger[2].id;
+  expect(panel.marker(chart)).toEqual([]);
+  expect(panel.selection(chart)[0].cost).toBe("n/a");
+  panel.open(panel.selection(chart)[0]);
+  expect(opened).toEqual([ledger[1].id]);
+  panel.preview = null;
+  expect(panel.marker(chart)[0].id).toBe(ledger[1].id);
+  panel.toggle(ledger[1].id);
+  expect(panel.selection(chart)[0].id).toBe(ledger[0].id);
+});
+
+test("search, tools order and paging apply to the same matches", () => {
+  const ledger = Array.from({ length: 60 }, (_, i) => ({ ...row(i, i), toolCalls: 60 - i }));
+  const panel = SessionsPanel({ ledger, canOpenLedgerRow: () => false });
+  panel.setSort("tools");
+  expect(panel.rows[0].id).toBe(ledger[0].id);
+  expect(panel.nextCount).toBe(50);
+  panel.showMore();
+  expect(panel.nextCount).toBe(5);
+  panel.search(" PROJECT5 ");
+  expect(panel.matches).toHaveLength(11);
+  expect(panel.rows).toHaveLength(5);
+  expect(panel.hiddenCount).toBe(6);
+  panel.search("claude:m27");
+  expect(panel.matches).toEqual([ledger[27]]);
+  panel.search("claude:31");
+  expect(panel.matches).toEqual([ledger[31]]);
+  panel.search("absent");
+  expect(panel.rows).toEqual([]);
+  expect(panel.hasMore).toBe(false);
+});

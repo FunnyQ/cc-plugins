@@ -57,7 +57,7 @@ test("headline takes the earliest tied hourly sum and the single peak weekday", 
   counts[4][6] = 4;
   counts[5][6] = 4;
   expect(headline(heatmap(counts))).toEqual({
-    figure: "06h", caption: "Busiest around 06:00 on Wednesdays.",
+    figure: "06h", caption: "Peak hour 06:00. Busiest slot Wednesday 18:00.",
   });
 });
 
@@ -110,7 +110,7 @@ test("cold store bindings and tooltips are safe before start", () => {
   expect(panel.caption).toBe("");
   expect(panel.heat.rows).toEqual([]);
   expect(panel.heatNote).toBe("Hourly detail is kept for this machine only.");
-  expect(panel.cellTip({ day: "Tue", hour: 14, count: 8 })).toBe("Tue 14:00 · 8 messages");
+  expect(panel.cellTip({ day: "Tue", hour: 14, count: 8 })).toBe("Tue 14:00 · 8 interactions");
   const days = panel.weeks.weeks[25].cells;
   expect(panel.dayTip(days[0])).toBe("2026-12-21 · 0 interactions");
   expect(panel.dayTip(days[1])).toBe("");
@@ -145,4 +145,42 @@ test("the calendar counts interactions, falling back to messages", () => {
   const cells = view.weeks.flatMap((week: any) => week.cells);
   expect(cells.find((cell: any) => cell.date === "2026-12-20").count).toBe(7);
   expect(cells.find((cell: any) => cell.date === "2026-12-19").count).toBe(4);
+});
+
+test("hour profile switches from a range sum to the inspected weekday and restores a pin", () => {
+  const counts = matrix();
+  counts[1][8] = 10;
+  counts[2][8] = 9;
+  counts[2][9] = 15;
+  const panel = RhythmPanel({ heatmapMatrix: counts, rangeKey: "7d" });
+  const heat = panel.heat;
+  expect(panel.hourView(heat)).toMatchObject({ label: "Peak · 08:00", count: 19, total: 34 });
+  panel.shiftHour(heat, 1);
+  expect(panel.hourView(heat).label).toBe("Mon 09:00");
+  panel.pinHour(8);
+  panel.hoverHour = 33;
+  expect(panel.hourView(heat)).toMatchObject({ label: "Tue 09:00", count: 15, total: 24 });
+  panel.hoverHour = null;
+  expect(panel.hourView(heat)).toMatchObject({ label: "Mon 08:00", total: 10 });
+  panel.shiftHour(heat, -1);
+  expect(panel.hourView(heat).count).toBe(0);
+  panel.move({ key: "Escape" }, false);
+  expect(panel.hourView(heat).count).toBe(19);
+});
+
+test("day profile follows the selected week without stepping into future dates", () => {
+  const panel = RhythmPanel({ nowTick: now, stats: { activityDays: [
+    { date: "2026-12-19", interactions: 4 }, { date: "2026-12-20", interactions: 3 },
+    { date: "2026-12-21", interactions: 1 }, { date: "2026-12-22", interactions: 10 },
+  ] } });
+  const calendar = panel.weeks;
+  expect(panel.dayView(calendar)).toMatchObject({ date: "2026-12-21", total: 1, last: true });
+  panel.shiftDate(calendar, 1);
+  expect(panel.pinnedDate).toBeNull();
+  panel.shiftDate(calendar, -1);
+  expect(panel.dayView(calendar)).toMatchObject({ date: "2026-12-20", count: 3, total: 7 });
+  panel.hoverDate = "2026-12-19";
+  expect(panel.dayView(calendar).count).toBe(4);
+  panel.move({ key: "Escape" }, true);
+  expect(panel.dayView(calendar).last).toBe(true);
 });

@@ -1,52 +1,98 @@
 <section class="panel panel-rhythm">
-  <article class="leaf ringed c7">
-    <h2>Weekday × hour
-      <span class="sub rhythm-note" v-if="rhythm.heat.rows.length && rhythm.heatNote">{{ rhythm.heatNote }}</span>
-    </h2>
-    <p class="sub" v-if="!rhythm.heat.rows.length">{{ rhythm.heatNote }}</p>
-    <template v-else>
-      <div class="scroll">
-        <div class="mx rhythm-hours">
-          <div class="group-contents" v-for="row in rhythm.heat.rows" :key="row.day">
-            <span class="h">{{ row.day }}</span>
-            <i class="cell" v-for="cell in row.cells" :key="cell.hour"
-               :data-q="cell.q === -1 ? 'e' : cell.q"
-               :data-tip="rhythm.cellTip(cell)"></i>
+  <article class="leaf ringed rhythm-sheet" v-for="heat in [rhythm.heat]">
+    <div class="rhythm-map">
+      <header>
+        <h2>Weekday × hour</h2>
+        <span class="sub">{{ store.window.label }} · {{ store.window.isHourly ? 'This machine' : 'All providers' }}</span>
+      </header>
+      <p v-if="!heat.rows.length" class="sub">{{ rhythm.heatNote }}</p>
+      <template v-else>
+        <div class="rhythm-hours" role="group" aria-label="Hourly activity by weekday. Use arrow keys to explore."
+          @keydown="rhythm.move($event, false)"
+          @pointerleave="rhythm.hoverHour = null" @focusout="rhythm.hoverHour = null">
+          <div class="group-contents" v-for="(row, i) in heat.rows" :key="row.day">
+            <span class="rhythm-label">{{ row.day }}</span>
+            <button class="cell" v-for="cell in row.cells" :key="cell.hour"
+              :data-q="cell.q === -1 ? 'e' : cell.q" :aria-label="rhythm.cellTip(cell)"
+              :aria-pressed="rhythm.pinnedHour === i * 24 + cell.hour"
+              :tabindex="(rhythm.pinnedHour ?? 0) === i * 24 + cell.hour ? 0 : -1"
+              @focus="rhythm.hoverHour = i * 24 + cell.hour"
+              @pointerenter="rhythm.hoverHour = i * 24 + cell.hour"
+              @click="rhythm.pinHour(i * 24 + cell.hour)"></button>
           </div>
-          <span class="rhythm-hour" v-for="hour in [0, 6, 12, 18]"
-                :style="{ gridColumn: hour + 2 }">{{ hour }}</span>
+          <span class="rhythm-hour" v-for="hour in [0, 4, 8, 12, 16, 20]"
+            :style="{ gridColumn: hour + 2 }">{{ hour }}</span>
         </div>
-      </div>
-      <div class="legend rhythm-legend">
-        less
-        <i class="cell rhythm-step" v-for="q in [0, 1, 2, 3, 4, 5]" :data-q="q"></i>
-        more
-      </div>
-    </template>
-  </article>
-  <article class="leaf c5">
-    <h2>Last 26 weeks</h2>
-    <div class="scroll">
-      <div class="rhythm-calendar">
-        <div class="mx rhythm-columns">
-          <span class="rhythm-month" v-for="month in rhythm.weeks.monthLabels"
-                :class="{ 'rhythm-month-end': month.week >= 24 }"
-                :style="{ gridColumn: month.week + 1 }">{{ month.label }}</span>
-        </div>
-        <div class="mx rhythm-columns">
-          <div class="mx" v-for="week in rhythm.weeks.weeks" :key="week.key">
-            <i class="cell rhythm-day" v-for="cell in week.cells" :key="cell.date"
-               :class="{ 'rhythm-future': cell.future }"
-               :data-q="cell.q === -1 ? 'e' : cell.q"
-               :data-tip="rhythm.dayTip(cell) || null"></i>
-          </div>
-        </div>
-      </div>
+        <footer>
+          <span>Less</span>
+          <i class="cell" v-for="q in [0, 1, 2, 3, 4, 5]" :data-q="q"></i>
+          <span>More</span>
+          <button v-if="rhythm.pinnedHour !== null" @click="rhythm.pinHour(null)">Unpin ×</button>
+          <span v-else>Select to pin</span>
+        </footer>
+      </template>
     </div>
-    <div class="legend rhythm-legend">
-      less
-      <i class="cell rhythm-step" v-for="q in [0, 1, 2, 3, 4, 5]" :data-q="q"></i>
-      more
+    <div class="rhythm-profile" v-for="view in (heat.rows.length ? [rhythm.hourView(heat)] : [])">
+      <div class="rhythm-heading">
+        <h3>{{ view.label }}</h3>
+        <div class="rhythm-arrows">
+          <button class="btn" aria-label="Previous hour" @click="rhythm.shiftHour(heat, -1)">‹</button>
+          <button class="btn" aria-label="Next hour" @click="rhythm.shiftHour(heat, 1)">›</button>
+        </div>
+      </div>
+      <div><strong>{{ view.count.toLocaleString() }}</strong> {{ view.unit }}</div>
+      <div class="rhythm-bars" aria-hidden="true">
+        <div v-for="bar in view.bars" :data-active="bar.active"><i :style="{ height: bar.height }"></i></div>
+      </div>
+      <div class="rhythm-scale"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
+      <div class="rhythm-total"><span>{{ view.scope }}</span><b>{{ view.total.toLocaleString() }}</b></div>
+    </div>
+  </article>
+
+  <article class="leaf rhythm-sheet" v-for="calendar in [rhythm.weeks]">
+    <div class="rhythm-map">
+      <header><h2>Last 26 weeks</h2><span class="sub">All providers</span></header>
+      <div class="rhythm-calendar" role="group" aria-label="Daily interactions. Use arrow keys to explore."
+        @keydown="rhythm.move($event, true)"
+        @pointerleave="rhythm.hoverDate = null" @focusout="rhythm.hoverDate = null">
+        <div class="rhythm-labels">
+          <span class="rhythm-label" v-for="name in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']">{{ name }}</span>
+        </div>
+        <div class="rhythm-week" v-for="week in calendar.weeks" :key="week.key">
+          <button class="cell" v-for="cell in week.cells" :key="cell.date"
+            :disabled="cell.future" :data-q="cell.q === -1 ? 'e' : cell.q"
+            :aria-label="rhythm.dayTip(cell)" :aria-pressed="cell.date === rhythm.pinnedDate"
+            :tabindex="cell.date === (rhythm.pinnedDate ?? calendar.weeks[0].key) ? 0 : -1"
+            @focus="rhythm.hoverDate = cell.date" @pointerenter="rhythm.hoverDate = cell.date"
+            @click="rhythm.pinDate(cell.date)"></button>
+        </div>
+        <span class="rhythm-month" v-for="month in calendar.monthLabels"
+          :class="{ 'rhythm-month-end': month.week >= 24 }"
+          :style="{ gridColumn: month.week + 2 }">{{ month.label }}</span>
+      </div>
+      <footer>
+        <span>Less</span>
+        <i class="cell" v-for="q in [0, 1, 2, 3, 4, 5]" :data-q="q"></i>
+        <span>More</span>
+        <button v-if="rhythm.pinnedDate" @click="rhythm.pinDate(null)">Unpin ×</button>
+        <span v-else>Select to pin</span>
+      </footer>
+    </div>
+    <div class="rhythm-profile" v-for="view in [rhythm.dayView(calendar)]">
+      <div class="rhythm-heading">
+        <h3>{{ view.label }}</h3>
+        <div class="rhythm-arrows">
+          <button class="btn" aria-label="Previous day" :disabled="view.first" @click="rhythm.shiftDate(calendar, -1)">‹</button>
+          <button class="btn" aria-label="Next day" :disabled="view.last" @click="rhythm.shiftDate(calendar, 1)">›</button>
+        </div>
+      </div>
+      <div><strong>{{ view.count.toLocaleString() }}</strong> interactions</div>
+      <div class="rhythm-bars rhythm-days" aria-hidden="true">
+        <div v-for="bar in view.bars" :data-active="bar.active" :data-future="bar.future">
+          <i :style="{ height: bar.height }"></i><span>{{ bar.label }}</span>
+        </div>
+      </div>
+      <div class="rhythm-total"><span>Week total</span><b>{{ view.total.toLocaleString() }}</b></div>
     </div>
   </article>
 </section>

@@ -1,107 +1,293 @@
-.panel-allocation .allocation-cost {
-  grid-column: 1 / -1;
+.panel-allocation article {
+  align-self: stretch;
+  padding-inline: 20px;
   overflow-wrap: anywhere;
 }
-
+.panel-allocation header,
+.allocation-tools,
+.allocation-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.panel-allocation header {
+  flex-wrap: wrap;
+  padding-left: 26px;
+  min-height: 24px;
+  margin-bottom: 12px;
+}
+.panel-allocation h2 {
+  margin: 0;
+}
+.allocation-period {
+  font: 500 11px var(--f-num);
+  color: var(--ink-2);
+  letter-spacing: normal;
+  text-transform: none;
+}
+.allocation-tools {
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.allocation-tools input {
+  flex: 1 1 100px;
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+}
+.allocation-tools input::placeholder {
+  color: var(--ink-2);
+}
 .panel-allocation .allocation-matrix {
   display: table;
+  table-layout: fixed;
   border-collapse: separate;
   border-spacing: 2px;
 }
-
+.allocation-matrix tr > :first-child {
+  width: 30%;
+}
+.allocation-matrix tr > :last-child {
+  width: 68px;
+}
+.allocation-count {
+  display: block;
+  color: var(--ink);
+  font: 900 clamp(22px, 3vw, 38px)/1.1 var(--f-ui);
+  letter-spacing: -.04em;
+}
+.allocation-matrix thead th {
+  vertical-align: bottom;
+  padding: 0 0 5px;
+}
+.allocation-matrix .col {
+  display: block;
+  margin: auto;
+  height: 112px;
+  padding: 4px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  text-transform: none;
+  letter-spacing: normal;
+  border-radius: 3px;
+}
+.allocation-matrix .col:hover,
+.allocation-matrix .col[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--leaf);
+}
 .allocation-matrix tbody :is(td, th) {
   padding: 0;
   border: 0;
   vertical-align: middle;
 }
-
-.allocation-matrix tr > :first-child {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  background: var(--leaf);
-  padding-inline: 6px;
-  max-width: 150px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .allocation-matrix tbody th {
   font: inherit;
   text-transform: none;
   letter-spacing: normal;
-}
-
-.allocation-matrix tr[aria-selected="true"] th {
-  box-shadow: inset 3px 0 var(--ink);
-  font-weight: 700;
-}
-
-.allocation-matrix thead th:not(:first-child, :last-child) {
-  min-width: 32px;
-  padding-inline: 0;
-}
-
-.allocation-matrix .col {
-  margin-inline: auto;
-  height: 136px;
   overflow: hidden;
   text-overflow: ellipsis;
-  text-transform: none;
-  letter-spacing: normal;
 }
-
-.allocation-ramp {
+.allocation-matrix tbody button {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 3px 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  outline-offset: -2px;
+}
+.allocation-matrix tr[aria-selected="true"] :is(th, .n) {
+  background: var(--ink);
+  color: var(--leaf);
+  font-weight: 700;
+}
+.allocation-matrix tbody td.n {
+  padding-right: 4px;
+}
+.allocation-matrix .cell {
+  height: 25px;
+}
+.allocation-matrix:has([data-ranked="true"]) td[data-ranked="false"] .cell {
+  opacity: .4;
+}
+.allocation-map .legend, .allocation-ramp {
   display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.allocation-ramp {
   gap: 2px;
 }
-
 .allocation-ramp i {
-  width: 18px;
-  height: 14px;
+  width: 14px;
+  height: 12px;
 }
-
-.allocation-detail {
-  overflow-wrap: anywhere;
+.allocation-hint {
+  margin-left: auto;
 }
-
 .allocation-summary {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
-  margin-top: 10px;
+  gap: 10px;
+  font-size: 13px;
 }
-
 .allocation-path {
-  font: 12px/1.5 var(--f-num);
+  font: 11px/1.4 var(--f-num);
   color: var(--ink-2);
 }
-
+.allocation-summary .kv {
+  gap: 4px;
+}
 .allocation-summary .kv > :nth-child(even) {
   text-align: right;
   font-family: var(--f-num);
 }
-
-.allocation-line {
+.allocation-stack {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin-bottom: 5px;
+  height: 14px;
+  margin-bottom: 8px;
+  border-radius: 2px;
+  overflow: hidden;
 }
-
+.allocation-providers [data-provider] {
+  background: var(--s3);
+}
+.allocation-providers [data-provider="claude"] {
+  background: var(--s2);
+}
+.allocation-providers [data-provider="codex"] {
+  background: var(--s1);
+}
+.allocation-line {
+  padding-block: 2px;
+  font-size: 12px;
+}
 .allocation-line span:first-child {
   flex: 1;
 }
-
 .allocation-line span + span {
   font-family: var(--f-num);
 }
-
-.allocation-share {
-  min-width: 100px;
-  width: 20%;
+.allocation-line .sub {
+  width: 5ch;
+  text-align: right;
 }
-
+.allocation-models {
+  border-top: 1px dashed var(--rule);
+  padding-top: 6px;
+  max-height: 158px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.allocation-line[data-ranked="true"], .allocation-line:hover, .allocation-cost tbody tr:hover {
+  background: color-mix(in oklab, var(--ink) 7%, transparent);
+}
+.panel-allocation .allocation-cost {
+  grid-column: 1/-1;
+}
+.allocation-cost small {
+  display: none;
+}
+.allocation-share {
+  width: 25%;
+}
+.allocation-meter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.allocation-meter .bar {
+  flex: 1;
+  height: 9px;
+}
+.allocation-meter span {
+  min-width: 5ch;
+}
 .allocation-cost > p {
+  font-size: 12px;
   margin-top: 10px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .allocation-matrix .cell {
+    transition: background-color .2s, opacity .18s;
+  }
+  .allocation-stack i {
+    transition: width .25s ease-out;
+  }
+}
+@media (max-width: 1199px) {
+  .panel-allocation article {
+    padding-inline: 14px;
+  }
+}
+@media (max-width: 900px) {
+  .panel-allocation article {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 630px) {
+  .panel-allocation header {
+    padding-left: 22px;
+  }
+  .allocation-matrix .col {
+    padding-inline: 2px;
+    padding-block: 0;
+    font-size: 10px;
+    height: 103px;
+  }
+  .allocation-matrix tr > :last-child {
+    width: 48px;
+  }
+  .allocation-matrix tbody, .allocation-matrix thead th {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  .allocation-matrix tbody button {
+    padding-inline: 1px;
+  }
+  .allocation-tools .seg button {
+    padding-inline: 7px;
+    font-size: 12px;
+  }
+  .allocation-hint {
+    margin-left: 0;
+  }
+  .allocation-cost .scroll table {
+    min-width: 0;
+  }
+  .allocation-cost thead {
+    display: none;
+  }
+  .allocation-cost tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-top: 1px solid var(--rule);
+    padding-block: 7px;
+  }
+  .allocation-cost td {
+    width: auto;
+    padding: 3px 0;
+    font-size: 12px;
+    text-align: left;
+    border: 0;
+  }
+  .allocation-cost td:first-child {
+    grid-column: 1/-1;
+  }
+  .allocation-meter {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 2px;
+  }
+  .allocation-meter .bar {
+    flex: none;
+    height: 5px;
+  }
+  .allocation-cost small {
+    display: block;
+    color: var(--ink-2);
+    font: 11px var(--f-ui);
+  }
 }

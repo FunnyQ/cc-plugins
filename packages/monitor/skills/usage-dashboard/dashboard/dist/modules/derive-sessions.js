@@ -23,6 +23,7 @@ export function sortLedger(rows, key) {
     const newest = b.timestampMs - a.timestampMs;
     if (key === "cost")
       return (b.costUSD ?? -Infinity) - (a.costUSD ?? -Infinity) || newest;
+    if (key === "tools") return (b.toolCalls ?? 0) - (a.toolCalls ?? 0) || newest;
     if (key === "tokens") return b.tokens - a.tokens || newest;
     return newest;
   });

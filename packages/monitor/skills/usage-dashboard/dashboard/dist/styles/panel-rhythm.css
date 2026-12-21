@@ -1,55 +1,227 @@
-.rhythm-note {
-  margin-left: 8px;
-  font-weight: 500;
-  text-transform: none;
-  letter-spacing: normal;
+.rhythm-sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 26px;
+  padding-inline: 22px;
 }
-
+.rhythm-map header, .rhythm-map footer, .rhythm-total, .rhythm-scale {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.rhythm-map header {
+  margin: 2px 0 15px 24px;
+}
+.rhythm-map h2 {
+  margin: 0;
+}
+.rhythm-hours, .rhythm-calendar, .rhythm-week, .rhythm-labels {
+  display: grid;
+  gap: 3px;
+  grid-auto-rows: 22px;
+}
 .rhythm-hours {
-  grid-template-columns: 34px repeat(24, minmax(14px, 1fr));
-  min-width: 440px;
+  grid-template-columns: 30px repeat(24, minmax(0, 1fr));
 }
-
-.rhythm-hour {
-  font: 500 11px var(--f-num);
-  text-align: center;
-  color: var(--ink-2);
-}
-
 .rhythm-calendar {
-  min-width: 260px;
+  grid-template-columns: 30px repeat(26, minmax(0, 1fr));
+  grid-template-rows: auto 22px;
 }
-
-.rhythm-columns {
-  grid-template-columns: repeat(26, minmax(0, 1fr));
-}
-
-.rhythm-month {
-  font-size: 11px;
+.rhythm-label, .rhythm-hour, .rhythm-month, .rhythm-scale, .rhythm-days span {
   color: var(--ink-2);
-  margin-bottom: 2px;
+  font: 500 11px var(--f-num);
+  align-self: center;
 }
-
+.rhythm-hour {
+  justify-self: center;
+}
 .rhythm-month-end {
   justify-self: end;
 }
-
-.rhythm-day {
-  width: 100%;
-  height: auto;
-  aspect-ratio: 1;
+.rhythm-map button {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  font: inherit;
 }
-
-.rhythm-future {
+.rhythm-map button:disabled {
   visibility: hidden;
 }
-
-.rhythm-legend {
-  align-items: center;
-  gap: 6px;
+.rhythm-map button.cell:is(:focus-visible, :hover, [aria-pressed="true"]) {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+  z-index: 1;
 }
-
-.rhythm-step {
-  width: 22px;
-  height: 12px;
+.rhythm-map footer {
+  justify-content: flex-start;
+  gap: 3px;
+  color: var(--ink-2);
+  margin-top: 6px;
+}
+.rhythm-map footer .cell {
+  width: 16px;
+  height: 11px;
+  pointer-events: none;
+}
+.rhythm-map footer :last-child {
+  margin-left: auto;
+}
+.rhythm-map footer button {
+  background: transparent;
+  text-decoration: underline;
+  color: var(--ink);
+}
+.rhythm-profile {
+  border-left: 1px dashed var(--ink-2);
+  padding-left: 26px;
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.rhythm-profile h3 {
+  font: 700 13px var(--f-num);
+}
+.rhythm-heading, .rhythm-arrows {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.rhythm-heading {
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.rhythm-arrows .btn {
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 19px;
+}
+.rhythm-scale {
+  width: 100%;
+}
+.rhythm-profile strong {
+  font: 900 36px/1.1 var(--f-ui);
+  letter-spacing: -.04em;
+  color: var(--ink);
+  margin-right: 4px;
+}
+.rhythm-bars {
+  display: flex;
+  gap: 3px;
+  margin: 14px 0 4px;
+  flex: 1;
+  min-height: 60px;
+}
+.rhythm-bars > div {
+  position: relative;
+  flex: 1;
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
+  border-radius: 2px;
+}
+.rhythm-bars i {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  background: var(--q3);
+  border-radius: 2px;
+}
+.rhythm-bars [data-active="true"] i {
+  background: var(--q5);
+}
+.rhythm-bars [data-active="true"] {
+  outline: 1px solid var(--ink);
+  outline-offset: 1px;
+}
+.rhythm-days {
+  gap: 7px;
+  margin-bottom: 20px;
+}
+.rhythm-days span {
+  position: absolute;
+  top: calc(100% + 4px);
+  width: 100%;
+  text-align: center;
+}
+.rhythm-days [data-future="true"] {
+  background: none;
+  opacity: .45;
+}
+.rhythm-total {
+  padding-top: 9px;
+  border-top: 1px solid var(--rule);
+  margin-top: 12px;
+}
+.rhythm-total b {
+  color: var(--ink);
+  font: 700 14px var(--f-num);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rhythm-bars i {
+    transition: height .18s ease-out;
+  }
+}
+@media (max-width: 1150px) {
+  .rhythm-sheet {
+    gap: 16px;
+    padding-inline: 16px;
+  }
+  .rhythm-profile {
+    padding-left: 16px;
+  }
+}
+@media (max-width: 850px) {
+  .rhythm-sheet {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .rhythm-profile {
+    border: none;
+    border-top: 1px dashed var(--rule);
+    padding: 10px 0 0;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+  .rhythm-heading {
+    grid-column: 1/-1;
+  }
+  .rhythm-profile h3 {
+    font-size: 12px;
+    margin: 0;
+  }
+  .rhythm-profile strong {
+    font-size: 22px;
+  }
+  .rhythm-profile .rhythm-bars, .rhythm-total, .rhythm-scale {
+    grid-column: 1/-1;
+  }
+  .rhythm-bars {
+    margin-top: 8px;
+    min-height: 46px;
+  }
+}
+@media (max-width: 630px) {
+  .rhythm-sheet {
+    padding-inline: 12px;
+  }
+  .rhythm-hours, .rhythm-calendar, .rhythm-week, .rhythm-labels {
+    gap: 1px;
+  }
+  .rhythm-map header, .rhythm-map footer, .rhythm-profile {
+    font-size: 11px;
+  }
+  .rhythm-map footer .cell {
+    width: 10px;
+  }
+  .rhythm-hour, .rhythm-month {
+    font-size: 10px;
+  }
+  .rhythm-profile h3 {
+    font-size: 11px;
+  }
 }

@@ -42,6 +42,26 @@ export function healthStatus(source) {
   return statuses.has(source.status) ? source.status : "unknown";
 }
 
+export function sourceGroup(source) {
+  const status = healthStatus(source);
+  if (status === "ok") return "ready";
+  if (status === "missing" && /^optional\b/i.test(source.note ?? "")) return "optional";
+  return "review";
+}
+
+export function priceCoverage(models) {
+  if (!Number.isFinite(models?.priced)) return null;
+  // Bundled prices are included in priced. Fallback prices are separate.
+  const { priced, default: bundled = 0, fallback = 0 } = models;
+  const total = priced + fallback;
+  const groups = [
+    { key: "custom", label: "Live / override", count: priced - bundled },
+    { key: "default", label: "Default", count: bundled },
+    { key: "fallback", label: "Fallback", count: fallback },
+  ];
+  return { total, priced, groups };
+}
+
 const countLabels = [
   ["claudeTranscriptFiles", "Claude transcripts"],
   ["codexSessionFiles", "Codex session files"],
@@ -86,7 +106,15 @@ export function headline(hosts, dataHealth, nowMs) {
   if (dataHealth?.rollupSchemaNewer != null)
     return { figure: "!", caption: "Rollup database is newer than this build." };
   const count = hosts.filter((host) => hostState(host, nowMs) !== "ok").length;
-  if (!count) return { figure: "OK", caption: "Every source answered." };
+  if (!count) {
+    const review = dataHealth?.sources?.filter(source => sourceGroup(source) === "review").length ?? 0;
+    if (review) return {
+      figure: "!", caption: review === 1 ? "One source needs review." : review + " sources need review.",
+    };
+    return hosts.length
+      ? { figure: "OK", caption: "All listed hosts are up to date." }
+      : { figure: "", caption: "No host status reported." };
+  }
   return {
     figure: formatFigure(count, "count"),
     caption: `${count} of ${hosts.length} hosts need a look.`,

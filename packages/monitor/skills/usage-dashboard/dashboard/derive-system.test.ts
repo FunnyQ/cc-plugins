@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 const modules: string = "./dist/modules/";
 const {
   headline, healthCounts, healthStatus, hostState, hostSyncLabel, hostTitle,
-  isHostStale, pricingBasis,
+  isHostStale, pricingBasis, priceCoverage, sourceGroup,
 } = await import(modules + "derive-system.js");
 const { SystemPanel } = await import(modules + "panel-system.js");
 const { createStore } = await import(modules + "store.js");
@@ -101,7 +101,7 @@ test("pricing combines the live and override flags independently", () => {
 });
 
 test("headline counts troubled hosts unless the rollup is newer", () => {
-  expect(headline([], undefined, 0)).toEqual({ figure: "OK", caption: "Every source answered." });
+  expect(headline([], undefined, 0)).toEqual({ figure: "", caption: "No host status reported." });
   for (const n of [0, 3, 12, 10000]) {
     const hosts = [local, ...Array(n).fill(remote)];
     const result = headline(hosts, null, 16 * minute);
@@ -121,8 +121,8 @@ test("hidden panel is safe before start, on older servers and during host switch
   const store = createStore(fakeDeps);
   const panel = SystemPanel(store);
   function checkEmpty() {
-    expect(panel.figure).toBe("OK");
-    expect(panel.caption).toBe("Every source answered.");
+    expect(panel.figure).toBe("");
+    expect(panel.caption).toBe("No host status reported.");
     expect(panel.hosts).toEqual([]);
     expect(panel.sources).toEqual([]);
     expect(panel.counts).toEqual(healthCounts({}));
@@ -164,4 +164,33 @@ test("the board figure is the plain count of hosts needing a look", () => {
     lastSuccessMs: null,
   }));
   expect(headline(stale, null, 0).figure).toBe("12");
+});
+
+test("missing optional files are separate from unreadable or required sources", () => {
+  const sources = [
+    { status: "ok" }, { status: "missing", note: "optional root storage" },
+    { status: "missing", note: "required" }, { status: "unreadable", note: "optional" },
+    { status: "empty" }, { status: "future" },
+  ];
+  expect(sources.map(sourceGroup)).toEqual(["ready", "optional", "review", "review", "review", "review"]);
+  const panel = SystemPanel({ stats: { hosts: [local], dataHealth: { sources } } });
+  expect(panel.health.filters.map((item: { count: number }) => item.count)).toEqual([6, 4, 1, 1]);
+  expect(panel.health.visible[0].note).toBe("required");
+  expect(panel.caption).toBe("4 sources need review.");
+  panel.filter = "optional";
+  expect(panel.health.visible).toHaveLength(1);
+  panel.filter = "review";
+  expect(panel.health.visible).toHaveLength(4);
+  expect(headline([local], { sources: sources.slice(0, 2) }, 0).caption).toBe("All listed hosts are up to date.");
+  expect(panel.modified(null)).toBe("—");
+  expect(panel.modified("bad")).toBe("bad");
+  expect(panel.modified("2026-10-01T09:08:07")).toBe("2026-10-01 09:08");
+});
+
+test("matched rates include defaults once and exclude fallback models", () => {
+  expect(priceCoverage(null)).toBeNull();
+  expect(priceCoverage({ default: 13, fallback: 4 })).toBeNull();
+  const result = priceCoverage({ priced: 43, default: 13, fallback: 4 });
+  expect(result.total).toBe(47);
+  expect(result.groups.map((g: { count: number }) => g.count)).toEqual([30, 13, 4]);
 });

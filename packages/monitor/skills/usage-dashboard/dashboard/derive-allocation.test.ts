@@ -148,3 +148,41 @@ test("pricing includes overrides and fallback models", () => {
   expect(panel.pricingNote).toBe("OpenRouter prices + your overrides");
   expect(panel.fallbackModels).toEqual(["m1"]);
 });
+
+test("ranking a model promotes projects before folding and keeps row shares separate", () => {
+  const peers = Array.from({ length: 10 }, (_, i) => project("peer-" + i, model("m1", 12)));
+  const specialist = project("specialist", model("m2", 3), model("m9", 1));
+  const panel = AllocationPanel({
+    allProjects: [...peers, specialist], modelSlots: new Map([["m1", 1], ["m2", 2]]),
+  });
+  expect(panel.matrix.rows.at(-1).key).toBe("other");
+  panel.rank("m2");
+  const grid = panel.matrix;
+  expect(grid.rows[0]).toMatchObject({ key: specialist.path, costUSD: 4, rankedCost: 3 });
+  expect(grid.cells[1]).toMatchObject({ fraction: 0.75, share: 3 / 124 });
+  expect(grid.cells[1].tip).toContain("75% of row");
+  panel.rank("other");
+  expect(panel.matrix.rows[0].rankedCost).toBe(1);
+  panel.rank("other");
+  expect(panel.matrix.rows[0].key).toBe(peers[0].path);
+});
+
+test("search scopes project detail without losing a previous selection", () => {
+  const panel = AllocationPanel({ allProjects: [a, b], modelSlots: new Map() });
+  panel.pick(b.path);
+  panel.query = " /P/A ";
+  expect(panel.detail.path).toBe(a.path);
+  expect(panel.matrix.rows).toHaveLength(1);
+  panel.query = "absent";
+  expect(panel.detail).toBeNull();
+  expect(panel.matrix.cells).toEqual([]);
+  panel.query = "";
+  expect(panel.detail.path).toBe(b.path);
+});
+
+test("token ordering preserves cost shares", () => {
+  const panel = AllocationPanel({ byModel: [model("first", 3), { ...model("second", 1), inputTokens: 99 }] });
+  expect(panel.modelRows[0].model).toBe("first");
+  panel.sortBy = "tokens";
+  expect(panel.modelRows[0]).toMatchObject({ model: "second", share: 0.25 });
+});

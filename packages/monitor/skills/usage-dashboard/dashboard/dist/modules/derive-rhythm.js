@@ -74,19 +74,22 @@ export function headline(heat) {
   if (!heat.total) return { figure: "", caption: "" };
   const hours = Array(24).fill(0);
   let peak = 0;
-  let weekday;
+  let weekday, peakHour;
   for (const [index, row] of heat.rows.entries()) {
     for (const cell of row.cells) {
       hours[cell.hour] += cell.count;
       if (cell.count > peak) {
         peak = cell.count;
         weekday = weekdays[index];
+        peakHour = cell.hour;
       }
     }
   }
   const hour = String(hours.indexOf(Math.max(...hours))).padStart(2, "0");
   return {
     figure: `${hour}h`,
-    caption: `Busiest around ${hour}:00 on ${weekday}s.`,
+    caption: peakHour === Number(hour)
+      ? `Busiest around ${hour}:00 on ${weekday}s.`
+      : `Peak hour ${hour}:00. Busiest slot ${weekday} ${String(peakHour).padStart(2, "0")}:00.`,
   };
 }

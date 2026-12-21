@@ -1,88 +1,108 @@
 <section class="panel panel-system">
-  <article class="leaf ringed">
-    <h2>Hosts</h2>
-    <div v-if="system.hosts.length" class="chips">
-      <button
-        v-for="host in system.hosts"
-        :key="host.id"
-        type="button"
-        class="btn chip click system-host"
-        :aria-pressed="host.picked"
-        :data-state="host.state"
-        :data-tip="host.title"
-        :title="host.title"
-        @click="store.setHost(host.id)"
-      >
-        <b><i class="dot system-dot"></i>{{ host.name }}</b>
-        <span :class="host.state === 'error' ? 'warn' : 'sub'">{{ host.state === 'stale' ? 'stale · ' : '' }}{{ host.label }}</span>
+  <article class="leaf system-alert" v-if="system.rollupNewer" role="alert">
+    <div class="stamp flow">Newer rollup</div>
+    <p>The rollup database is newer than this build. Update monitor and restart the dashboard.</p>
+  </article>
+
+  <article class="leaf ringed c5 system-hosts">
+    <header>
+      <h2>Hosts</h2>
+      <button v-if="store.hostKey !== 'all'" class="btn" @click="store.setHost('all')">All hosts</button>
+      <span v-else-if="system.hosts.length" class="num sub">{{ system.hostCount }} / {{ system.hosts.length }} current</span>
+    </header>
+    <div v-if="system.hosts.length" class="system-network">
+      <button v-for="host in system.hosts" :key="host.id" type="button" class="system-host"
+        :aria-pressed="host.picked" :data-state="host.state" :data-tip="host.title" :title="host.title"
+        @click="store.setHost(host.picked ? 'all' : host.id)">
+        <svg viewBox="0 0 32 32" width="32" height="32" stroke="currentColor" fill="none" stroke-width="1.7"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="5" width="26" height="18" rx="3"/>
+          <path d="M11 28H21M16 23V28"/>
+          <path v-if="host.state === 'ok'" d="M7 15H11L14 10L18 18L21 13H25"/>
+          <path v-else d="M16 10V15M16 18V18.5"/>
+        </svg>
+        <span><b>{{ host.name }}</b><span class="sub">{{ host.label }}</span></span>
+        <span class="system-status" :data-status="host.state">{{ host.state }}</span>
       </button>
     </div>
     <p v-else class="sub">This server reports no host list.</p>
   </article>
 
-  <article class="leaf c6">
-    <h2>Data health</h2>
-    <div class="scroll">
-      <table>
+  <article class="leaf c7 system-pricing">
+    <header>
+      <h2>Pricing</h2>
+      <button type="button" class="btn system-refresh"
+        title="Fetch latest pricing from OpenRouter and save it to your override file"
+        :disabled="store.pricingRefreshing" @click="store.refreshPricing()">
+        {{ store.pricingRefreshing ? 'Refreshing…' : 'Refresh pricing' }}
+      </button>
+    </header>
+    <div v-for="coverage in [system.coverage].filter(Boolean)">
+      <div class="system-coverage">
+        <strong>{{ coverage.priced }}<span> / {{ coverage.total }}</span></strong>
+        <span>models with matched rates</span>
+      </div>
+      <div class="system-meter" aria-hidden="true">
+        <i v-for="group in coverage.groups" :data-kind="group.key" :style="{ flexGrow: group.count }"
+          :data-dim="system.highlight !== null && system.highlight !== group.key"></i>
+      </div>
+      <div class="system-legend">
+        <span v-for="group in coverage.groups" @pointerenter="system.highlight = group.key" @pointerleave="system.highlight = null">
+          <i class="sw" :data-kind="group.key"></i>{{ group.label }} <b class="num">{{ group.count }}</b>
+        </span>
+      </div>
+    </div>
+    <div class="system-basis">
+      <span>{{ system.pricing.label }}</span>
+      <span class="system-status" v-if="system.pricing.rows.length" :data-status="system.pricing.state">
+        {{ system.pricing.state === 'fallback' ? 'fallback in use' : 'priced' }}
+      </span>
+    </div>
+    <details class="system-details" v-if="system.pricing.rows.length">
+      <summary>{{ system.pricing.fallbackModels.length ? 'Rates and fallback models' : 'Rate sources' }}</summary>
+      <div class="kv" v-for="row in system.pricing.rows" :key="row.label">
+        <span class="sub">{{ row.label }}</span><span class="num">{{ row.value }}</span>
+      </div>
+      <div class="system-models" v-if="system.pricing.fallbackModels.length">
+        <span v-for="model in system.pricing.fallbackModels" :key="model" class="chip">{{ model }}</span>
+      </div>
+    </details>
+    <p class="warn" v-if="system.pricing.warning">{{ system.pricing.warning }}</p>
+    <p class="warn" v-if="store.pricingError" role="alert">{{ store.pricingError }}</p>
+  </article>
+
+  <article class="leaf system-health">
+    <header>
+      <h2>Data health</h2>
+      <details class="system-details system-counts" v-if="store.stats?.dataHealth?.counts">
+        <summary>File &amp; record counts</summary>
+        <div class="kv" v-for="count in system.counts" :key="count.label">
+          <span class="sub">{{ count.label }}</span><b class="num">{{ count.value.toLocaleString() }}</b>
+        </div>
+      </details>
+    </header>
+    <div v-for="health in [system.health]">
+      <div class="system-filters" role="group" aria-label="Filter data sources">
+        <button v-for="item in health.filters" :key="item.key" :aria-pressed="system.filter === item.key"
+          :data-group="item.key" :data-attention="item.key === 'review' && item.count > 0" @click="system.filter = item.key">
+          {{ item.label }} <b class="num">{{ item.count }}</b>
+        </button>
+      </div>
+      <table v-if="health.visible.length">
         <thead>
-          <tr>
-            <th>Source</th>
-            <th>Path</th>
-            <th>Status</th>
-            <th>Modified</th>
-            <th>Note</th>
-          </tr>
+          <tr><th>Source</th><th>Status</th><th>Path</th><th>Modified · local</th><th>Note</th></tr>
         </thead>
         <tbody>
-          <tr v-for="source in system.sources" :key="source.path">
-            <td>{{ source.name }}</td>
-            <td class="num">{{ source.path }}</td>
-            <td><span class="badge system-status" :data-status="source.status">{{ source.status }}</span></td>
-            <td>{{ source.modifiedAt ?? '—' }}</td>
-            <td>{{ source.note }}</td>
+          <tr v-for="source in health.visible" :key="source.path" :data-group="source.group">
+            <td><b>{{ source.name }}</b></td>
+            <td><span class="system-status" :data-status="source.status">{{ source.status }}</span></td>
+            <td class="num system-path">{{ source.path }}</td>
+            <td class="num system-time" :title="source.modifiedAt">{{ system.modified(source.modifiedAt) }}</td>
+            <td class="sub">{{ source.note }}</td>
           </tr>
         </tbody>
       </table>
+      <p v-else class="sub">{{ !system.sources.length ? 'No source information reported.' : system.filter === 'review' ? 'No sources need review.' : 'No sources in this group.' }}</p>
     </div>
-    <div class="system-rows">
-      <div class="kv" v-for="count in system.counts" :key="count.label">
-        <span class="sub">{{ count.label }}</span>
-        <span class="num">{{ count.value }}</span>
-      </div>
-    </div>
-    <div v-if="system.rollupNewer" role="alert">
-      <div class="stamp flow">Newer rollup</div>
-      <p class="sub system-note">Rollup database is newer than this monitor build — update monitor and restart the dashboard.</p>
-    </div>
-  </article>
-
-  <article class="leaf c6">
-    <h2>Pricing</h2>
-    <p>
-      {{ system.pricing.label }}
-      <span class="badge system-status" :data-status="system.pricing.state">
-        {{ system.pricing.state === 'fallback' ? 'fallback in use' : 'priced' }}
-      </span>
-    </p>
-    <div class="system-rows" v-if="system.pricing.rows.length">
-      <div class="kv" v-for="row in system.pricing.rows" :key="row.label">
-        <span class="sub">{{ row.label }}</span>
-        <span class="num">{{ row.value }}</span>
-      </div>
-    </div>
-    <div class="chips system-note" v-if="system.pricing.fallbackModels.length">
-      <span class="chip system-model" v-for="model in system.pricing.fallbackModels" :key="model">{{ model }}</span>
-    </div>
-    <p class="warn system-note" v-if="system.pricing.warning">{{ system.pricing.warning }}</p>
-    <button
-      type="button"
-      class="btn system-refresh"
-      title="Fetch latest pricing from OpenRouter and save it to your override file"
-      :disabled="store.pricingRefreshing"
-      @click="store.refreshPricing()"
-    >
-      {{ store.pricingRefreshing ? 'Refreshing…' : 'Refresh pricing' }}
-    </button>
-    <p class="warn system-note" v-if="store.pricingError" role="alert">{{ store.pricingError }}</p>
   </article>
 </section>
