@@ -11,7 +11,7 @@
 >
 > **Depends on**: core/02, core/03
 > **Blocks**: finish/01
-> **Status**: todo
+> **Status**: done
 
 ## Goal
 
@@ -148,30 +148,30 @@ Every selector starts with a `.panel-allocation` or `.allocation-` class. No col
 
 ## Acceptance criteria
 
-- [ ] `matrix` with 23 projects, 9 costed models, 6 slot keys, and `maxRows` 10 returns 11 rows (the last keyed `"other"`, labelled "13 more") and 7 columns (the last keyed `"other"`, labelled "3 more"), and the cells sum to the sum of every project's model costs.
-- [ ] `matrix` omits a slot model with no cost, adds no fold row or column when nothing folds, gives the largest cell `level` 1, and returns empty arrays with no `NaN` for empty input or all-zero costs.
-- [ ] `modelTable` orders by cost, passes `isExternal` through, and its shares sum to 1 (or are all 0 when the total cost is 0).
-- [ ] `projectDetail` returns the provider split ordered by cost with shares against the project cost, and `null` for `null`.
-- [ ] `headline` returns a `figure` of at most four characters and one sentence, and two empty strings for empty input.
-- [ ] The partial has no `v-scope`, its select iterates `store.allProjects`, and the matrix leaf prints "All history".
-- [ ] The derive file touches no `window.location`, `window.document`, `window.setTimeout`, `window.addEventListener`, `document.`, `Date.now`, `localStorage`, or `fetch(`.
-- [ ] The sheet and the partial's `style` attributes hold no colour literal, and every class it defines starts with `panel-allocation` or `allocation-`.
-- [ ] Every selector in the sheet starts with a `.panel-allocation` or `.allocation-` class, so no shared shell class is redefined.
-- [ ] `derive-allocation.test.ts` builds `AllocationPanel(createStore(fakeDeps))` on a store that was never started (`stats` is `null`) and reads `figure`, `caption`, and every getter the partial binds (`matrix`, `modelRows`, `effectivePath`, `detail`, `pricingNote`, `fallbackModels`): none throws.
-- [ ] `derive-allocation.test.ts` drives `AllocationPanel` on a stub store whose `allProjects` it can swap: after `pick("/p/b")`, `effectivePath` and `detail` follow `/p/b`; when `allProjects` is swapped for a list without `/p/b` (a provider change), `effectivePath` and `detail` fall back to the first project; when `allProjects` is swapped back to a list holding `/p/b` (another refresh), `effectivePath` is `/p/b` again with no second `pick`; with an empty `allProjects`, `effectivePath` and `detail` are `null`.
-- [ ] (debrief) Open `docs/token-atlas-redesign/design/mock.html#allocation` beside the built panel, in light and dark themes, at 1280 and 420 wide: leaves, matrix cells, legend, detail leaf, and model table match the mock.
+- [x] `matrix` with 23 projects, 9 costed models, 6 slot keys, and `maxRows` 10 returns 11 rows (the last keyed `"other"`, labelled "13 more") and 7 columns (the last keyed `"other"`, labelled "3 more"), and the cells sum to the sum of every project's model costs.
+- [x] `matrix` omits a slot model with no cost, adds no fold row or column when nothing folds, gives the largest cell `level` 1, and returns empty arrays with no `NaN` for empty input or all-zero costs.
+- [x] `modelTable` orders by cost, passes `isExternal` through, and its shares sum to 1 (or are all 0 when the total cost is 0).
+- [x] `projectDetail` returns the provider split ordered by cost with shares against the project cost, and `null` for `null`.
+- [x] `headline` returns a `figure` of at most four characters and one sentence, and two empty strings for empty input.
+- [x] The partial has no `v-scope`, its select iterates `store.allProjects`, and the matrix leaf prints "All history".
+- [x] The derive file touches no `window.location`, `window.document`, `window.setTimeout`, `window.addEventListener`, `document.`, `Date.now`, `localStorage`, or `fetch(`.
+- [x] The sheet and the partial's `style` attributes hold no colour literal, and every class it defines starts with `panel-allocation` or `allocation-`.
+- [x] Every selector in the sheet starts with a `.panel-allocation` or `.allocation-` class, so no shared shell class is redefined.
+- [x] `derive-allocation.test.ts` builds `AllocationPanel(createStore(fakeDeps))` on a store that was never started (`stats` is `null`) and reads `figure`, `caption`, and every getter the partial binds (`matrix`, `modelRows`, `effectivePath`, `detail`, `pricingNote`, `fallbackModels`): none throws.
+- [x] `derive-allocation.test.ts` drives `AllocationPanel` on a stub store whose `allProjects` it can swap: after `pick("/p/b")`, `effectivePath` and `detail` follow `/p/b`; when `allProjects` is swapped for a list without `/p/b` (a provider change), `effectivePath` and `detail` fall back to the first project; when `allProjects` is swapped back to a list holding `/p/b` (another refresh), `effectivePath` is `/p/b` again with no second `pick`; with an empty `allProjects`, `effectivePath` and `detail` are `null`.
+- [x] (debrief) Open `docs/token-atlas-redesign/design/mock.html#allocation` beside the built panel, in light and dark themes, at 1280 and 420 wide: leaves, matrix cells, legend, detail leaf, and model table match the mock.
 
 ## Verification
 
-- [ ] `bun test packages/monitor/skills/usage-dashboard/dashboard/` passes, including `derive-allocation.test.ts`.
-- [ ] `bunx --bun tsc --noEmit` prints nothing.
-- [ ] `rg -n "v-scope" packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-allocation.html` prints nothing.
-- [ ] `rg -n '\bwindow\.(location|document|setTimeout|addEventListener)|\bdocument\.|Date\.now|localStorage|\bfetch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-allocation.js` prints nothing.
-- [ ] `rg --pcre2 -n '(^|[^&\w])#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\(|oklab\(|\blab\(|\blch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-allocation.css` prints nothing.
-- [ ] `rg --pcre2 -n '^\s*\.(?!panel-allocation\b|allocation-)[A-Za-z_-]' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-allocation.css` prints nothing.
-- [ ] `rg --pcre2 -n 'style="[^"]*(#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\()' packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-allocation.html` prints nothing.
-- [ ] `git status --short -- packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-allocation.js packages/monitor/skills/usage-dashboard/dashboard/derive-allocation.test.ts packages/monitor/skills/usage-dashboard/dashboard/dist/modules/panel-allocation.js packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-allocation.html packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-allocation.css` lists all five paths.
-- [ ] (debrief) With the dashboard served on real data, the matrix stays legible with 23 projects and 9 models, and picking a folded project in the select shows its detail.
+- [x] `bun test packages/monitor/skills/usage-dashboard/dashboard/` passes, including `derive-allocation.test.ts`.
+- [x] `bunx --bun tsc --noEmit` prints nothing.
+- [x] `rg -n "v-scope" packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-allocation.html` prints nothing.
+- [x] `rg -n '\bwindow\.(location|document|setTimeout|addEventListener)|\bdocument\.|Date\.now|localStorage|\bfetch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-allocation.js` prints nothing.
+- [x] `rg --pcre2 -n '(^|[^&\w])#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\(|oklab\(|\blab\(|\blch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-allocation.css` prints nothing.
+- [x] `rg --pcre2 -n '^\s*\.(?!panel-allocation\b|allocation-)[A-Za-z_-]' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-allocation.css` prints nothing.
+- [x] `rg --pcre2 -n 'style="[^"]*(#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\()' packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-allocation.html` prints nothing.
+- [x] `git status --short -- packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-allocation.js packages/monitor/skills/usage-dashboard/dashboard/derive-allocation.test.ts packages/monitor/skills/usage-dashboard/dashboard/dist/modules/panel-allocation.js packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-allocation.html packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-allocation.css` lists all five paths.
+- [x] (debrief) With the dashboard served on real data, the matrix stays legible with 23 projects and 9 models, and picking a folded project in the select shows its detail.
 
 ## Eval rubric
 

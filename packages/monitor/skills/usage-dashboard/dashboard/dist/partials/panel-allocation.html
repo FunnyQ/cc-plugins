@@ -1,1 +1,136 @@
-<section class="panel panel-allocation"></section>
+<section class="panel panel-allocation">
+  <article class="leaf ringed c8">
+    <h2>Project × model</h2>
+    <p class="sub">All history</p>
+    <p v-if="!store.allProjects.length">No project has usage yet.</p>
+    <template v-else>
+      <div class="scroll" v-for="grid in [allocation.matrix]">
+        <table class="mx allocation-matrix">
+          <thead>
+            <tr>
+              <th scope="col">Project</th>
+              <th scope="col" v-for="col in grid.cols" :key="col.key">
+                <div class="col" :title="col.label">{{ col.label }}</div>
+              </th>
+              <th scope="col" class="n">Cost</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="(row, index) in grid.rows"
+              :key="row.key"
+              :class="{ click: row.key !== 'other' }"
+              :aria-selected="row.key === allocation.effectivePath ? 'true' : null"
+              @click="allocation.pick(row.key)"
+            >
+              <th scope="row" :title="row.label">{{ row.label }}</th>
+              <td
+                v-for="(cell, i) in grid.cells.slice(index * grid.cols.length, (index + 1) * grid.cols.length)"
+                :key="cell.col"
+              >
+                <div
+                  class="cell"
+                  :data-q="allocation.step(cell.level)"
+                  :data-tip="allocation.tip(row.label, grid.cols[i].label, cell)"
+                ></div>
+              </td>
+              <td class="n">{{ allocation.formatUSD(row.costUSD) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="legend">
+        less
+        <span class="allocation-ramp">
+          <i class="cell" v-for="q in [0, 1, 2, 3, 4, 5]" :data-q="q"></i>
+        </span>
+        more
+      </div>
+    </template>
+  </article>
+
+  <article class="leaf c4 allocation-detail">
+    <h2>Project detail</h2>
+    <p v-if="!store.allProjects.length">No project has usage yet.</p>
+    <template v-else>
+      <div v-for="detail in [allocation.detail]" class="allocation-summary">
+        <select
+          class="btn"
+          aria-label="Project"
+          :value="allocation.effectivePath"
+          @change="allocation.pick($event.target.value)"
+        >
+          <option
+            v-for="project in store.allProjects"
+            :key="project.path"
+            :value="project.path"
+            :selected="project.path === detail.path"
+          >{{ project.name }}</option>
+        </select>
+        <p class="allocation-path">{{ detail.path }}</p>
+        <div class="kv">
+          <span>Cost</span><b>{{ allocation.formatUSD(detail.costUSD) }}</b>
+          <span>Tokens</span><span>{{ allocation.formatTokens(detail.tokens) }}</span>
+          <span>Messages</span><span>{{ detail.messageCount.toLocaleString() }}</span>
+          <span>First seen</span><span>{{ allocation.formatDate(detail.firstSeen) }}</span>
+          <span>Last seen</span><span>{{ allocation.formatDate(detail.lastSeen) }}</span>
+        </div>
+        <div v-for="item in detail.providers" :key="item.provider">
+          <div class="allocation-line">
+            <span>{{ item.label }}</span>
+            <span>{{ allocation.formatUSD(item.costUSD) }}</span>
+          </div>
+          <div class="bar"><i :style="{ width: item.share * 100 + '%' }"></i></div>
+        </div>
+        <div>
+          <div class="allocation-line" v-for="item in detail.models" :key="item.model">
+            <span>{{ item.label }}</span>
+            <span>{{ allocation.formatUSD(item.costUSD) }}</span>
+            <span class="sub">{{ allocation.share(item.share) }}</span>
+          </div>
+        </div>
+      </div>
+    </template>
+  </article>
+
+  <article class="leaf c8 allocation-cost">
+    <h2>Model cost</h2>
+    <p v-if="!store.byModel.length">No model usage in this range.</p>
+    <div v-else class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Model</th>
+            <th>Provider</th>
+            <th class="n">Tokens</th>
+            <th class="n">Cost</th>
+            <th class="n">Share</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in allocation.modelRows" :key="row.model">
+            <td>
+              <i class="sw" :style="{ background: store.seriesColor(store.slotOf(row.model)) }"></i>{{ row.label }}
+            </td>
+            <td>
+              {{ allocation.providerLabel(row.provider) }}
+              <span class="badge" v-if="row.isExternal">external</span>
+            </td>
+            <td class="n">{{ allocation.formatTokens(row.tokens) }}</td>
+            <td class="n">{{ allocation.formatUSD(row.costUSD) }}</td>
+            <td class="n allocation-share">
+              {{ allocation.share(row.share) }}
+              <div class="bar">
+                <i :style="{ width: row.share * 100 + '%', background: store.seriesColor(store.slotOf(row.model)) }"></i>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="sub">{{ allocation.pricingNote }}</p>
+    <p class="warn" v-if="allocation.fallbackModels.length">
+      Priced by fallback: {{ allocation.fallbackModels.map(allocation.modelLabel).join(', ') }}
+    </p>
+  </article>
+</section>

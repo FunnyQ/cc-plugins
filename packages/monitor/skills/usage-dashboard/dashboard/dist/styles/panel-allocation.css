@@ -1,0 +1,107 @@
+.panel-allocation .allocation-cost {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+
+.panel-allocation .allocation-matrix {
+  display: table;
+  border-collapse: separate;
+  border-spacing: 2px;
+}
+
+.allocation-matrix tbody :is(td, th) {
+  padding: 0;
+  border: 0;
+  vertical-align: middle;
+}
+
+.allocation-matrix tr > :first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--leaf);
+  padding-inline: 6px;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.allocation-matrix tbody th {
+  font: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.allocation-matrix tr[aria-selected="true"] th {
+  box-shadow: inset 3px 0 var(--ink);
+  font-weight: 700;
+}
+
+.allocation-matrix thead th:not(:first-child, :last-child) {
+  min-width: 32px;
+  padding-inline: 0;
+}
+
+.allocation-matrix .col {
+  margin-inline: auto;
+  height: 136px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.allocation-ramp {
+  display: flex;
+  gap: 2px;
+}
+
+.allocation-ramp i {
+  width: 18px;
+  height: 14px;
+}
+
+.allocation-detail {
+  overflow-wrap: anywhere;
+}
+
+.allocation-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  margin-top: 10px;
+}
+
+.allocation-path {
+  font: 12px/1.5 var(--f-num);
+  color: var(--ink-2);
+}
+
+.allocation-summary .kv > :nth-child(even) {
+  text-align: right;
+  font-family: var(--f-num);
+}
+
+.allocation-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 5px;
+}
+
+.allocation-line span:first-child {
+  flex: 1;
+}
+
+.allocation-line span + span {
+  font-family: var(--f-num);
+}
+
+.allocation-share {
+  min-width: 100px;
+  width: 20%;
+}
+
+.allocation-cost > p {
+  margin-top: 10px;
+}
