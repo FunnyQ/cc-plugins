@@ -36,14 +36,15 @@ function burnChart({ curve, state, forecast }, resetMs) {
     p.tip = label + " · " + p.tip;
   });
   const { crossesAtMs, projectedPercentAtReset } = forecast;
-  const end = state === "stale" ? null : point({
-    tMs: crossesAtMs ?? resetMs,
-    percent: crossesAtMs === null ? projectedPercentAtReset : 100,
+  const crossMs = crossesAtMs ?? (projectedPercentAtReset >= 100
+    ? startMs + (resetMs - startMs) * 100 / projectedPercentAtReset : null);
+  const end = point({
+    tMs: crossMs ?? resetMs,
+    percent: crossMs === null ? projectedPercentAtReset : 100,
   });
-  const continuation = end ? line([last, end]) : "";
-  if (end) end.tip = "Forecast · " + end.tip;
+  end.tip = (state === "stale" ? "Last forecast · " : "Forecast · ") + end.tip;
   return {
-    path: line(points), fill: area(points, y(0)), continuation, last, end, points: end ? [...points, end] : points,
+    path: line(points), fill: area(points, y(0)), continuation: line([last, end]), last, end, points: [...points, end],
     hours: x.ticks(4).map(ms => ({
       x: x(ms),
       label: resetMs - startMs > 86400000 ? new Date(ms).toLocaleDateString(undefined, { weekday: "short" }) : clock(ms),
@@ -86,7 +87,7 @@ export function PulsePanel(store) {
     pointIndex(id, chart) {
       return this.cursor?.id === id
         ? Math.min(this.cursor.index, chart.points.length - 1)
-        : chart.points.length - (chart.end ? 2 : 1);
+        : chart.points.length - 2;
     },
     inspect(id, chart, event) {
       const matrix = event.currentTarget.getScreenCTM();

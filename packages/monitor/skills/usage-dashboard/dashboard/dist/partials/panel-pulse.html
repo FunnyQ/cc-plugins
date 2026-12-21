@@ -76,12 +76,12 @@
             <path :d="chart.fill" fill="var(--accent)" fill-opacity=".25"/>
             <g class="pencil" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
               <path class="pulse-trace" pathLength="1" :d="chart.path"/>
-              <path v-if="chart.end" :d="chart.continuation" stroke-dasharray="8 7"
+              <path :d="chart.continuation" stroke-dasharray="8 7"
                 :stroke="view.crossing ? 'var(--warn)' : 'var(--ink)'"/>
             </g>
             <circle :cx="chart.last.x" :cy="chart.last.y" r="6" fill="var(--accent)" :data-tip="chart.last.tip"/>
-            <circle v-for="end in (chart.end ? [chart.end] : [])" :cx="end.x" :cy="end.y" r="5"
-              :fill="view.crossing ? 'var(--warn)' : 'var(--ink)'" :data-tip="end.tip"/>
+            <circle :cx="chart.end.x" :cy="chart.end.y" r="5"
+              :fill="view.crossing ? 'var(--warn)' : 'var(--ink)'" :data-tip="chart.end.tip"/>
             <g v-for="dot in (pulse.cursor?.id === view.id ? [chart.points[pulse.pointIndex(view.id, chart)]] : [])"
               class="pulse-cursor" stroke="var(--accent)">
               <line :x1="dot.x" :x2="dot.x" y1="16" y2="206" stroke-dasharray="6 4" stroke-width="2"/>

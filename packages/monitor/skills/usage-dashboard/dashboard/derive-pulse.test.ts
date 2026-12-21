@@ -183,8 +183,10 @@ test("chart stops at the crossing and preserves the full reset estimate", () => 
     { ...entry, window, stale: true, capturedAt: iso(now - hour) },
   ] }).front;
   expect(stale.chart.last.x).toBeLessThan(chart.last.x);
-  expect(stale.chart.continuation).toBe("");
-  expect(stale.chart.end).toBeNull();
+  expect(stale.chart.continuation).toStartWith("M");
+  expect(stale.chart.end.x).toBeGreaterThan(stale.chart.last.x);
+  expect(stale.chart.end.tip).toStartWith("Last forecast");
+  expect(stale.chart.end.tip).toContain("100%");
   expect(panel.pointIndex(entry.id, stale.chart)).toBe(stale.chart.points.length - 1);
   expect(stale.age).toBe("1h ago");
 });
