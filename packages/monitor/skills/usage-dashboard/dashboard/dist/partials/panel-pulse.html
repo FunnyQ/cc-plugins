@@ -1,1 +1,112 @@
-<section class="panel panel-pulse"></section>
+<section class="panel panel-pulse">
+  <section v-if="!pulse.views.length" class="leaf ringed c8">
+    <h2>Quota windows</h2>
+    <p class="big">Nothing captured yet.</p>
+  </section>
+  <div v-else class="pulse-cascade c8">
+    <div class="pulse-entry" v-for="(view, i) in pulse.views" :key="view.id">
+      <button v-if="view.position" type="button" class="leaf pulse-back"
+        :data-pos="view.position" @click="pulse.setFront(i)">
+        <span>{{ view.label }}<span v-if="view.usedPercent !== null" class="num"> · {{ view.used }}</span></span>
+        <span v-if="view.watch" class="flag">Watch</span>
+      </button>
+      <section class="leaf pulse-window" :class="{ ringed: !view.position }" :data-pos="view.position">
+        <div class="row">
+          <div>
+            <h2>{{ view.label }}</h2>
+            <span v-if="view.usedPercent !== null && view.state !== 'expired'" class="huge">{{ view.used }}</span>
+            <span v-if="view.state === 'percent-only' && view.stale" class="sub">Captured {{ view.age }}</span>
+          </div>
+          <div v-if="view.state === 'forecast' || view.state === 'stale'" class="sub pulse-estimate">
+            <div :class="{ warn: view.crossing }">Estimate <b class="num">{{ view.projected }}</b> by reset</div>
+            <div>Resets in <span class="num">{{ view.remaining }}</span></div>
+            <div v-if="view.state === 'stale'" class="num">{{ view.reset }}</div>
+          </div>
+        </div>
+        <p v-if="view.state !== 'forecast' && view.state !== 'stale'" class="sub">{{ view.board.caption }}</p>
+        <template v-for="chart in (view.curve.length ? [view.chart] : [])">
+          <svg class="chart pulse-chart" :data-state="view.state"
+            viewBox="0 0 480 232" role="img" :aria-label="view.label + ' burn-down estimate, ' + view.used + ' used'">
+            <g v-for="level in chart.levels">
+              <line v-if="level.percent > 0 && level.percent < 100" class="grid"
+                x1="46" x2="452" :y1="level.y" :y2="level.y"/>
+              <text x="38" :y="level.y + 4" text-anchor="end">{{ level.percent }}%</text>
+            </g>
+            <g v-for="tick in chart.hours">
+              <line class="grid" :x1="tick.x" :x2="tick.x" y1="16" y2="210"/>
+              <text :x="tick.x" y="226" text-anchor="middle">{{ tick.label }}</text>
+            </g>
+            <path class="axis" d="M46 206H452"/>
+            <path d="M46 16H452" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="2 4"/>
+            <path :d="chart.fill" fill="var(--hue)" fill-opacity=".45"/>
+            <g class="pencil" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+              <path :d="chart.path"/>
+              <path v-if="chart.end" :d="chart.continuation" stroke-dasharray="8 7"
+                :stroke="view.crossing ? 'var(--warn)' : 'var(--ink)'"/>
+            </g>
+            <path v-for="target in chart.targets" :d="target.path" fill="none" stroke="transparent"
+              stroke-width="14" :data-tip="target.tip"/>
+            <circle :cx="chart.last.x" :cy="chart.last.y" r="5" fill="var(--ink)" :data-tip="chart.last.tip"/>
+            <circle v-if="chart.end" :cx="chart.end.x" :cy="chart.end.y" r="5"
+              :fill="view.crossing ? 'var(--warn)' : 'var(--ink)'" :data-tip="chart.end.tip"/>
+          </svg>
+        </template>
+        <svg v-if="view.crossing && !view.position" class="clip" viewBox="0 0 34 78" aria-hidden="true">
+          <path d="M9 70V18a8 8 0 0 1 16 0v44a5 5 0 0 1-10 0V24" fill="none" stroke="var(--metal)" stroke-width="3.5" stroke-linecap="round"/>
+        </svg>
+        <div v-if="view.crossing" class="stamp flow">Out at {{ view.crossing }}</div>
+        <div v-if="view.state === 'stale'" class="stamp flow muted">{{ view.board.caption }}</div>
+      </section>
+    </div>
+  </div>
+
+  <div class="pulse-side c4">
+    <section class="leaf tilt-a">
+      <h2>Live now · {{ store.cockpitUp ? store.liveSessions.length + (store.liveSessions.length === 1 ? ' session' : ' sessions') : 'cockpit is not running' }}</h2>
+      <p v-if="!store.liveSessions.length">Nothing running.</p>
+      <button v-for="row in pulse.liveRows" :key="row.session.provider + ':' + row.session.id"
+        type="button" class="pulse-live" :class="store.cockpitUp ? 'click' : 'inert'"
+        :disabled="!store.cockpitUp" :inert="!store.cockpitUp"
+        :data-tip="store.cockpitUp ? 'Open in cockpit' : null" @click="store.openInCockpit(row.session)">
+        <span>
+          <i class="dot" :data-status="row.session.status"></i><b>{{ row.project }}</b>
+          <span class="pulse-model num sub">{{ row.model }}</span>
+        </span>
+        <span>{{ row.session.status }} <span class="num">{{ row.duration }}</span></span>
+      </button>
+      <p v-if="!store.cockpitUp" class="sub">Start it with <code class="num">cockpit server</code>.</p>
+    </section>
+    <section class="leaf tilt-b">
+      <h2>Today</h2>
+      <div class="kv">
+        <span>Cost</span><b>{{ pulse.today.cost }}</b>
+        <span>Tokens</span><b>{{ pulse.today.tokens }}</b>
+        <span>Sessions</span><b>{{ pulse.today.sessions }}</b>
+      </div>
+    </section>
+  </div>
+
+  <section class="leaf c8">
+    <h2>All windows</h2>
+    <p v-if="!pulse.views.length">Quota readings arrive from Claude Code and Codex sessions on this machine.</p>
+    <div v-else class="scroll">
+      <table>
+        <thead>
+          <tr><th>Window</th><th class="n">Used</th><th class="n">Forecast</th><th class="n">Resets</th><th class="n">Captured</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="view in pulse.views" :key="view.id">
+            <td><b>{{ view.label }}</b></td>
+            <td class="n">{{ view.used }}</td>
+            <td class="n" :class="{ warn: view.crossing }">{{ view.projected }}</td>
+            <td class="n">{{ view.reset }}</td>
+            <td class="n">{{ view.age }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p v-for="item in pulse.sources" class="pulse-source sub">
+      {{ item.label }} · {{ item.source }} <span v-if="item.error" class="warn">{{ item.error }}</span>
+    </p>
+  </section>
+</section>

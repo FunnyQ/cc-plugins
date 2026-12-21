@@ -1,0 +1,170 @@
+.pulse-entry {
+  display: contents;
+}
+
+.pulse-cascade {
+  position: relative;
+  min-height: 560px;
+}
+
+.pulse-back,
+.pulse-window {
+  position: absolute;
+  width: 86%;
+  height: 500px;
+}
+
+.pulse-back {
+  display: flex;
+  align-items: flex-start;
+  padding-top: 10px;
+  border: 0;
+  background: var(--leaf-back);
+  color: var(--ink-2);
+  font: 700 12px var(--f-ui);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+
+.pulse-back[data-pos="1"] {
+  left: 8%;
+  top: 28px;
+  transform: rotate(-.9deg);
+  z-index: 2;
+}
+
+.pulse-back[data-pos="2"] {
+  left: 14%;
+  top: 0;
+  transform: rotate(1.4deg);
+  z-index: 1;
+}
+
+.pulse-window {
+  left: 0;
+  top: 60px;
+  z-index: 3;
+}
+
+.pulse-window:not([data-pos="0"]) {
+  display: none;
+}
+
+.pulse-estimate {
+  text-align: right;
+}
+
+.pulse-chart {
+  margin-top: 14px;
+  max-height: 258px;
+}
+
+.pulse-chart[data-state="stale"] {
+  opacity: .45;
+}
+
+.pulse-side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 22px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pulse-side > .leaf {
+  grid-column: 1;
+}
+
+.pulse-live {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 0;
+  border: none;
+  border-bottom: 1px solid var(--rule);
+  background: none;
+  text-align: left;
+}
+
+.pulse-live:disabled {
+  cursor: default;
+  color: var(--ink-2);
+}
+
+.pulse-live:enabled:hover {
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
+}
+
+.pulse-live > span:last-child {
+  text-align: right;
+}
+
+.pulse-live .dot {
+  background: var(--ink-2);
+}
+
+.pulse-live [data-status="busy"] {
+  background: var(--good);
+}
+
+.pulse-live [data-status="idle"] {
+  background: var(--caution);
+}
+
+.pulse-live [data-status="waiting"] {
+  background: var(--warn);
+}
+
+.pulse-model {
+  display: block;
+  margin-left: 17px;
+  font-size: 11px;
+}
+
+.pulse-source {
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 901px) {
+  .pulse-window .stamp {
+    position: absolute;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pulse-back {
+    transition: transform .18s cubic-bezier(.2, .9, .3, 1);
+  }
+
+  .pulse-back:hover {
+    transform: translateY(-8px);
+  }
+}
+
+@media (max-width: 900px) {
+  .pulse-cascade,
+  .pulse-side {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    min-height: 0;
+  }
+
+  .pulse-back {
+    display: none;
+  }
+
+  .pulse-cascade .pulse-window[data-pos] {
+    display: block;
+    position: relative;
+    inset: auto;
+    width: auto;
+    height: auto;
+    z-index: auto;
+  }
+}

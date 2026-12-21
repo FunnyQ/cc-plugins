@@ -11,7 +11,7 @@
 >
 > **Depends on**: core/02, core/03
 > **Blocks**: finish/01
-> **Status**: todo
+> **Status**: done
 
 ## Goal
 
@@ -127,28 +127,28 @@ Loading, load error, and the empty-range leaf belong to the shell. Pulse stays v
 
 ## Acceptance criteria
 
-- [ ] `derive-pulse.js` exports `forecast`, `burnCurve`, `windowView`, `defaultFront`, and `headline` with the signatures above and reads no clock, DOM, storage, or network (no `window.location`, `document`, `Date.now`, `localStorage`, or `fetch(`; the `window` field of a quota entry is data and allowed).
-- [ ] `forecast` returns each of the four states for its input, with all three numbers `null` outside `"forecast"`, and never returns `NaN` or `Infinity` (covered for `usedPercent` 0, `null` fields, elapsed 0, and a negative elapsed).
-- [ ] `burnCurve` ends at `usedPercent`, returns the two-point straight line for empty and zero-token buckets, and returns `[]` outside the forecast state.
-- [ ] `windowView` reports `"expired"` for a reading that is both stale and past its reset, keeps `"percent-only"` (empty curve) for a stale entry with no reset time, returns `"percent-only"` with an empty curve for a stale forecastable reading with a `null` `capturedAt`, and for `"stale"` a curve whose last `tMs` is the capture time with a `null` `crossesAtMs`.
-- [ ] `defaultFront` follows projection, then used percent, then index, and returns `-1` for `[]`.
-- [ ] `PulsePanel(store).figure` is at most four characters for every state, and `figure` and `caption` are `""` when `store.quotaWindows` is empty (tested with a plain-object store).
-- [ ] `panel-pulse.html` has no `v-scope` and no colour literal in a `style="` attribute, and `panel-pulse.css` holds no colour literal.
-- [ ] Every selector in `panel-pulse.css` starts with a `.panel-pulse` or `.pulse-` class, so no shared shell class is redefined.
-- [ ] On `createStore(fakeDeps)` that was never started (`store.stats` is `null`), `derive-pulse.test.ts` builds `PulsePanel(store)` and reads `figure`, `caption`, and every getter the partial binds; none throws.
-- [ ] The front leaf is remembered by window `id`: a test picks a back leaf, refreshes `store.quotaWindows` in a new order, and the same window is still in front; when the picked `id` is gone, `frontIndex` is `defaultFront(views)`.
-- [ ] (debrief) Open `docs/token-atlas-redesign/design/mock.html#pulse` beside the running dashboard at `#pulse`, in light and dark, at 1280 and 420 wide: the cascade, the Live now and Today column, and the All windows table match the mock's layout, type, and props.
+- [x] `derive-pulse.js` exports `forecast`, `burnCurve`, `windowView`, `defaultFront`, and `headline` with the signatures above and reads no clock, DOM, storage, or network (no `window.location`, `document`, `Date.now`, `localStorage`, or `fetch(`; the `window` field of a quota entry is data and allowed).
+- [x] `forecast` returns each of the four states for its input, with all three numbers `null` outside `"forecast"`, and never returns `NaN` or `Infinity` (covered for `usedPercent` 0, `null` fields, elapsed 0, and a negative elapsed).
+- [x] `burnCurve` ends at `usedPercent`, returns the two-point straight line for empty and zero-token buckets, and returns `[]` outside the forecast state.
+- [x] `windowView` reports `"expired"` for a reading that is both stale and past its reset, keeps `"percent-only"` (empty curve) for a stale entry with no reset time, returns `"percent-only"` with an empty curve for a stale forecastable reading with a `null` `capturedAt`, and for `"stale"` a curve whose last `tMs` is the capture time with a `null` `crossesAtMs`.
+- [x] `defaultFront` follows projection, then used percent, then index, and returns `-1` for `[]`.
+- [x] `PulsePanel(store).figure` is at most four characters for every state, and `figure` and `caption` are `""` when `store.quotaWindows` is empty (tested with a plain-object store).
+- [x] `panel-pulse.html` has no `v-scope` and no colour literal in a `style="` attribute, and `panel-pulse.css` holds no colour literal.
+- [x] Every selector in `panel-pulse.css` starts with a `.panel-pulse` or `.pulse-` class, so no shared shell class is redefined.
+- [x] On `createStore(fakeDeps)` that was never started (`store.stats` is `null`), `derive-pulse.test.ts` builds `PulsePanel(store)` and reads `figure`, `caption`, and every getter the partial binds; none throws.
+- [x] The front leaf is remembered by window `id`: a test picks a back leaf, refreshes `store.quotaWindows` in a new order, and the same window is still in front; when the picked `id` is gone, `frontIndex` is `defaultFront(views)`.
+- [x] (debrief) Open `docs/token-atlas-redesign/design/mock.html#pulse` beside the running dashboard at `#pulse`, in light and dark, at 1280 and 420 wide: the cascade, the Live now and Today column, and the All windows table match the mock's layout, type, and props.
 
 ## Verification
 
-- [ ] `bun test packages/monitor/skills/usage-dashboard/dashboard/` passes, including `derive-pulse.test.ts`.
-- [ ] `bunx --bun tsc --noEmit` prints nothing.
-- [ ] `rg -n 'v-scope' packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-pulse.html` prints nothing.
-- [ ] `rg --pcre2 -n '(^|[^&\w])#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\(|oklab\(|\blab\(|\blch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-pulse.css` prints nothing.
-- [ ] `rg --pcre2 -n '^\s*\.(?!panel-pulse\b|pulse-)[A-Za-z_-]' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-pulse.css` prints nothing.
-- [ ] `rg --pcre2 -n 'style="[^"]*(#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\()' packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-pulse.html` prints nothing.
-- [ ] `rg -n '\bwindow\.(location|document|setTimeout|addEventListener)|\bdocument\.|Date\.now|localStorage|\bfetch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-pulse.js` prints nothing.
-- [ ] `git status --short -- packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-pulse.js packages/monitor/skills/usage-dashboard/dashboard/derive-pulse.test.ts packages/monitor/skills/usage-dashboard/dashboard/dist/modules/panel-pulse.js packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-pulse.html packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-pulse.css` lists all five paths.
+- [x] `bun test packages/monitor/skills/usage-dashboard/dashboard/` passes, including `derive-pulse.test.ts`.
+- [x] `bunx --bun tsc --noEmit` prints nothing.
+- [x] `rg -n 'v-scope' packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-pulse.html` prints nothing.
+- [x] `rg --pcre2 -n '(^|[^&\w])#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\(|oklab\(|\blab\(|\blch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-pulse.css` prints nothing.
+- [x] `rg --pcre2 -n '^\s*\.(?!panel-pulse\b|pulse-)[A-Za-z_-]' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-pulse.css` prints nothing.
+- [x] `rg --pcre2 -n 'style="[^"]*(#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\()' packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-pulse.html` prints nothing.
+- [x] `rg -n '\bwindow\.(location|document|setTimeout|addEventListener)|\bdocument\.|Date\.now|localStorage|\bfetch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-pulse.js` prints nothing.
+- [x] `git status --short -- packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-pulse.js packages/monitor/skills/usage-dashboard/dashboard/derive-pulse.test.ts packages/monitor/skills/usage-dashboard/dashboard/dist/modules/panel-pulse.js packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-pulse.html packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-pulse.css` lists all five paths.
 
 ## Eval rubric
 
