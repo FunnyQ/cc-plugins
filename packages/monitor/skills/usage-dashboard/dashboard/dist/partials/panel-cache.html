@@ -1,1 +1,58 @@
-<section class="panel panel-cache"></section>
+<section class="panel panel-cache">
+  <article class="leaf c8 ringed">
+    <h2>Cache hit rate</h2>
+    <p class="sub cache-formula">{{ store.window.label }} · cache read ÷ (input + cache read)</p>
+    <svg class="chart" viewBox="0 0 760 220" role="img" aria-label="Cache hit rate over the selected range">
+      <g v-for="tick in cache.rate.ticks" :key="tick.label">
+        <line class="grid" x1="44" x2="750" :y1="tick.y" :y2="tick.y" />
+        <text x="36" :y="tick.y + 4" text-anchor="end">{{ tick.label }}</text>
+      </g>
+      <path class="axis" d="M44 198H750" />
+      <path v-for="path in cache.rate.paths" :key="path" class="pencil" :d="path"
+        fill="none" stroke="var(--s3)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
+      <g v-for="point in cache.rate.points" :key="point.tMs">
+        <circle :cx="point.x" :cy="point.y" r="2" fill="var(--s3)" />
+        <circle class="cache-target" :cx="point.x" :cy="point.y" r="9" fill="transparent" :data-tip="point.tip" />
+      </g>
+    </svg>
+  </article>
+
+  <article class="leaf c4">
+    <h2>Saved by cache</h2>
+    <div class="big">{{ cache.saved.totalText }}</div>
+    <p class="sub" v-if="cache.saved.totalUSD === 0">No cache discount recorded for this range.</p>
+    <div class="scroll cache-savings">
+      <table>
+        <thead>
+          <tr>
+            <th>Model</th>
+            <th class="n">Saved</th>
+            <th class="n">Cache read</th>
+            <th class="n">Hit rate</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in cache.saved.rows" :key="row.model">
+            <td><i class="sw" :style="{ background: row.color }"></i>{{ row.label }}</td>
+            <td class="n">{{ row.savedText }}</td>
+            <td class="n">{{ row.readText }}</td>
+            <td class="n">{{ row.rateText }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </article>
+
+  <article class="leaf c8">
+    <h2>Token composition</h2>
+    <div class="cache-stack">
+      <i v-for="part in cache.parts" :key="part.key" v-show="part.tokens > 0"
+        :style="{ flexGrow: part.tokens, background: part.color }" :data-tip="part.text"></i>
+    </div>
+    <div class="legend">
+      <span v-for="part in cache.parts" :key="part.key">
+        <i class="sw" :style="{ background: part.color }"></i>{{ part.text }}
+      </span>
+    </div>
+  </article>
+</section>

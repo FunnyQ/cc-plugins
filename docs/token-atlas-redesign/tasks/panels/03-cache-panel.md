@@ -11,7 +11,7 @@
 >
 > **Depends on**: core/02, core/03, backend/01
 > **Blocks**: finish/01
-> **Status**: todo
+> **Status**: done
 
 ## Goal
 
@@ -125,28 +125,28 @@ Put payload text into the DOM through petite-vue interpolation only. Create no t
 
 ## Acceptance criteria
 
-- [ ] `derive-cache.js` exports `sumUsage`, `hitRate`, `hitRateSeries`, `savings`, `composition`, and `headline` with the behaviour above, imports nothing but other pure modules, and uses no `window.location`, `window.document`, `window.setTimeout`, `window.addEventListener`, `document.`, `Date.now`, `localStorage`, or `fetch(` (a store field is named `window`, so a bare `window.` is allowed).
-- [ ] `hitRate` returns 0 for a zero denominator, and `hitRateSeries` gives `rate: null` for such a row; no export ever returns `NaN` or `Infinity`.
-- [ ] `savings` treats a missing, `null`, or non-finite `cacheSavingsUSD` as 0 and sums the rest exactly.
-- [ ] `composition` returns four parts in the fixed order whose shares sum to 1 within 1e-9, or are all 0 for an empty range.
-- [ ] `CachePanel(store)` reads `store.hourly` when `store.window.isHourly` is true and `store.daily` otherwise, and its `figure` is at most four characters or `""`.
-- [ ] `panel-cache.html` keeps the root `<section class="panel panel-cache">` with no `v-scope` and holds the three leaves titled "Cache hit rate", "Saved by cache", and "Token composition".
-- [ ] `panel-cache.css` holds no colour literal, and `panel-cache.html` holds no colour literal inside a `style="` attribute (the two `rg` checks under Verification print nothing).
-- [ ] Every selector in `panel-cache.css` starts with a `.panel-cache` or `.cache-` class, so no shared shell class is redefined.
-- [ ] `derive-cache.test.ts` builds `CachePanel(createStore(fakeDeps))` on a store that was never started (`store.stats` is `null`) and reads `figure`, `caption`, and every getter the partial binds (`rows`, `usage`, `rate`, `saved`, `parts`); none throws.
-- [ ] (debrief) Open the built dashboard on the Cache tab beside `docs/token-atlas-redesign/design/mock.html#cache`, in light and dark themes, at 1280 and 420 wide; the three leaves match the mock's layout, type, and colour.
+- [x] `derive-cache.js` exports `sumUsage`, `hitRate`, `hitRateSeries`, `savings`, `composition`, and `headline` with the behaviour above, imports nothing but other pure modules, and uses no `window.location`, `window.document`, `window.setTimeout`, `window.addEventListener`, `document.`, `Date.now`, `localStorage`, or `fetch(` (a store field is named `window`, so a bare `window.` is allowed).
+- [x] `hitRate` returns 0 for a zero denominator, and `hitRateSeries` gives `rate: null` for such a row; no export ever returns `NaN` or `Infinity`.
+- [x] `savings` treats a missing, `null`, or non-finite `cacheSavingsUSD` as 0 and sums the rest exactly.
+- [x] `composition` returns four parts in the fixed order whose shares sum to 1 within 1e-9, or are all 0 for an empty range.
+- [x] `CachePanel(store)` reads `store.hourly` when `store.window.isHourly` is true and `store.daily` otherwise, and its `figure` is at most four characters or `""`.
+- [x] `panel-cache.html` keeps the root `<section class="panel panel-cache">` with no `v-scope` and holds the three leaves titled "Cache hit rate", "Saved by cache", and "Token composition".
+- [x] `panel-cache.css` holds no colour literal, and `panel-cache.html` holds no colour literal inside a `style="` attribute (the two `rg` checks under Verification print nothing).
+- [x] Every selector in `panel-cache.css` starts with a `.panel-cache` or `.cache-` class, so no shared shell class is redefined.
+- [x] `derive-cache.test.ts` builds `CachePanel(createStore(fakeDeps))` on a store that was never started (`store.stats` is `null`) and reads `figure`, `caption`, and every getter the partial binds (`rows`, `usage`, `rate`, `saved`, `parts`); none throws.
+- [x] (debrief) Open the built dashboard on the Cache tab beside `docs/token-atlas-redesign/design/mock.html#cache`, in light and dark themes, at 1280 and 420 wide; the three leaves match the mock's layout, type, and colour.
 
 ## Verification
 
-- [ ] `bun test packages/monitor/skills/usage-dashboard/dashboard/` passes, including `derive-cache.test.ts`.
-- [ ] `bunx --bun tsc --noEmit` prints nothing.
-- [ ] `rg -n "v-scope" packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-cache.html` prints nothing.
-- [ ] `rg --pcre2 -n '(^|[^&\w])#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\(|oklab\(|\blab\(|\blch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-cache.css` prints nothing.
-- [ ] `rg --pcre2 -n 'style="[^"]*(#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\()' packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-cache.html` prints nothing.
-- [ ] `rg --pcre2 -n '^\s*\.(?!panel-cache\b|cache-)[A-Za-z_-]' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-cache.css` prints nothing.
-- [ ] `rg -n '\bwindow\.(location|document|setTimeout|addEventListener)|\bdocument\.|Date\.now|localStorage|\bfetch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-cache.js` prints nothing.
-- [ ] `git status --short -- packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-cache.js packages/monitor/skills/usage-dashboard/dashboard/derive-cache.test.ts packages/monitor/skills/usage-dashboard/dashboard/dist/modules/panel-cache.js packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-cache.html packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-cache.css` lists all five paths.
-- [ ] (debrief) The side-by-side comparison with the mock named in the acceptance criteria.
+- [x] `bun test packages/monitor/skills/usage-dashboard/dashboard/` passes, including `derive-cache.test.ts`.
+- [x] `bunx --bun tsc --noEmit` prints nothing.
+- [x] `rg -n "v-scope" packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-cache.html` prints nothing.
+- [x] `rg --pcre2 -n '(^|[^&\w])#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\(|oklab\(|\blab\(|\blch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-cache.css` prints nothing.
+- [x] `rg --pcre2 -n 'style="[^"]*(#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\()' packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-cache.html` prints nothing.
+- [x] `rg --pcre2 -n '^\s*\.(?!panel-cache\b|cache-)[A-Za-z_-]' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-cache.css` prints nothing.
+- [x] `rg -n '\bwindow\.(location|document|setTimeout|addEventListener)|\bdocument\.|Date\.now|localStorage|\bfetch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-cache.js` prints nothing.
+- [x] `git status --short -- packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-cache.js packages/monitor/skills/usage-dashboard/dashboard/derive-cache.test.ts packages/monitor/skills/usage-dashboard/dashboard/dist/modules/panel-cache.js packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-cache.html packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-cache.css` lists all five paths.
+- [x] (debrief) The side-by-side comparison with the mock named in the acceptance criteria.
 
 ## Eval rubric
 
