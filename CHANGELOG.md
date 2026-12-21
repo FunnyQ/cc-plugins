@@ -1,5 +1,13 @@
 # Changelog
 
+## [runes 0.15.2] - 2026-12-22
+
+_tracks tag `runes-v0.15.2`_
+
+### Added
+
+- Bubble bar glyphs are now configurable under `transcript.bubble` in `config.yaml`. Defaults now use widely supported Block Elements glyphs (left ▐, right ▋), fixing the left bubble bar rendering as tofu in monospace fonts that lack the old glyph (issue #26).
+
 ## [monitor 9.0.2] - 2026-12-22
 
 _tracks tag `monitor-v9.0.2`_
