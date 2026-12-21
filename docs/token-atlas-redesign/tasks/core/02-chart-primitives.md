@@ -9,7 +9,7 @@
 >
 > **Depends on**: none — foundation task
 > **Blocks**: panels/01, panels/02, panels/03, panels/04, panels/05, panels/06
-> **Status**: todo
+> **Status**: done
 
 ## Goal
 
@@ -182,21 +182,21 @@ export function niceTicks(min, max, count) // → number[]
 
 ## Acceptance criteria
 
-- [ ] The three modules export exactly these names and no others: `linear`, `log10`, `time`, `band`, `quantize`; `line`, `area`, `stack`; `niceTicks`. A test asserts the export lists with `Object.keys(await import(…)).sort()`.
-- [ ] `chart.test.ts` asserts every row of every sample table above and both `stack` samples.
-- [ ] `log10` returns a finite number for 0, a negative number, `NaN`, and `Infinity`, and `linear` returns a finite number for a zero-width domain.
-- [ ] `time(...).ticks` passes the three samples above, with inputs built from local `Date` constructors, and a test asserts hourly ticks are strictly increasing, each is a whole local hour, and, for an unthinned domain inside one UTC offset, consecutive gaps are 3,600,000 ms.
-- [ ] `line` and `area` skip non-finite points, round to 2 decimals, and return `""` for no finite point.
-- [ ] `niceTicks(0, 1, 5)` and `niceTicks(0, 0.3, 3)` hold no value with more than 2 decimal places, and `niceTicks(0, 0.3, 3)` returns `[0, 0.1, 0.2, 0.3]` and `niceTicks(0.1, 0.3, 2)` returns `[0.1, 0.2, 0.3]`, so both decimal endpoints are tested.
-- [ ] The three modules contain none of `window`, `document`, `fetch`, `Date.now`, `localStorage`, and no comment or URL string.
-- [ ] No file outside the four listed under "Files to create / modify" is changed.
+- [x] The three modules export exactly these names and no others: `linear`, `log10`, `time`, `band`, `quantize`; `line`, `area`, `stack`; `niceTicks`. A test asserts the export lists with `Object.keys(await import(…)).sort()`.
+- [x] `chart.test.ts` asserts every row of every sample table above and both `stack` samples.
+- [x] `log10` returns a finite number for 0, a negative number, `NaN`, and `Infinity`, and `linear` returns a finite number for a zero-width domain.
+- [x] `time(...).ticks` passes the three samples above, with inputs built from local `Date` constructors, and a test asserts hourly ticks are strictly increasing, each is a whole local hour, and, for an unthinned domain inside one UTC offset, consecutive gaps are 3,600,000 ms.
+- [x] `line` and `area` skip non-finite points, round to 2 decimals, and return `""` for no finite point.
+- [x] `niceTicks(0, 1, 5)` and `niceTicks(0, 0.3, 3)` hold no value with more than 2 decimal places, and `niceTicks(0, 0.3, 3)` returns `[0, 0.1, 0.2, 0.3]` and `niceTicks(0.1, 0.3, 2)` returns `[0.1, 0.2, 0.3]`, so both decimal endpoints are tested.
+- [x] The three modules contain none of `window`, `document`, `fetch`, `Date.now`, `localStorage`, and no comment or URL string.
+- [x] No file outside the four listed under "Files to create / modify" is changed.
 
 ## Verification
 
-- [ ] `bun test packages/monitor/skills/usage-dashboard/dashboard/` passes, including `chart.test.ts` and every test that was green before.
-- [ ] `bunx --bun tsc --noEmit` prints nothing.
-- [ ] `rg -n '\bwindow\b|\bdocument\b|\bfetch\(|Date\.now|localStorage|//|/\*' packages/monitor/skills/usage-dashboard/dashboard/dist/modules/chart-scale.js packages/monitor/skills/usage-dashboard/dashboard/dist/modules/chart-path.js packages/monitor/skills/usage-dashboard/dashboard/dist/modules/chart-axis.js` prints nothing (the modules hold no comment and no URL string).
-- [ ] `git status --short -- packages/monitor/skills/usage-dashboard/dashboard/dist/modules/chart-scale.js packages/monitor/skills/usage-dashboard/dashboard/dist/modules/chart-path.js packages/monitor/skills/usage-dashboard/dashboard/dist/modules/chart-axis.js packages/monitor/skills/usage-dashboard/dashboard/chart.test.ts` lists all four paths.
+- [x] `bun test packages/monitor/skills/usage-dashboard/dashboard/` passes, including `chart.test.ts` and every test that was green before.
+- [x] `bunx --bun tsc --noEmit` prints nothing.
+- [x] `rg -n '\bwindow\b|\bdocument\b|\bfetch\(|Date\.now|localStorage|//|/\*' packages/monitor/skills/usage-dashboard/dashboard/dist/modules/chart-scale.js packages/monitor/skills/usage-dashboard/dashboard/dist/modules/chart-path.js packages/monitor/skills/usage-dashboard/dashboard/dist/modules/chart-axis.js` prints nothing (the modules hold no comment and no URL string).
+- [x] `git status --short -- packages/monitor/skills/usage-dashboard/dashboard/dist/modules/chart-scale.js packages/monitor/skills/usage-dashboard/dashboard/dist/modules/chart-path.js packages/monitor/skills/usage-dashboard/dashboard/dist/modules/chart-axis.js packages/monitor/skills/usage-dashboard/dashboard/chart.test.ts` lists all four paths.
 
 ## Eval rubric
 
