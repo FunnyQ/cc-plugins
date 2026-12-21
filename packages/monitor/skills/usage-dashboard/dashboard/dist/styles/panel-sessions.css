@@ -1,0 +1,232 @@
+.panel-sessions article {
+  align-self: stretch;
+  padding-inline: 20px;
+}
+.panel-sessions header,
+.sessions-ticket dl div,
+.sessions-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.panel-sessions header {
+  padding-left: 26px;
+  min-height: 24px;
+  margin-bottom: 10px;
+}
+.panel-sessions h2 {
+  margin: 0;
+}
+.sessions-trend .badge {
+  white-space: nowrap;
+}
+.sessions-trend {
+  display: flex;
+  flex-direction: column;
+}
+.sessions-trend input {
+  font: inherit;
+  color: inherit;
+  min-width: 0;
+  width: min(100%, 220px);
+}
+.sessions-trend input::placeholder {
+  color: var(--ink-2);
+}
+svg.sessions-plot {
+  margin-block: auto;
+  max-height: 270px;
+}
+svg.sessions-plot text {
+  font-size: 13px;
+}
+.sessions-point {
+  cursor: pointer;
+}
+.sessions-trend .legend {
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+  margin-top: 14px;
+}
+.sessions-trend p, .sessions-footer {
+  font-size: 12px;
+  margin-top: 8px;
+}
+.sessions-ticket {
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+.sessions-ticket header button, .sessions-table button {
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  text-align: left;
+  padding: 0;
+}
+.sessions-ticket header button {
+  font-size: 12px;
+  text-decoration: underline;
+}
+.sessions-ticket .big {
+  margin-block: 8px 12px;
+}
+.sessions-ticket b {
+  font-weight: 800;
+  font-size: 17px;
+}
+.sessions-ticket time {
+  font-size: 12px;
+  margin-top: 5px;
+}
+.sessions-ticket dl {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--ink-2);
+}
+.sessions-ticket dl div {
+  padding-block: 5px;
+}
+.sessions-ticket dd {
+  font: 700 14px var(--f-num);
+}
+.sessions-ticket .btn {
+  margin-top: 10px;
+  align-self: start;
+}
+.sessions-ledger .seg button {
+  text-transform: capitalize;
+}
+.sessions-table {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.sessions-table small {
+  display: none;
+}
+.sessions-table button {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.sessions-table tr.click:hover td {
+  background: transparent;
+}
+.sessions-table [data-selected="true"] {
+  background: color-mix(in oklab, var(--s1) 12%, transparent);
+  box-shadow: inset 3px 0 var(--s1);
+}
+.sessions-table tr > :first-child {
+  padding-left: 8px;
+}
+.sessions-table td:last-child {
+  font-weight: 700;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sessions-marker circle {
+    animation: session-ring .24s ease-out;
+    transform-origin: center;
+    transform-box: fill-box;
+  }
+  @keyframes session-ring {
+    from { transform: scale(1.4); opacity: .2; }
+  }
+}
+@media (max-width: 1199px) {
+  .panel-sessions article {
+    padding-inline: 14px;
+  }
+  .sessions-table, .sessions-ticket {
+    font-size: 12px;
+  }
+  .sessions-table th {
+    letter-spacing: .04em;
+    font-size: 10px;
+  }
+}
+@media (max-width: 900px) {
+  .panel-sessions article {
+    grid-column: 1/-1;
+  }
+  .sessions-ticket {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 8px;
+  }
+  .sessions-ticket header, .sessions-ticket dl, .sessions-ticket .btn {
+    grid-column: 1/-1;
+  }
+  .sessions-ticket .big {
+    grid-area: 2/2/5/3;
+    align-self: center;
+    font-size: 28px;
+    margin: 0;
+  }
+  .sessions-ticket dl {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    margin-top: 8px;
+    padding-top: 4px;
+  }
+  .sessions-ticket dl div {
+    display: block;
+    padding-bottom: 0;
+  }
+  .sessions-table thead {
+    display: none;
+  }
+  .sessions-table tr {
+    display: grid;
+    grid-template-columns: 1.3fr .75fr 1fr 1fr;
+    gap: 4px;
+    border-top: 1px solid var(--rule);
+    padding: 10px 5px;
+  }
+  .sessions-table tr td, .sessions-table tr > :first-child {
+    border: 0;
+    padding: 0;
+    text-align: left;
+  }
+  .sessions-table tr > :nth-child(-n+3) {
+    grid-column: 1/-1;
+  }
+  .sessions-table td:last-child {
+    text-align: right;
+  }
+  .sessions-table small {
+    display: block;
+    font: 11px var(--f-ui);
+    color: var(--ink-2);
+  }
+}
+@media (max-width: 630px) {
+  .panel-sessions header {
+    padding-left: 22px;
+  }
+  .sessions-trend input {
+    width: 100%;
+  }
+  svg.sessions-plot text {
+    font-size: 20px;
+  }
+  svg.sessions-plot text.sessions-zero {
+    transform: translateY(5px);
+  }
+  .sessions-ledger header {
+    padding-left: 0;
+  }
+  .sessions-ledger h2 {
+    padding-left: 22px;
+  }
+  .sessions-ledger .seg {
+    flex-wrap: nowrap;
+  }
+  .sessions-ledger .seg button {
+    padding-inline: 7px;
+    font-size: 12px;
+  }
+}

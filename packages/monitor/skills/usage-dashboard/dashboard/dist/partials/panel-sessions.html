@@ -1,0 +1,110 @@
+<section class="panel panel-sessions">
+  <article class="leaf" v-if="!sessions.available">
+    Sessions are kept for this machine only. Pick this machine or All devices.
+  </article>
+  <article class="leaf" v-else-if="!store.ledger.length">
+    No sessions in this range.
+  </article>
+  <div class="group-contents" v-else>
+    <div class="group-contents" v-for="chart in [sessions.chart]">
+      <article class="leaf ringed c8 sessions-trend">
+        <header>
+          <h2>Session cost <span v-if="sessions.scopeLabel" class="badge">{{ sessions.scopeLabel }}</span></h2>
+          <input type="search" class="btn" placeholder="Find project or model" aria-label="Find project, model or session ID"
+            :value="sessions.query" @input="sessions.search($event.target.value)" @keydown.esc="sessions.search('')"/>
+        </header>
+        <p v-if="!chart.points.length" class="sub">{{ chart.ledger.length ? 'No priced session in this range.' : 'No matching sessions.' }}</p>
+        <template v-else>
+          <svg class="chart sessions-plot" viewBox="0 0 640 264" role="img"
+            aria-label="Session cost over time in USD on a logarithmic scale. Larger circles indicate more tool calls."
+            @pointerleave="sessions.preview = null">
+            <g v-for="tick in chart.yTicks">
+              <line class="grid" :x1="chart.left" :x2="chart.right" :y1="tick.y" :y2="tick.y"/>
+              <text x="55" :y="tick.y + 4" text-anchor="end">{{ tick.label }}</text>
+            </g>
+            <line class="axis" :x1="chart.left" :x2="chart.right" :y1="chart.bottom" :y2="chart.bottom"/>
+            <g v-if="chart.hasZero">
+              <line :x1="chart.left" :x2="chart.right" :y1="chart.floorY" :y2="chart.floorY"
+                stroke="var(--ink)" stroke-dasharray="2 4" opacity=".4"/>
+              <text class="sessions-zero" x="55" :y="chart.floorY + 7" text-anchor="end">$0</text>
+            </g>
+            <text v-for="tick in chart.xTicks" :x="tick.x" y="259" text-anchor="middle">{{ tick.label }}</text>
+            <circle v-for="point in chart.points" :key="point.id" class="sessions-point"
+              @pointerenter="sessions.preview = point.id" @pointerleave="sessions.preview = null" @click="sessions.toggle(point.id)"
+              :cx="point.cx" :cy="point.cy" :r="point.r" :fill="point.fill" fill-opacity=".78"
+              stroke="var(--leaf)" stroke-width="1"/>
+            <g class="sessions-marker" v-for="dot in sessions.marker(chart)" pointer-events="none">
+              <path :d="'M64 ' + dot.cy + 'H' + dot.cx + 'V' + chart.floorY" fill="none" stroke="var(--ink)" stroke-dasharray="4 4" opacity=".5"/>
+              <circle :cx="dot.cx" :cy="dot.cy" :r="dot.r + 4" fill="none" stroke="var(--ink)" stroke-width="2"/>
+            </g>
+          </svg>
+          <div class="legend">
+            <span v-for="item in sessions.legend" :key="item.slot">
+              <i class="sw" :style="{ background: item.fill }"></i>{{ item.label }}
+            </span>
+          </div>
+          <p class="sub">Log scale · Larger circles mean more tool calls · Select to pin</p>
+        </template>
+      </article>
+
+      <article class="leaf c4 sessions-detail" aria-live="polite" aria-atomic="true">
+        <p v-if="!chart.ledger.length">Try another project or model.</p>
+        <div v-for="item in sessions.selection(chart)" class="sessions-ticket">
+          <header>
+            <h2>{{ item.title }}</h2>
+            <button v-if="item.id === sessions.pinned" @click="sessions.toggle(item.id)">Unpin ×</button>
+          </header>
+          <div class="big">{{ item.cost }}</div>
+          <b>{{ item.projectName }}</b>
+          <span class="sub">{{ item.modelName }}</span>
+          <time class="num">{{ item.when }}</time>
+          <dl>
+            <div><dt>Tokens</dt><dd>{{ item.tokenLabel }}</dd></div>
+            <div><dt>Interactions</dt><dd>{{ item.interactions }}</dd></div>
+            <div><dt>Tool calls</dt><dd>{{ item.toolCalls }}</dd></div>
+          </dl>
+          <button v-if="item.open" class="btn" @click="sessions.open(item)">Open in Cockpit ↗</button>
+        </div>
+      </article>
+    </div>
+
+    <article class="leaf sessions-ledger">
+      <header>
+        <h2>Ledger <span class="num">{{ sessions.matches.length }}</span></h2>
+        <div class="seg" role="group" aria-label="Sort sessions">
+          <button v-for="key in ['date', 'cost', 'tokens', 'tools']"
+            :aria-pressed="sessions.sortKey === key" @click="sessions.setSort(key)">{{ key === 'date' ? 'Latest' : key }}</button>
+        </div>
+      </header>
+      <p v-if="!sessions.matches.length" class="sub">No results. <button class="btn" @click="sessions.search('')">Clear search</button></p>
+      <table class="sessions-table" v-else>
+        <thead>
+          <tr>
+            <th>When</th><th>Project</th><th>Model</th><th class="n">Interactions</th>
+            <th class="n">Tools</th><th class="n">Tokens</th><th class="n">Cost</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in sessions.rows" :key="row.id" class="click"
+            :data-selected="(sessions.preview ?? sessions.pinned) === row.id"
+            @pointerenter="sessions.preview = row.id" @pointerleave="sessions.preview = null"
+            @click="sessions.toggle(row.id)">
+            <td class="sessions-when">{{ row.when }}</td>
+            <td><button @focus="sessions.preview = row.id" @blur="sessions.preview = null" :aria-pressed="row.id === sessions.pinned" :title="'Pin ' + row.projectName + ' · ' + row.when">{{ row.projectName }}</button></td>
+            <td>{{ row.modelName }}</td>
+            <td class="n"><small>Interactions</small>{{ row.interactions }}</td>
+            <td class="n"><small>Tools</small>{{ row.toolCalls }}</td>
+            <td class="n"><small>Tokens</small>{{ row.tokenLabel }}</td>
+            <td class="n"><small>Cost</small>{{ row.cost }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="sessions-footer" v-if="sessions.matches.length">
+        <span class="sub">~ estimated from thread tokens · n/a when usage is missing</span>
+        <button type="button" class="btn" v-if="sessions.hasMore" @click="sessions.showMore()">
+          Show {{ sessions.nextCount }} more
+        </button>
+      </div>
+    </article>
+  </div>
+</section>

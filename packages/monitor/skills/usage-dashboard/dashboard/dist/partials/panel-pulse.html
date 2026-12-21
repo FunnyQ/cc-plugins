@@ -1,0 +1,145 @@
+<section class="panel panel-pulse">
+  <section v-if="!pulse.views.length" class="leaf ringed">
+    <h2>Quota windows</h2>
+    <p class="big">Nothing captured yet.</p>
+    <p class="sub">Quota readings arrive from Claude Code and Codex sessions on this machine.</p>
+  </section>
+  <div v-else class="pulse-windows">
+    <section class="leaf pulse-window" v-for="(view, i) in pulse.views" :key="view.id"
+      :class="{ ringed: view.selected, full: view.full }" :data-provider="view.provider">
+      <h2>
+        <button type="button" class="pulse-select" :aria-pressed="view.selected"
+          :title="'Show ' + view.label + ' in summary'" @click="pulse.setFront(i)">
+          {{ view.label }}
+        </button>
+        <span class="pulse-age" :class="{ outdated: view.stale }">
+          {{ view.stale ? 'Stale · ' : '' }}{{ view.age }}
+        </span>
+      </h2>
+      <svg v-if="view.crossing && !view.full && !view.selected" class="clip" viewBox="0 0 34 78" aria-hidden="true">
+        <path d="M9 70V18a8 8 0 0 1 16 0v44a5 5 0 0 1-10 0V24" fill="none" stroke="var(--metal)" stroke-width="3.5" stroke-linecap="round"/>
+      </svg>
+      <div class="pulse-usage">
+        <div>
+          <strong :aria-label="view.hasUsage ? view.used + ' used' : 'Unavailable'">{{ view.hasUsage ? view.used : '—' }}</strong>
+          <b v-if="view.hasUsage" class="pulse-left">{{ view.left }} left</b>
+        </div>
+        <svg v-if="view.hasUsage" class="pulse-cat" viewBox="0 0 116 72" aria-hidden="true"
+          :data-mood="view.full ? 'full' : view.usedPercent >= 80 ? 'alert' : 'calm'"
+          fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round">
+          <g class="pulse-head">
+            <use href="#atlas-cat" />
+            <g class="cat-calm">
+              <path class="cat-smile" d="M31 40q5-8 10 0m24 0q5-8 10 0"/>
+              <path class="cat-eyes" d="M36 36v4m34-4v4" stroke-width="5"/>
+              <path d="M45 47q4 6 8-2 4 8 8 2" stroke-width="2"/>
+              <path class="cat-heart" fill="currentColor" stroke="none" d="M99 20C80 8 96 0 99 9c5-9 18-1 0 11Z"/>
+            </g>
+            <g class="cat-alert">
+              <path d="m31 32 9-3m26 0 9 3m-40 6v3m36-3v3m-21 9q3-3 7 0"/>
+              <path stroke="currentColor" d="m100 21 1-12m-2 17v1" stroke-width="4"/>
+            </g>
+            <g class="cat-full">
+              <path d="m31 34 9 9m0-9-9 9m35-9 9 9m0-9-9 9M46 48q3-4 7 0t7 0"/>
+              <path stroke="currentColor" d="m96 24 8-8m-6 15 12-1m-20-13 2-10"/>
+            </g>
+          </g>
+          <use href="#atlas-paws" />
+        </svg>
+      </div>
+      <div class="bar pulse-meter" v-if="view.hasUsage">
+        <i :style="{ width: view.fill }"></i>
+      </div>
+      <div class="pulse-plot">
+        <template v-for="chart in (view.curve.length ? [view.chart] : [])">
+          <svg class="chart pulse-chart" :data-state="view.state"
+            viewBox="0 0 480 232" role="slider" tabindex="0"
+            :aria-label="view.label + ' usage history, ' + view.used + ' used'"
+            aria-valuemin="0" :aria-valuemax="chart.points.length - 1"
+            :aria-valuenow="pulse.pointIndex(view.id, chart)"
+            :aria-valuetext="chart.points[pulse.pointIndex(view.id, chart)].tip"
+            @pointermove="pulse.inspect(view.id, chart, $event)" @pointerdown="pulse.inspect(view.id, chart, $event)"
+            @pointerleave="$event.pointerType !== 'touch' && (pulse.cursor = null)" @blur="pulse.cursor = null"
+            @focus="pulse.cursor = { id: view.id, index: pulse.pointIndex(view.id, chart) }"
+            @keydown="pulse.step(view.id, chart, $event)">
+            <g v-for="level in chart.levels">
+              <line v-if="level.percent > 0 && level.percent < 100" class="grid"
+                x1="46" x2="452" :y1="level.y" :y2="level.y"/>
+              <text x="38" :y="level.y + 4" text-anchor="end">{{ level.percent }}%</text>
+            </g>
+            <g v-for="tick in chart.hours">
+              <line class="grid" :x1="tick.x" :x2="tick.x" y1="16" y2="210"/>
+              <text :x="tick.x" y="226" text-anchor="middle">{{ tick.label }}</text>
+            </g>
+            <path class="axis" d="M46 206H452"/>
+            <path d="M46 16H452" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="2 4"/>
+            <path :d="chart.fill" fill="var(--accent)" fill-opacity=".25"/>
+            <g class="pencil" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+              <path class="pulse-trace" pathLength="1" :d="chart.path"/>
+              <path v-if="chart.end" :d="chart.continuation" stroke-dasharray="8 7"
+                :stroke="view.crossing ? 'var(--warn)' : 'var(--ink)'"/>
+            </g>
+            <circle :cx="chart.last.x" :cy="chart.last.y" r="6" fill="var(--accent)" :data-tip="chart.last.tip"/>
+            <circle v-for="end in (chart.end ? [chart.end] : [])" :cx="end.x" :cy="end.y" r="5"
+              :fill="view.crossing ? 'var(--warn)' : 'var(--ink)'" :data-tip="end.tip"/>
+            <g v-for="dot in (pulse.cursor?.id === view.id ? [chart.points[pulse.pointIndex(view.id, chart)]] : [])"
+              class="pulse-cursor" stroke="var(--accent)">
+              <line :x1="dot.x" :x2="dot.x" y1="16" y2="206" stroke-dasharray="6 4" stroke-width="2"/>
+              <circle :cx="dot.x" :cy="dot.y" r="15" fill="var(--accent)" opacity=".2"/>
+              <circle :cx="dot.x" :cy="dot.y" r="8" fill="var(--leaf)" stroke-width="4"/>
+            </g>
+          </svg>
+          <span v-show="pulse.cursor?.id === view.id" class="pulse-reading num" aria-hidden="true">
+            {{ chart.points[pulse.pointIndex(view.id, chart)].tip }}
+          </span>
+        </template>
+        <p v-if="!view.curve.length" class="sub">{{ view.board.caption }}</p>
+      </div>
+      <dl class="pulse-outlook">
+        <div>
+          <dt>{{ view.stale ? 'Last estimate' : 'Est. at reset' }}</dt>
+          <dd :class="{ warn: view.crossing }">
+            {{ view.projected }}
+            <span v-if="view.crossing && !view.full">out {{ view.crossing }}</span>
+          </dd>
+        </div>
+        <div>
+          <dt>{{ view.state === 'expired' ? 'Reset' : 'Resets' }}</dt>
+          <dd :title="view.reset">{{ view.resetLabel }}<span v-if="view.remainingLabel">{{ view.remainingLabel }}</span></dd>
+        </div>
+      </dl>
+    </section>
+  </div>
+
+  <section class="leaf pulse-today c4">
+    <h2>Today</h2>
+    <dl>
+      <div><dt>Cost</dt><dd>{{ pulse.today.cost }}</dd></div>
+      <div><dt>Tokens</dt><dd>{{ pulse.today.tokens }}</dd></div>
+      <div><dt>Sessions</dt><dd>{{ pulse.today.sessions }}</dd></div>
+    </dl>
+  </section>
+
+  <section class="leaf pulse-activity c8">
+    <h2>Live now <span class="num">{{ store.liveSessions.length }}</span></h2>
+    <p v-if="!store.liveSessions.length" class="sub">Nothing running.</p>
+    <div class="pulse-list" role="region" aria-label="Live sessions" tabindex="0">
+      <button v-for="row in pulse.liveRows" :key="row.session.provider + ':' + row.session.id"
+        type="button" class="pulse-live" :class="store.cockpitUp ? 'click' : 'inert'"
+        :disabled="!store.cockpitUp" :inert="!store.cockpitUp"
+        :data-tip="store.cockpitUp ? 'Open in cockpit' : null" @click="store.openInCockpit(row.session)">
+        <b><i class="dot" :data-status="row.session.status"></i>{{ row.project }}</b>
+        <span class="pulse-model num sub">{{ row.model }}</span>
+        <span>{{ row.session.status }}</span>
+        <span class="num">{{ row.duration }}</span>
+      </button>
+    </div>
+    <p v-if="!store.cockpitUp" class="pulse-note sub">Cockpit offline · Start with <code class="num">cockpit server</code>.</p>
+  </section>
+
+  <footer class="pulse-sources">
+    <span v-for="item in pulse.sources" :key="item.label">
+      {{ item.label }} · {{ item.source }} <b v-if="item.error">{{ item.error }}</b>
+    </span>
+  </footer>
+</section>

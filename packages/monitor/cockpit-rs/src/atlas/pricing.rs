@@ -392,6 +392,14 @@ pub fn price_for(model: &str, table: &PricingTable) -> ModelPrice {
         .unwrap_or_else(|| table.fallback.clone())
 }
 
+pub fn cache_savings(usage: &ModelUsage, model: &str, table: &PricingTable) -> f64 {
+    let p = price_for(model, table);
+    let Some(read) = p.cache_read.filter(|x| x.is_finite()) else {
+        return 0.0;
+    };
+    (usage.cache_read_input_tokens as f64 * (p.input - read) / 1_000_000.0).max(0.0)
+}
+
 pub fn calc_cost(usage: &ModelUsage, model: &str, table: &PricingTable) -> f64 {
     let p = price_for(model, table);
     let finite = |v: Option<f64>| v.filter(|x| x.is_finite());
@@ -576,6 +584,55 @@ mod tests {
             cache_creation_input_tokens: c,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn cache_savings_distinct_read_rate() {
+        let u = usage(0, 0, 1_000_000, 0);
+        assert_eq!(cache_savings(&u, "claude-opus", &table()), 2.7);
+    }
+
+    #[test]
+    fn cache_savings_no_cache_rate() {
+        let u = usage(0, 0, 1_000_000, 0);
+        assert_eq!(cache_savings(&u, "codex:o3", &table()), 0.0);
+    }
+
+    #[test]
+    fn cache_savings_read_rate_above_input() {
+        let mut t = table();
+        t.models
+            .insert("high".into(), price(1.0, 1.0, Some(2.0), None));
+        let u = usage(0, 0, 1_000_000, 0);
+        assert_eq!(cache_savings(&u, "high", &t), 0.0);
+    }
+
+    #[test]
+    fn cache_savings_non_finite_read_rate() {
+        let mut t = table();
+        t.models
+            .insert("nan".into(), price(3.0, 1.0, Some(f64::NAN), None));
+        let u = usage(0, 0, 1_000_000, 0);
+        assert_eq!(cache_savings(&u, "nan", &t), 0.0);
+    }
+
+    #[test]
+    fn cache_savings_zero_reads() {
+        let u = usage(5, 5, 0, 9);
+        assert_eq!(cache_savings(&u, "claude-opus", &table()), 0.0);
+    }
+
+    #[test]
+    fn cache_savings_ignores_precomputed_cost() {
+        let mut u = usage(0, 0, 1_000_000, 0);
+        u.cost_usd = Some(99.0);
+        assert_eq!(cache_savings(&u, "claude-opus", &table()), 2.7);
+    }
+
+    #[test]
+    fn cache_savings_unknown_model() {
+        let u = usage(0, 0, 1_000_000, 0);
+        assert_eq!(cache_savings(&u, "unknown", &table()), 0.0);
     }
 
     #[test]

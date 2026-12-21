@@ -1,0 +1,91 @@
+<section class="panel panel-cache">
+  <template v-for="chart in [cache.rate]">
+    <article class="leaf c8 ringed cache-trend">
+      <header>
+        <h2>Cache hit rate</h2>
+        <div class="seg" role="group" aria-label="Hit rate scale">
+          <button :aria-pressed="!cache.fullScale" @click="cache.fullScale = false">Auto</button>
+          <button :aria-pressed="cache.fullScale" @click="cache.fullScale = true">0–100%</button>
+        </div>
+      </header>
+      <div class="cache-readout" v-for="item in [cache.selection(chart)]">
+        <strong>{{ item.rateText }}</strong>
+        <span class="num">{{ item.label }}</span>
+      </div>
+      <svg class="chart cache-plot" viewBox="0 0 600 188" role="slider" :tabindex="chart.buckets.length ? 0 : -1"
+        aria-label="Cache hit rate by time" aria-valuemin="0" :aria-valuemax="chart.buckets.length"
+        :aria-valuenow="chart.buckets.indexOf(cache.selection(chart)) + 1"
+        :aria-valuetext="cache.selection(chart).label + ' · ' + cache.selection(chart).rateText"
+        @pointermove="cache.inspect(chart, $event)" @pointerleave="cache.preview = null"
+        @click="cache.inspect(chart, $event); cache.toggle(chart)" @keydown="cache.step(chart, $event)">
+        <g v-for="tick in chart.ticks">
+          <line class="grid" x1="54" x2="580" :y1="tick.y" :y2="tick.y"/>
+          <text x="46" :y="tick.y + 5" text-anchor="end">{{ tick.label }}</text>
+        </g>
+        <text v-for="tick in chart.labels" :x="tick.x" y="182" text-anchor="middle">{{ tick.label }}</text>
+        <path v-for="fill in chart.fills" :d="fill" fill="var(--s3)" fill-opacity=".12"/>
+        <path v-for="path in chart.paths" class="pencil cache-line" :d="path" pathLength="1"
+          fill="none" stroke="var(--s3)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+        <circle v-for="point in chart.points" :cx="point.x" :cy="point.y" r="3.5" fill="var(--s3)"/>
+        <g v-for="dot in (cache.selection(chart).tMs === null ? [] : [cache.selection(chart)])">
+          <line :x1="dot.x" :x2="dot.x" y1="6" y2="158" stroke="var(--ink)" stroke-dasharray="4 3"/>
+          <circle v-if="dot.y !== null" :cx="dot.x" :cy="dot.y" r="7" fill="var(--leaf)" stroke="var(--s3)" stroke-width="4"/>
+        </g>
+      </svg>
+      <p class="sub">
+        <span>{{ chart.points.length ? 'Cache read ÷ (input + cache read)' : 'No input tokens in this period.' }}</span>
+        <button v-if="chart.buckets.some(p => p.tMs === cache.pinned)" @click="cache.pinned = null">Unpin ×</button>
+        <span v-else>Tap to pin</span>
+      </p>
+    </article>
+
+    <article class="leaf c4 cache-composition">
+      <h2>Token composition</h2>
+      <div v-for="item in [cache.selection(chart)]" class="cache-breakdown">
+        <div class="num">{{ item.label }}</div>
+        <div class="cache-stack">
+          <i v-for="part in cache.partsFor(item.usage)" :key="part.key" v-show="part.tokens > 0"
+            :style="{ flexGrow: part.tokens, background: part.color }" :data-tip="part.label + ' · ' + part.amount"></i>
+        </div>
+        <div class="cache-part" v-for="part in cache.partsFor(item.usage)" :key="part.key">
+          <span><i class="sw" :style="{ background: part.color }"></i>{{ part.label }}</span>
+          <b class="num">{{ part.amount }}</b><span class="num sub">{{ part.percent }}</span>
+        </div>
+      </div>
+    </article>
+  </template>
+
+  <article class="leaf cache-savings">
+    <header>
+      <div>
+        <h2>Saved by cache · {{ store.window.label }}</h2>
+        <div class="big">{{ cache.saved.totalText }}</div>
+      </div>
+      <select class="btn" aria-label="Rank models by" v-model="cache.sortKey">
+        <option value="savedUSD">Top savings</option>
+        <option value="cacheReadTokens">Most reads</option>
+        <option value="hitRate">Top hit rate</option>
+      </select>
+    </header>
+    <p class="sub" v-if="cache.saved.totalUSD === 0">No cache discount recorded for this range.</p>
+    <table v-if="cache.saved.rows.length">
+      <thead>
+        <tr><th>Model</th><th>Share of savings</th><th class="n">Saved</th><th class="n">Cache read</th><th class="n">Hit rate</th></tr>
+      </thead>
+      <tbody>
+        <tr v-for="row in cache.saved.rows" :key="row.model">
+          <td><i class="sw" :style="{ background: row.color }"></i>{{ row.label }}</td>
+          <td>
+            <div class="cache-share">
+              <div class="bar"><i :style="{ width: row.share + '%', background: row.color }"></i></div>
+              <span class="num">{{ row.share.toFixed(1) }}%</span>
+            </div>
+          </td>
+          <td class="n"><small>Saved</small>{{ row.savedText }}</td>
+          <td class="n"><small>Cache read</small>{{ row.readText }}</td>
+          <td class="n"><small>Hit rate</small>{{ row.rateText }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </article>
+</section>

@@ -1,0 +1,167 @@
+<section class="panel panel-spend">
+  <article class="leaf c8 ringed spend-trend">
+    <div class="spend-controls">
+      <h2>{{ spend.title }}</h2>
+      <div class="seg" role="group" aria-label="Trend metric">
+        <button :aria-pressed="spend.mode === 'cost'" @click="spend.setMode('cost')">Cost</button>
+        <button :aria-pressed="spend.mode === 'tokens'" @click="spend.setMode('tokens')">Tokens</button>
+      </div>
+    </div>
+    <svg class="chart" viewBox="0 -28 488 236" role="img" :aria-label="spend.chartLabel">
+      <g v-for="mark in spend.markers" class="spend-marker" pointer-events="none">
+        <rect :x="mark.x - mark.width / 2" :width="mark.width" y="3" height="181" rx="3"/>
+        <g :transform="'translate(' + mark.x + ' 0)'">
+          <path :transform="'scale(' + mark.direction + ' 1)'" class="pencil"
+            d="M33-18Q7-22 0 0M-3-8 0 0 8-5" />
+          <text :x="39 * mark.direction" :text-anchor="mark.direction > 0 ? 'start' : 'end'" y="-14">{{ mark.label }}</text>
+        </g>
+      </g>
+      <g v-for="tick in spend.trend.ticks">
+        <line class="grid" x1="58" x2="468" :y1="tick.y" :y2="tick.y" />
+        <text x="52" :y="tick.y + 4" text-anchor="end">{{ tick.label }}</text>
+      </g>
+      <rect v-for="bar in spend.trend.bars" class="spend-bar"
+        @pointerenter="spend.preview = bar.key" @pointerleave="spend.preview = null"
+        :data-muted="spend.spotlight !== null ? spend.spotlight !== bar.series : spend.preview !== null && spend.preview !== bar.key" :x="bar.x" :y="bar.y"
+        :width="bar.width" :height="bar.height" rx="1" :fill="bar.color" :data-tip="bar.tip" />
+      <path class="axis" d="M58 184H468" />
+      <path v-if="spend.previousLine" class="pencil" :d="spend.previousLine"
+        fill="none" stroke="var(--ink)" stroke-dasharray="4 4" stroke-width="1.8" opacity=".7" pointer-events="none"
+        stroke-linecap="round" stroke-linejoin="round" />
+      <text v-for="tick in spend.trend.labels" class="spend-date"
+        :x="tick.x" y="202" text-anchor="middle">{{ tick.label }}</text>
+    </svg>
+    <div class="legend" v-if="spend.legend.length >= 2 || spend.previousLine">
+      <button type="button" v-for="(item, index) in spend.legend" class="spend-series"
+        @pointerenter="spend.spotlight = index" @pointerleave="spend.spotlight = null"
+        @focus="spend.spotlight = index" @blur="spend.spotlight = null"
+        @click="spend.spotlight = index" @keydown.esc="spend.spotlight = null"
+        :aria-label="'Highlight ' + item.label" :data-active="spend.spotlight === index">
+        <i class="sw" :style="{ background: item.color }"></i>{{ item.label }}
+      </button>
+      <span v-if="spend.previousLine"><i class="spend-dash"></i>previous period</span>
+    </div>
+  </article>
+
+  <article class="leaf c4 spend-summary">
+    <header class="receipt-heading">
+      <h2>This period</h2>
+      <svg class="receipt-cat" viewBox="0 0 132 75" aria-hidden="true" fill="none"
+        stroke="var(--ink)" stroke-width="2.4" stroke-linecap="round">
+        <g class="cashier">
+          <use href="#atlas-cat" />
+          <path d="M34 37v3m37-3v3" stroke-width="4" />
+          <path d="M44 39q8-5 17 0M24 38l-7-3m64 3 8-3M50 49h6" />
+          <circle cx="34" cy="39" r="10" />
+          <circle cx="71" cy="39" r="10" />
+        </g>
+        <g fill="var(--caution)" stroke-width="1.8">
+          <path d="M83 61h25v9H83zm5-8h25v8H88zm-3-8h25v8H85z" />
+          <circle cx="115" cy="57" r="14" />
+          <path fill="none" d="M120 51c-12-4-13 5-5 6s7 10-6 6m6-16v20" />
+        </g>
+        <use href="#atlas-paws" />
+      </svg>
+    </header>
+    <div class="spend-metric" v-for="metric in spend.metrics" :key="metric.name">
+      <span class="sub">{{ metric.name }}</span>
+      <strong>{{ metric.value }}</strong>
+      <span class="spend-change" v-for="change in (metric.change ? [metric.change] : [])" :data-sign="change.sign">
+        <span v-if="change.sign === 'flat'">no change</span>
+        <span v-else>
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+            role="img" :aria-label="change.sign">
+            <path :d="change.sign === 'up' ? 'M8 14V2M3 7L8 2L13 7' : 'M8 2V14M3 9L8 14L13 9'" />
+          </svg>
+          {{ spend.formatPercent(change.pct) }}
+        </span>
+      </span>
+    </div>
+    <footer class="receipt-footer">
+      <span class="sub">{{ spend.metrics.some(metric => metric.change) ? 'vs previous period' : 'Period total' }}</span>
+      <i aria-hidden="true"></i>
+    </footer>
+  </article>
+
+  <article class="leaf c8 spend-breakdown">
+    <h2>{{ spend.unusual.length ? 'Unusual days' : store.window.isHourly ? 'Peak hours' : 'Peak days' }}</h2>
+    <div class="spend-unusual" v-if="spend.unusual.length">
+      <table>
+        <thead>
+          <tr><th>Date</th><th class="n">Value</th><th class="n">Median multiple</th><th>Top model</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="day in spend.unusual">
+            <td>{{ day.date }}</td>
+            <td class="n">{{ spend.formatValue(day) }}</td>
+            <td class="n"><span>{{ day.ratio.toFixed(1) }}×</span><span class="spend-median"> median</span></td>
+            <td>{{ day.topModel ? spend.modelLabel(day.topModel) : 'n/a' }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div v-else>
+      <table class="spend-peaks" v-if="spend.peaks.length">
+        <thead>
+          <tr>
+            <th>{{ store.window.isHourly ? 'Hour' : 'Date' }}</th>
+            <th>{{ spend.mode === 'cost' ? 'Cost' : 'Token' }} share</th>
+            <th class="n">Cost</th>
+            <th class="n">Tokens</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="peak in spend.peaks" :class="{ highlighted: (spend.preview ?? spend.pinned) === peak.key }"
+            @pointerenter="spend.preview = peak.key" @pointerleave="spend.preview = null">
+            <td class="num">
+              <button type="button" class="spend-pin" :aria-pressed="spend.pinned === peak.key"
+                :aria-label="'Highlight ' + peak.label + ' on chart'" @click="spend.togglePeak(peak.key)">
+                {{ peak.label }}
+              </button>
+            </td>
+            <td>
+              <div class="spend-share">
+                <div class="bar"><i :style="{ width: peak.share + '%' }"></i></div>
+                <span class="num">{{ spend.formatPercent(peak.share) }}</span>
+              </div>
+            </td>
+            <td class="n">{{ peak.cost }}</td>
+            <td class="n">{{ peak.tokens }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="sub spend-note" v-else>No {{ spend.mode }} recorded in this period.</p>
+      <p class="sub spend-note" v-if="!store.window.isHourly">{{ spend.unusualMessage }}</p>
+    </div>
+  </article>
+
+  <article class="leaf c4 spend-budget">
+    <h2>Monthly budget</h2>
+    <div v-if="spend.budget.configured">
+      <div class="spend-budget-total">
+        <strong>{{ spend.formatPercent(spend.budget.usedPct) }}</strong>
+        <span class="sub">of {{ spend.formatUSD(spend.budget.monthlyBudgetUSD) }}</span>
+      </div>
+      <div class="bar spend-progress">
+        <i :style="{ width: spend.clampPercent(spend.budget.usedPct) + '%',
+          background: spend.budget.usedPct > 100 ? 'var(--warn)' : spend.budget.usedPct > 80 ? 'var(--caution)' : 'var(--ink)' }"></i>
+      </div>
+    </div>
+    <dl>
+      <div><dt>Month to date</dt><dd>{{ spend.formatUSD(spend.budget.monthToDateUSD) }}</dd></div>
+      <div v-if="spend.budget.configured">
+        <dt>{{ spend.budget.remainingUSD < 0 ? 'Over by' : 'Remaining' }}</dt>
+        <dd :class="{ warn: spend.budget.remainingUSD < 0 }">{{ spend.formatUSD(Math.abs(spend.budget.remainingUSD)) }}</dd>
+      </div>
+      <div><dt>Projected total</dt><dd>{{ spend.formatUSD(spend.budget.projectedUSD) }}</dd></div>
+    </dl>
+    <span v-if="spend.budget.state === 'over'" class="stamp flow">Over budget</span>
+    <details v-if="!spend.budget.configured" class="spend-setup">
+      <summary>How to set a budget</summary>
+      <p>Create <code class="num">{{ spend.budget.source || '~/.config/cc-dashboard/budget.json' }}</code> to set a monthly budget.</p>
+    </details>
+    <p v-if="spend.budget.error" class="warn">{{ spend.budget.error }}</p>
+    <p class="sub spend-note">Follows the calendar month.</p>
+  </article>
+</section>
