@@ -5,7 +5,7 @@
   <article class="leaf" v-else-if="!store.ledger.length">
     No sessions in this range.
   </article>
-  <template v-else>
+  <div class="group-contents" v-else>
     <article class="leaf ringed" v-for="chart in [sessions.chart]">
       <h2>Sessions <span v-if="sessions.scopeLabel" class="badge">{{ sessions.scopeLabel }}</span></h2>
       <p v-if="!chart.points.length">No priced session in this range.</p>
@@ -77,5 +77,5 @@
         </button>
       </div>
     </article>
-  </template>
+  </div>
 </section>

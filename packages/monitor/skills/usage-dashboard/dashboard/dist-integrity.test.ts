@@ -1,5 +1,5 @@
 import { Glob } from "bun";
-import { expect, test, mock } from "bun:test";
+import { expect, test, mock, spyOn } from "bun:test";
 import {
   existsSync,
   readdirSync,
@@ -318,6 +318,21 @@ test("pending stats become a load error", async () => {
   expect(root.ready).toBe(false);
   expect(root.stateCaption).toBe("Nothing to show until the server answers.");
   root.unmounted();
+});
+
+test("boot calls native timers with the global receiver required by browsers", async () => {
+  const schedule = spyOn(globalThis, "setTimeout");
+  const cancel = spyOn(globalThis, "clearTimeout");
+  try {
+    const root = { innerHTML: "", querySelectorAll: () => [] };
+    const fetchShell = async () => ({ ok: true, text: async () => "<main/>" });
+    expect(await bootShell(root, fetchShell, {})).toBe(true);
+    expect(schedule.mock.contexts[0] === globalThis).toBe(true);
+    expect(cancel.mock.contexts[0] === globalThis).toBe(true);
+  } finally {
+    schedule.mockRestore();
+    cancel.mockRestore();
+  }
 });
 
 for (const mode of ["success", "shell", "partial", "timeout"])

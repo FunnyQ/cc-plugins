@@ -7,12 +7,12 @@
     <template v-else>
       <div class="scroll">
         <div class="mx rhythm-hours">
-          <template v-for="row in rhythm.heat.rows" :key="row.day">
+          <div class="group-contents" v-for="row in rhythm.heat.rows" :key="row.day">
             <span class="h">{{ row.day }}</span>
             <i class="cell" v-for="cell in row.cells" :key="cell.hour"
                :data-q="cell.q === -1 ? 'e' : cell.q"
                :data-tip="rhythm.cellTip(cell)"></i>
-          </template>
+          </div>
           <span class="rhythm-hour" v-for="hour in [0, 6, 12, 18]"
                 :style="{ gridColumn: hour + 2 }">{{ hour }}</span>
         </div>

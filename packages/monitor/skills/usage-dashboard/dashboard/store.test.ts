@@ -463,6 +463,8 @@ test("slots are stable and provider projects ignore range", async () => {
     byModel, hosts: byModel.map(m => ({ id: m.model })),
     projects: [{ costUSD: 22 }, { models, providers: { claude: { costUSD: 3, messages: 2, tokens: 9 } } }],
   });
+  // The bundled Petite Vue skips non-extensible values and cannot proxy Maps.
+  expect(Object.isExtensible(s.modelSlots)).toBe(false);
   const slots = [...s.modelSlots];
   expect(slots).toHaveLength(6);
   expect(s.slotOf("codex:6")).toBe(1);

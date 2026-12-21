@@ -35,3 +35,6 @@ Base: `0ae9138f39c3de6b4b04f941721968e3e8d9eeb7`. Ran from the review/01 worktre
 - OPEN 2 With a provider picked, stepping back stops at the first empty period, even when older activity exists for that provider. This needs a navigation redesign together with the sparse-date fix above.
 - OPEN 9 The empty-range leaf keys on `summary.tokens === 0`, so a range with interactions but no token accounting reads "No usage". This needs per-panel empty predicates.
 - OPEN 9 Store getters recompute on every read and are re-read by every hidden panel each 1 Hz tick. A memo keyed on store state would conflict with `store.test.ts`, which mutates `stats.daily` in place and expects `byModel` to follow.
+- FIXED 9 Browser startup called native timers with an invalid receiver. The shell now uses the global receiver by default (`dist-integrity.test.ts`).
+- FIXED 9 The bundled petite-vue threw while proxying model slots. The derived Map now stays outside the proxy (`store.test.ts`).
+- FIXED 9 Nested loops in Allocation, Sessions and Rhythm lost their parent element during mounting. Layout-neutral groups now provide a parent for insertion (`panel-allocation.html`, `panel-sessions.html`, `panel-rhythm.html`).

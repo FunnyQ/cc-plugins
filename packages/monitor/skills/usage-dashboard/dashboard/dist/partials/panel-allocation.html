@@ -3,7 +3,7 @@
     <h2>Project × model</h2>
     <p class="sub">All history</p>
     <p v-if="!store.allProjects.length">No project has usage yet.</p>
-    <template v-else>
+    <div class="group-contents" v-else>
       <div class="scroll" v-for="grid in [allocation.matrix]">
         <table class="mx allocation-matrix">
           <thead>
@@ -46,13 +46,13 @@
         </span>
         more
       </div>
-    </template>
+    </div>
   </article>
 
   <article class="leaf c4 allocation-detail">
     <h2>Project detail</h2>
     <p v-if="!store.allProjects.length">No project has usage yet.</p>
-    <template v-else>
+    <div class="group-contents" v-else>
       <div v-for="detail in [allocation.detail]" class="allocation-summary">
         <select
           class="btn"
@@ -90,7 +90,7 @@
           </div>
         </div>
       </div>
-    </template>
+    </div>
   </article>
 
   <article class="leaf c8 allocation-cost">

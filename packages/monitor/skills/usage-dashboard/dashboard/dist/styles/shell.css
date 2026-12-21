@@ -590,6 +590,8 @@ svg.chart text {
 .defs {
   position: absolute;
 }
+/* Structural directives need a parent element inside Petite Vue fragments. */
+.group-contents,
 .panel-slot,
 .panel {
   display: contents;

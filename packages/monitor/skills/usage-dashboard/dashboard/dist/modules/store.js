@@ -621,7 +621,10 @@ export function createStore(deps) {
 
     get modelSlots() {
       const top = [...(this.stats?.byModel ?? [])].sort(byCost).slice(0, 6);
-      return new Map(top.map((row, i) => [row.model, i + 1]));
+      // Petite Vue cannot proxy Maps. This snapshot is rebuilt from reactive stats.
+      return Object.preventExtensions(
+        new Map(top.map((row, i) => [row.model, i + 1])),
+      );
     },
 
     slotOf(key) {

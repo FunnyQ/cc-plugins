@@ -12,7 +12,7 @@ export async function bootShell(
   root,
   fetchFn,
   doc = document,
-  timers = { setTimeout, clearTimeout },
+  timers = globalThis,
 ) {
   const controller = new AbortController();
   let timer;
