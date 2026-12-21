@@ -1,6 +1,6 @@
 [package]
 name = "cockpit"
-version = "8.8.1"
+version = "9.0.0"
 edition = "2024"
 
 [[bin]]

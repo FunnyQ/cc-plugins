@@ -1,5 +1,38 @@
 # Changelog
 
+## [guard 0.9.6] - 2026-12-21
+
+_tracks tag `guard-v0.9.6`_
+
+### Fixed
+
+- The scan test now passes on Windows when Git reports the long name of a directory accessed through its 8.3 short name.
+
+## [monitor 9.0.0] - 2026-12-21
+
+_tracks tag `monitor-v9.0.0`_
+
+### Added
+
+- Token Atlas now offers seven panels with shared host and date filters, consistent number formatting, and SVG charts in light and dark themes.
+- The Overview preview puts quota windows, spending, cache usage, and model details side by side. The individual Pulse, Spend, and Cache pages keep their existing URLs.
+- Pulse forecasts quota usage for each window. Spend shows budget progress, cost trends by host, and unusual spending.
+- Cache shows hit rates, token breakdowns, and estimated savings. Each model’s usage record now includes `cacheSavingsUSD`.
+- Trace usage peaks to projects and sessions with Allocation’s project-by-model matrix, the Sessions cost scatter plot, and a searchable, sortable ledger.
+- Explore activity by weekday and hour in Rhythm’s heatmap or by date in its 26-week calendar.
+- System shows host sync status, data health, and pricing. Filter issues to find sync or pricing problems and refresh prices from the panel.
+
+### Removed
+
+- Retired the Sunrise Atlas dashboard and its bundled Chart.js library.
+
+### Fixed
+
+- Token Atlas now starts in browsers with local storage blocked and renders panels when usage data arrives.
+- Switching providers now updates Allocation and Spend safely even when the new provider has no prior usage. Pulse handles expired quota readings without chart errors.
+- Project lists now show active projects for the selected provider. Calendar counts prioritize interactions, mixed-model sessions show the correct provider, and anomaly reports include only metrics that crossed their thresholds.
+- Monitor hook tests now pass type checking with the Claude Code 2.1.351 plugin API.
+
 ## [monitor 8.8.1] - 2026-12-20
 
 _tracks tag `monitor-v8.8.1`_
