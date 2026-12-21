@@ -1,0 +1,306 @@
+<div
+  id="app"
+  class="app"
+  v-scope
+  @vue:mounted="mounted()"
+  @vue:unmounted="unmounted()"
+  v-effect="syncAppearance()"
+>
+  <svg class="defs" width="0" height="0" aria-hidden="true">
+    <filter id="pencil">
+      <feTurbulence
+        type="fractalNoise"
+        baseFrequency="1.2"
+        numOctaves="2"
+        result="noise"
+      />
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="1.6" />
+    </filter>
+    <filter id="rough">
+      <feTurbulence
+        type="fractalNoise"
+        baseFrequency=".9"
+        numOctaves="2"
+        result="noise"
+      />
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="3" />
+    </filter>
+  </svg>
+  <aside class="margin">
+    <div class="brand">Token <br />Atlas</div>
+    <div
+      class="deboss"
+      :data-len="Math.min(4,Math.max(2,active.figure.length))"
+    >
+      {{ ready ? active.figure : "" }}
+    </div>
+    <p class="caption">{{ ready ? active.caption : stateCaption }}</p>
+  </aside>
+  <main class="board">
+    <section class="leaf controls" aria-label="Controls">
+      <div class="seg" role="group" aria-label="Provider">
+        <button
+          :aria-pressed="store.providerKey === 'all'"
+          @click="store.setProvider('all')"
+        >
+          All
+        </button>
+        <button
+          :aria-pressed="store.providerKey === 'claude'"
+          @click="store.setProvider('claude')"
+        >
+          Claude
+        </button>
+        <button
+          :aria-pressed="store.providerKey === 'codex'"
+          @click="store.setProvider('codex')"
+        >
+          Codex
+        </button>
+        <button
+          :aria-pressed="store.providerKey === 'opencode'"
+          @click="store.setProvider('opencode')"
+        >
+          OpenCode
+        </button>
+      </div>
+      <div class="seg" role="group" aria-label="Range">
+        <button
+          :aria-pressed="store.rangeKey === '24h'"
+          @click="store.setRange('24h')"
+        >
+          24h
+        </button>
+        <button
+          :aria-pressed="store.rangeKey === '7d'"
+          @click="store.setRange('7d')"
+        >
+          7d
+        </button>
+        <button
+          :aria-pressed="store.rangeKey === '30d'"
+          @click="store.setRange('30d')"
+        >
+          30d
+        </button>
+        <button
+          :aria-pressed="store.rangeKey === '90d'"
+          @click="store.setRange('90d')"
+        >
+          90d
+        </button>
+        <button
+          :aria-pressed="store.rangeKey === 'all'"
+          @click="store.setRange('all')"
+        >
+          All
+        </button>
+      </div>
+      <button
+        class="btn"
+        aria-label="Previous period"
+        :disabled="!store.canStepBack"
+        @click="store.stepRange(-1)"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <path d="M15 4l-8 8 8 8" />
+        </svg>
+      </button>
+      <button
+        class="btn"
+        aria-label="Next period"
+        :disabled="!store.canStepForward"
+        @click="store.stepRange(1)"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <path d="M9 4l8 8-8 8" />
+        </svg>
+      </button>
+      <span class="sp"></span>
+      <select
+        class="btn"
+        aria-label="Host"
+        @change="store.setHost($event.target.value)"
+      >
+        <option
+          v-for="host in store.hostOptions"
+          :key="host.id"
+          :value="host.id"
+          :selected="host.id === store.hostKey"
+        >
+          {{ host.name }}
+        </option>
+      </select>
+      <button
+        class="btn"
+        :disabled="store.loading || store.refreshing"
+        @click="store.refresh()"
+      >
+        Refresh
+      </button>
+      <select
+        class="btn"
+        aria-label="Export"
+        @change="exportView($event.target)"
+      >
+        <option value="">Export</option>
+        <option value="json">JSON</option>
+        <option value="models">Models CSV</option>
+        <option value="projects">Projects CSV</option>
+      </select>
+      <button class="btn" @click="store.toggleTheme()">
+        {{ store.theme === 'light' ? 'Dark' : 'Light' }}
+      </button>
+    </section>
+    <section class="leaf c8 ringed" v-show="store.loading" role="status">
+      <h2>Loading</h2>
+      <div class="sk" style="width: 40%; height: 44px"></div>
+      <div class="sk"></div>
+      <div class="sk" style="width: 80%"></div>
+      <div class="sk" style="width: 65%"></div>
+      <div class="sk" style="height: 180px"></div>
+    </section>
+    <section class="leaf c4 tilt-a" v-show="store.loading" aria-hidden="true">
+      <div class="sk" style="width: 50%"></div>
+      <div class="sk"></div>
+      <div class="sk" style="width: 70%"></div>
+    </section>
+    <section class="leaf c8 ringed state" v-show="store.error" role="alert">
+      <h2>Could not load usage</h2>
+      <p class="big">The atlas server did not answer.</p>
+      <p class="sub">
+        GET /api/stats failed. {{ store.error }} Check that
+        <span class="num">cockpit atlas serve</span> is still running, then try
+        again.
+      </p>
+      <button class="btn" @click="store.refresh()">Try again</button>
+      <div class="stamp">No answer</div>
+    </section>
+    <section class="leaf c8 ringed state" v-show="empty">
+      <h2>Nothing in this range</h2>
+      <p class="big">No usage for {{ store.window.label }}.</p>
+      <p class="sub">Widen the range or pick another provider.</p>
+      <button class="btn" @click="store.setRange('all')">Show all time</button>
+    </section>
+    <div
+      class="panel-slot"
+      v-show="store.panel === 'pulse' && ready"
+      data-partial="panel-pulse"
+    ></div>
+    <div
+      class="panel-slot"
+      v-show="store.panel === 'spend' && ready"
+      data-partial="panel-spend"
+    ></div>
+    <div
+      class="panel-slot"
+      v-show="store.panel === 'cache' && ready"
+      data-partial="panel-cache"
+    ></div>
+    <div
+      class="panel-slot"
+      v-show="store.panel === 'allocation' && ready"
+      data-partial="panel-allocation"
+    ></div>
+    <div
+      class="panel-slot"
+      v-show="store.panel === 'sessions' && ready"
+      data-partial="panel-sessions"
+    ></div>
+    <div
+      class="panel-slot"
+      v-show="store.panel === 'rhythm' && ready"
+      data-partial="panel-rhythm"
+    ></div>
+    <div
+      class="panel-slot"
+      v-show="store.panel === 'system' && ready"
+      data-partial="panel-system"
+    ></div>
+  </main>
+  <nav
+    class="rail"
+    role="tablist"
+    aria-label="Panels"
+    aria-orientation="vertical"
+  >
+    <button
+      role="tab"
+      class="tab"
+      :aria-selected="store.panel === 'pulse'"
+      :tabindex="store.panel === 'pulse' ? 0 : -1"
+      @click="store.setPanel('pulse')"
+    >
+      <span>Pulse</span>
+    </button>
+    <button
+      role="tab"
+      class="tab"
+      :aria-selected="store.panel === 'spend'"
+      :tabindex="store.panel === 'spend' ? 0 : -1"
+      @click="store.setPanel('spend')"
+    >
+      <span>Spend</span>
+    </button>
+    <button
+      role="tab"
+      class="tab"
+      :aria-selected="store.panel === 'cache'"
+      :tabindex="store.panel === 'cache' ? 0 : -1"
+      @click="store.setPanel('cache')"
+    >
+      <span>Cache</span>
+    </button>
+    <button
+      role="tab"
+      class="tab"
+      :aria-selected="store.panel === 'allocation'"
+      :tabindex="store.panel === 'allocation' ? 0 : -1"
+      @click="store.setPanel('allocation')"
+    >
+      <span>Allocation</span>
+    </button>
+    <button
+      role="tab"
+      class="tab"
+      :aria-selected="store.panel === 'sessions'"
+      :tabindex="store.panel === 'sessions' ? 0 : -1"
+      @click="store.setPanel('sessions')"
+    >
+      <span>Sessions</span>
+    </button>
+    <button
+      role="tab"
+      class="tab"
+      :aria-selected="store.panel === 'rhythm'"
+      :tabindex="store.panel === 'rhythm' ? 0 : -1"
+      @click="store.setPanel('rhythm')"
+    >
+      <span>Rhythm</span>
+    </button>
+    <button
+      role="tab"
+      class="tab"
+      :aria-selected="store.panel === 'system'"
+      :tabindex="store.panel === 'system' ? 0 : -1"
+      @click="store.setPanel('system')"
+    >
+      <span>System</span>
+    </button>
+  </nav>
+  <div id="tip" role="tooltip" hidden></div>
+</div>

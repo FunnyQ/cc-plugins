@@ -1,0 +1,112 @@
+@font-face {
+  font-family: "Archivo";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/fonts/archivo-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 100 800;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono-latin.woff2") format("woff2");
+}
+:root {
+  --leaf: #f0ede4;
+  --leaf-back: #e7e3d8;
+  --ink: #26241f;
+  --ink-2: #5b564b;
+  --rule: #26241f33;
+  --warn: #a63f2c;
+  --caution: #8f6510;
+  --good: #3f6e3a;
+  --metal: #a9abad;
+  --shadow: 40 28 6;
+  --edge: #ffffffcc;
+  --s1: #2d6ca8;
+  --s2: #c2572e;
+  --s3: #1f8a70;
+  --s4: #c99414;
+  --s5: #8a4a9a;
+  --s6: #d0668a;
+  --s-other: #8c877c;
+  --q0: #e3dccb;
+  --q1: #d0c09c;
+  --q2: #b79c69;
+  --q3: #977842;
+  --q4: #705226;
+  --q5: #473212;
+  --board-mix: 0%;
+  --h-pulse: #a8935f;
+  --h-spend: #a57868;
+  --h-cache: #7e9079;
+  --h-allocation: #6c8791;
+  --h-sessions: #74799a;
+  --h-rhythm: #8a7186;
+  --h-system: #857565;
+  --r-sheet: 3px;
+  --r-ctl: 4px;
+  --r-tab: 9px;
+  --sp1: 4px;
+  --sp2: 8px;
+  --sp3: 12px;
+  --sp4: 16px;
+  --sp5: 24px;
+  --sp6: 36px;
+  --f-ui: "Archivo", system-ui, sans-serif;
+  --f-num: "JetBrains Mono", ui-monospace, monospace;
+  --hue: var(--h-pulse);
+  --board: color-mix(in oklab, var(--hue), #14130f var(--board-mix));
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --leaf: #2b2823;
+  --leaf-back: #24221e;
+  --ink: #ece8df;
+  --ink-2: #b3ad9f;
+  --rule: #ece8df30;
+  --warn: #e8836b;
+  --caution: #d9a842;
+  --good: #7fb877;
+  --metal: #7d7f82;
+  --shadow: 0 0 0;
+  --edge: #ffffff1a;
+  --s1: #4a8fd0;
+  --s2: #d46a3a;
+  --s3: #27a283;
+  --s4: #c4952a;
+  --s5: #9a5fc2;
+  --s6: #e0668f;
+  --s-other: #7c776d;
+  --q0: #39342b;
+  --q1: #584b33;
+  --q2: #7c673d;
+  --q3: #a3864b;
+  --q4: #caa862;
+  --q5: #edd493;
+  --board-mix: 62%;
+  color-scheme: dark;
+}
+body[data-panel] {
+  --board: color-mix(in oklab, var(--hue), #14130f var(--board-mix));
+}
+body[data-panel="pulse"] {
+  --hue: var(--h-pulse);
+}
+body[data-panel="spend"] {
+  --hue: var(--h-spend);
+}
+body[data-panel="cache"] {
+  --hue: var(--h-cache);
+}
+body[data-panel="allocation"] {
+  --hue: var(--h-allocation);
+}
+body[data-panel="sessions"] {
+  --hue: var(--h-sessions);
+}
+body[data-panel="rhythm"] {
+  --hue: var(--h-rhythm);
+}
+body[data-panel="system"] {
+  --hue: var(--h-system);
+}

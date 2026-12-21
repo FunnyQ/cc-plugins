@@ -11,7 +11,7 @@
 >
 > **Depends on**: core/01
 > **Blocks**: panels/01, panels/02, panels/03, panels/04, panels/05, panels/06, panels/07
-> **Status**: todo
+> **Status**: done
 
 ## Goal
 
@@ -213,29 +213,29 @@ Change its globs to recursive ones (`styles/**/*.css`, `modules/**/*.js`, `parti
 
 ## Acceptance criteria
 
-- [ ] `dist/index.html` links exactly nine stylesheets, `tokens.css`, `shell.css`, then the seven `panel-<name>.css` in panel order, and no file under `dist/` created here uses `@import`.
-- [ ] `dist/app.js` imports nothing from `dashboard-app.js`, `bloom-tracker.js`, or `hero-motion-settler.js`; it builds the store with `reactive(createStore(deps))`, wraps each panel with `reactive`, mounts on `#app`, and calls `store.start()` on the proxy.
-- [ ] `shell.html` holds the margin, the controls leaf with the `24h` range button and a host select that stays usable while `store.loading` or `store.error` is set, seven slots, seven tabs, `#pencil`, `#rough`, and `#tip`; `#app` carries `v-scope` and no panel partial does.
-- [ ] `tokens.css` declares every token of the table in both themes with the listed values, checked value by value by `dist-integrity.test.ts`, and both `@font-face` rules point at files that exist.
-- [ ] `shell.css` defines every shared class named above (asserted by `dist-integrity.test.ts`), `rg --pcre2 -n '(^|[^&\w])#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\(|oklab\(|\blab\(|\blch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-*.css` prints nothing, and `rg --pcre2 -n 'style="[^"]*(#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\()' packages/monitor/skills/usage-dashboard/dashboard/dist/partials/` prints nothing.
-- [ ] Each of the seven stubs exports its `<Name>Panel` returning `{ figure: "", caption: "" }`, with a one-section partial and an empty sheet.
-- [ ] A test through a fake document proves that one key press after `mounted()` steps the range once, that `unmounted()` stops the store once and leaves no listener live (keydown, hashchange, tooltip), and that `mounted()` after an earlier `unmounted()` registers nothing.
-- [ ] With the first stats fetch pending and then rejected, the shell shows the loading leaf and then the error leaf and nothing throws (a test on `createRoot` with fake deps).
-- [ ] When the fetch of `shell.html` or of any partial fails, or 30 seconds pass, `bootShell` aborts the other fetches, shows a plain-text message and a "Reload" button in `#dashboard-root` whose click calls `doc.location.reload()`, and resolves `false`; when all succeed it resolves `true` (tests on `bootShell` with a fake fetch and fake timers).
-- [ ] A test proves that ArrowLeft and ArrowRight step the range through the shell's one `keydown` listener, and do not when the target is a `[role="tab"]`, an input, a select, a textarea, or contenteditable, or when Alt or Shift is held.
-- [ ] `dist-integrity.test.ts` and `css-vars.test.ts` pass, and the old `dashboard-app.test.ts` still passes untouched.
-- [ ] (debrief) Serve the dashboard and open it beside `docs/token-atlas-redesign/design/mock.html`, in light and dark, at 1280 and 420 wide: the board colour per tab, margin, controls leaf, tab rail, leaf paper, loading, error, and empty leaves match the mock; a tab click and a hash edit both swap the board; the theme button switches instantly.
+- [x] `dist/index.html` links exactly nine stylesheets, `tokens.css`, `shell.css`, then the seven `panel-<name>.css` in panel order, and no file under `dist/` created here uses `@import`.
+- [x] `dist/app.js` imports nothing from `dashboard-app.js`, `bloom-tracker.js`, or `hero-motion-settler.js`; it builds the store with `reactive(createStore(deps))`, wraps each panel with `reactive`, mounts on `#app`, and calls `store.start()` on the proxy.
+- [x] `shell.html` holds the margin, the controls leaf with the `24h` range button and a host select that stays usable while `store.loading` or `store.error` is set, seven slots, seven tabs, `#pencil`, `#rough`, and `#tip`; `#app` carries `v-scope` and no panel partial does.
+- [x] `tokens.css` declares every token of the table in both themes with the listed values, checked value by value by `dist-integrity.test.ts`, and both `@font-face` rules point at files that exist.
+- [x] `shell.css` defines every shared class named above (asserted by `dist-integrity.test.ts`), `rg --pcre2 -n '(^|[^&\w])#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\(|oklab\(|\blab\(|\blch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-*.css` prints nothing, and `rg --pcre2 -n 'style="[^"]*(#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\()' packages/monitor/skills/usage-dashboard/dashboard/dist/partials/` prints nothing.
+- [x] Each of the seven stubs exports its `<Name>Panel` returning `{ figure: "", caption: "" }`, with a one-section partial and an empty sheet.
+- [x] A test through a fake document proves that one key press after `mounted()` steps the range once, that `unmounted()` stops the store once and leaves no listener live (keydown, hashchange, tooltip), and that `mounted()` after an earlier `unmounted()` registers nothing.
+- [x] With the first stats fetch pending and then rejected, the shell shows the loading leaf and then the error leaf and nothing throws (a test on `createRoot` with fake deps).
+- [x] When the fetch of `shell.html` or of any partial fails, or 30 seconds pass, `bootShell` aborts the other fetches, shows a plain-text message and a "Reload" button in `#dashboard-root` whose click calls `doc.location.reload()`, and resolves `false`; when all succeed it resolves `true` (tests on `bootShell` with a fake fetch and fake timers).
+- [x] A test proves that ArrowLeft and ArrowRight step the range through the shell's one `keydown` listener, and do not when the target is a `[role="tab"]`, an input, a select, a textarea, or contenteditable, or when Alt or Shift is held.
+- [x] `dist-integrity.test.ts` and `css-vars.test.ts` pass, and the old `dashboard-app.test.ts` still passes untouched.
+- [x] (debrief) Serve the dashboard and open it beside `docs/token-atlas-redesign/design/mock.html`, in light and dark, at 1280 and 420 wide: the board colour per tab, margin, controls leaf, tab rail, leaf paper, loading, error, and empty leaves match the mock; a tab click and a hash edit both swap the board; the theme button switches instantly.
 
 ## Verification
 
-- [ ] `bun test packages/monitor/skills/usage-dashboard/dashboard/` passes.
-- [ ] `bunx --bun tsc --noEmit` prints nothing.
-- [ ] `cargo build --release --manifest-path packages/monitor/cockpit-rs/Cargo.toml` succeeds. Another task may have landed a new golden file, and the contract suite must run against a binary built from this worktree; leave `COCKPIT_BIN` unset.
-- [ ] `bun test packages/monitor/skills/usage-dashboard/contract/` passes.
-- [ ] `cmp docs/token-atlas-redesign/design/fonts/archivo-latin.woff2 packages/monitor/skills/usage-dashboard/dashboard/dist/fonts/archivo-latin.woff2 && cmp docs/token-atlas-redesign/design/fonts/jetbrains-mono-latin.woff2 packages/monitor/skills/usage-dashboard/dashboard/dist/fonts/jetbrains-mono-latin.woff2` exits 0.
-- [ ] `rg -n "dashboard-app|bloom-tracker|hero-motion-settler|@import" packages/monitor/skills/usage-dashboard/dashboard/dist/index.html packages/monitor/skills/usage-dashboard/dashboard/dist/app.js packages/monitor/skills/usage-dashboard/dashboard/dist/styles/tokens.css packages/monitor/skills/usage-dashboard/dashboard/dist/styles/shell.css` prints nothing.
-- [ ] `git status --short -- packages/monitor/skills/usage-dashboard/dashboard/dist/partials/shell.html packages/monitor/skills/usage-dashboard/dashboard/dist/styles/tokens.css packages/monitor/skills/usage-dashboard/dashboard/dist/modules/shell.js packages/monitor/skills/usage-dashboard/dashboard/dist-integrity.test.ts` lists all four paths.
-- [ ] (debrief) The side-by-side comparison with the mock described in the acceptance criteria.
+- [x] `bun test packages/monitor/skills/usage-dashboard/dashboard/` passes.
+- [x] `bunx --bun tsc --noEmit` prints nothing.
+- [x] `cargo build --release --manifest-path packages/monitor/cockpit-rs/Cargo.toml` succeeds. Another task may have landed a new golden file, and the contract suite must run against a binary built from this worktree; leave `COCKPIT_BIN` unset.
+- [x] `bun test packages/monitor/skills/usage-dashboard/contract/` passes.
+- [x] `cmp docs/token-atlas-redesign/design/fonts/archivo-latin.woff2 packages/monitor/skills/usage-dashboard/dashboard/dist/fonts/archivo-latin.woff2 && cmp docs/token-atlas-redesign/design/fonts/jetbrains-mono-latin.woff2 packages/monitor/skills/usage-dashboard/dashboard/dist/fonts/jetbrains-mono-latin.woff2` exits 0.
+- [x] `rg -n "dashboard-app|bloom-tracker|hero-motion-settler|@import" packages/monitor/skills/usage-dashboard/dashboard/dist/index.html packages/monitor/skills/usage-dashboard/dashboard/dist/app.js packages/monitor/skills/usage-dashboard/dashboard/dist/styles/tokens.css packages/monitor/skills/usage-dashboard/dashboard/dist/styles/shell.css` prints nothing.
+- [x] `git status --short -- packages/monitor/skills/usage-dashboard/dashboard/dist/partials/shell.html packages/monitor/skills/usage-dashboard/dashboard/dist/styles/tokens.css packages/monitor/skills/usage-dashboard/dashboard/dist/modules/shell.js packages/monitor/skills/usage-dashboard/dashboard/dist-integrity.test.ts` lists all four paths.
+- [x] (debrief) The side-by-side comparison with the mock described in the acceptance criteria.
 
 ## Eval rubric
 

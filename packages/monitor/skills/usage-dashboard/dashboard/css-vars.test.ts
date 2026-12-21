@@ -4,8 +4,8 @@ import { join } from "node:path";
 
 const dist = join(import.meta.dir, "dist");
 const files = [
-  ...new Glob("styles/*.css").scanSync(dist),
-  ...new Glob("modules/*.js").scanSync(dist),
+  ...new Glob("styles/**/*.css").scanSync(dist),
+  ...new Glob("modules/**/*.js").scanSync(dist),
   ...new Glob("partials/**/*.html").scanSync(dist),
   "index.html",
   "app.js",
