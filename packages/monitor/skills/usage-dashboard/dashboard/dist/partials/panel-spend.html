@@ -1,1 +1,89 @@
-<section class="panel panel-spend"></section>
+<section class="panel panel-spend">
+  <article class="leaf c8 ringed">
+    <h2>{{ spend.title }}</h2>
+    <div class="row spend-controls">
+      <div class="seg" role="group" aria-label="Trend metric">
+        <button :aria-pressed="spend.mode === 'cost'" @click="spend.mode = 'cost'">Cost</button>
+        <button :aria-pressed="spend.mode === 'tokens'" @click="spend.mode = 'tokens'">Tokens</button>
+      </div>
+    </div>
+    <svg class="chart" viewBox="0 0 488 208" role="img" :aria-label="spend.chartLabel">
+      <g v-for="tick in spend.trend.ticks">
+        <line class="grid" x1="58" x2="468" :y1="tick.y" :y2="tick.y" />
+        <text x="52" :y="tick.y + 4" text-anchor="end">{{ tick.label }}</text>
+      </g>
+      <rect v-for="bar in spend.trend.bars" :x="bar.x" :y="bar.y"
+        :width="bar.width" :height="bar.height" rx="1" :fill="bar.color" :data-tip="bar.tip" />
+      <path class="axis" d="M58 184H468" />
+      <path v-if="spend.previousLine" class="pencil" :d="spend.previousLine"
+        fill="none" stroke="var(--ink)" stroke-dasharray="4 4" stroke-width="2.5"
+        stroke-linecap="round" stroke-linejoin="round" />
+      <text v-for="tick in spend.trend.labels" class="spend-date"
+        :x="tick.x" y="202" text-anchor="middle">{{ tick.label }}</text>
+    </svg>
+    <div class="legend" v-if="spend.legend.length >= 2 || spend.previousLine">
+      <span v-for="item in spend.legend"><i class="sw" :style="{ background: item.color }"></i>{{ item.label }}</span>
+      <span v-if="spend.previousLine"><i class="spend-dash"></i>previous period</span>
+    </div>
+  </article>
+
+  <article class="leaf c4 tilt-a">
+    <h2>This period</h2>
+    <div class="kv" v-for="metric in spend.metrics">
+      <span>{{ metric.name }}</span>
+      <strong v-if="metric.name === 'Cost'" class="big">{{ metric.value }}</strong>
+      <b v-else>{{ metric.value }}</b>
+      <span class="sub spend-change" v-if="metric.change">
+        <span v-if="metric.change.sign === 'flat'">no change</span>
+        <span v-else>
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+            role="img" :aria-label="metric.change.sign">
+            <path :d="metric.change.sign === 'up' ? 'M8 14V2M3 7L8 2L13 7' : 'M8 2V14M3 9L8 14L13 9'" />
+          </svg>
+          {{ spend.formatPercent(metric.change.pct) }} vs previous period
+        </span>
+      </span>
+    </div>
+  </article>
+
+  <article class="leaf c4 tilt-b">
+    <h2>Budget</h2>
+    <div v-if="spend.budget.configured">
+      <div class="big">{{ spend.formatPercent(spend.budget.usedPct) }}</div>
+      <div class="bar spend-progress">
+        <i :style="{ width: spend.clampPercent(spend.budget.usedPct) + '%',
+          background: spend.budget.usedPct > 100 ? 'var(--warn)' : spend.budget.usedPct > 80 ? 'var(--caution)' : 'var(--ink)' }"></i>
+      </div>
+      <p>{{ spend.formatUSD(spend.budget.monthToDateUSD) }} of {{ spend.formatUSD(spend.budget.monthlyBudgetUSD) }} this month</p>
+      <p>{{ spend.formatUSD(spend.budget.remainingUSD) }} remaining</p>
+      <p>On pace for {{ spend.formatUSD(spend.budget.projectedUSD) }} by month end.</p>
+      <span v-if="spend.budget.state === 'over'" class="stamp flow">Over budget</span>
+    </div>
+    <div v-else>
+      <p>Create <code class="num">{{ spend.budget.source || '~/.config/cc-dashboard/budget.json' }}</code> to set a monthly budget.</p>
+      <p v-if="spend.budget.error" class="warn">{{ spend.budget.error }}</p>
+    </div>
+    <p class="sub spend-note">The budget covers the calendar month regardless of the selected range.</p>
+  </article>
+
+  <article class="leaf c8">
+    <h2>Unusual days</h2>
+    <div class="scroll" v-if="spend.unusual.length">
+      <table>
+        <thead>
+          <tr><th>Date</th><th class="n">Value</th><th class="n">× median</th><th>Top model</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="day in spend.unusual">
+            <td>{{ day.date }}</td>
+            <td class="n">{{ spend.formatValue(day) }}</td>
+            <td class="n">{{ day.ratio.toFixed(1) }}</td>
+            <td>{{ day.topModel ? spend.modelLabel(day.topModel) : 'n/a' }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="sub" v-else>{{ spend.unusualMessage }}</p>
+  </article>
+</section>

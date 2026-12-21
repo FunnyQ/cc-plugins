@@ -1,0 +1,41 @@
+.panel-spend article {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.spend-controls {
+  margin-bottom: 8px;
+}
+
+.spend-dash {
+  display: inline-block;
+  width: 18px;
+  margin-right: 6px;
+  border-top: 2.5px dashed var(--ink);
+  vertical-align: middle;
+}
+
+.spend-change {
+  grid-column: 1 / -1;
+  text-align: right;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+
+.spend-change svg {
+  vertical-align: middle;
+}
+
+.spend-progress {
+  margin: 10px 0;
+}
+
+.spend-note {
+  margin-top: 8px;
+}
+
+@media (max-width: 480px) {
+  .spend-date:nth-of-type(even) {
+    display: none;
+  }
+}

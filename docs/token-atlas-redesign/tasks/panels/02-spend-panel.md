@@ -11,7 +11,7 @@
 >
 > **Depends on**: core/02, core/03
 > **Blocks**: finish/01
-> **Status**: todo
+> **Status**: done
 
 ## Goal
 
@@ -157,28 +157,28 @@ States this panel draws itself: budget not configured, budget error, over budget
 
 ## Acceptance criteria
 
-- [ ] `summarize` sums `costUSD` and `tokens` over the rows it is given (costs 6 and 2 with tokens 300 and 100 give 8 and 400), counts a non-finite `costUSD` as 0, and returns zeros for an empty list.
-- [ ] `delta` returns exactly one of `"up"`, `"down"`, `"flat"`, and `null` when the previous value is 0, negative, or not finite.
-- [ ] `budgetView` sums the rows it is given, projects by day of month, returns `state` `"over"` at 100% and `"high"` at 80%, leaves `usedPct` unclamped above 100, and reports `configured: false` for `{ monthlyBudgetUSD: null }`.
-- [ ] `trendSeries` keeps `slotKeys` order, folds every other model into `"other"`, and omits a key with no value in any row; `hostSeries` folds the seventh and later hosts into `"other"` and fills a missing day with zeros.
-- [ ] `anomalies` returns `[]` for fewer than 5 active days, at most 3 rows sorted by ratio, and applies the three thresholds (ratio 2, cost 1 USD, 50,000 tokens).
-- [ ] `derive-spend.test.ts` builds `SpendPanel` on a `createStore(fakeDeps)` that was never started (`stats` is `null`) and reads `figure`, `caption`, and every getter the partial binds; none throws.
-- [ ] `SpendPanel(store)` with a fake store returns `byHost === true` only for host `"all"`, provider `"all"`, cost mode, a daily range, and a payload with `hosts` and `dailyByHost` (a payload without them gives `false`), and its `figure` is at most four characters.
-- [ ] `dist/partials/panel-spend.html` has the root `<section class="panel panel-spend">`, no `v-scope`, and four `.leaf` elements; `dist/styles/panel-spend.css` holds no colour literal, and the partial's `style="` attributes hold none.
-- [ ] Every selector in `dist/styles/panel-spend.css` starts with a `.panel-spend` or `.spend-` class, so no shared shell class is redefined.
-- [ ] `dist/modules/derive-spend.js` is pure: it touches none of `window.location`, `window.document`, `window.setTimeout`, `window.addEventListener`, `document.`, `Date.now`, `localStorage`, `fetch(`.
-- [ ] (debrief) Open `docs/token-atlas-redesign/design/mock.html#spend` beside the running dashboard's Spend board, in light and dark, at 1280 and 420 wide: leaves, type, bar chart, legend, budget bar and stamp match the mock, and nothing overflows sideways at 420.
+- [x] `summarize` sums `costUSD` and `tokens` over the rows it is given (costs 6 and 2 with tokens 300 and 100 give 8 and 400), counts a non-finite `costUSD` as 0, and returns zeros for an empty list.
+- [x] `delta` returns exactly one of `"up"`, `"down"`, `"flat"`, and `null` when the previous value is 0, negative, or not finite.
+- [x] `budgetView` sums the rows it is given, projects by day of month, returns `state` `"over"` at 100% and `"high"` at 80%, leaves `usedPct` unclamped above 100, and reports `configured: false` for `{ monthlyBudgetUSD: null }`.
+- [x] `trendSeries` keeps `slotKeys` order, folds every other model into `"other"`, and omits a key with no value in any row; `hostSeries` folds the seventh and later hosts into `"other"` and fills a missing day with zeros.
+- [x] `anomalies` returns `[]` for fewer than 5 active days, at most 3 rows sorted by ratio, and applies the three thresholds (ratio 2, cost 1 USD, 50,000 tokens).
+- [x] `derive-spend.test.ts` builds `SpendPanel` on a `createStore(fakeDeps)` that was never started (`stats` is `null`) and reads `figure`, `caption`, and every getter the partial binds; none throws.
+- [x] `SpendPanel(store)` with a fake store returns `byHost === true` only for host `"all"`, provider `"all"`, cost mode, a daily range, and a payload with `hosts` and `dailyByHost` (a payload without them gives `false`), and its `figure` is at most four characters.
+- [x] `dist/partials/panel-spend.html` has the root `<section class="panel panel-spend">`, no `v-scope`, and four `.leaf` elements; `dist/styles/panel-spend.css` holds no colour literal, and the partial's `style="` attributes hold none.
+- [x] Every selector in `dist/styles/panel-spend.css` starts with a `.panel-spend` or `.spend-` class, so no shared shell class is redefined.
+- [x] `dist/modules/derive-spend.js` is pure: it touches none of `window.location`, `window.document`, `window.setTimeout`, `window.addEventListener`, `document.`, `Date.now`, `localStorage`, `fetch(`.
+- [x] (debrief) Open `docs/token-atlas-redesign/design/mock.html#spend` beside the running dashboard's Spend board, in light and dark, at 1280 and 420 wide: leaves, type, bar chart, legend, budget bar and stamp match the mock, and nothing overflows sideways at 420.
 
 ## Verification
 
-- [ ] `bun test packages/monitor/skills/usage-dashboard/dashboard/` passes, including `derive-spend.test.ts` and `css-vars.test.ts`.
-- [ ] `bunx --bun tsc --noEmit` prints nothing.
-- [ ] `rg -n "v-scope" packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-spend.html` prints nothing.
-- [ ] `rg --pcre2 -n '(^|[^&\w])#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\(|oklab\(|\blab\(|\blch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-spend.css` prints nothing.
-- [ ] `rg --pcre2 -n '^\s*\.(?!panel-spend\b|spend-)[A-Za-z_-]' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-spend.css` prints nothing.
-- [ ] `rg --pcre2 -n 'style="[^"]*(#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\()' packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-spend.html` prints nothing.
-- [ ] `rg -n '\bwindow\.(location|document|setTimeout|addEventListener)|\bdocument\.|Date\.now|localStorage|\bfetch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-spend.js` prints nothing.
-- [ ] `git status --short -- packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-spend.js packages/monitor/skills/usage-dashboard/dashboard/derive-spend.test.ts packages/monitor/skills/usage-dashboard/dashboard/dist/modules/panel-spend.js packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-spend.html packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-spend.css` lists all five paths.
+- [x] `bun test packages/monitor/skills/usage-dashboard/dashboard/` passes, including `derive-spend.test.ts` and `css-vars.test.ts`.
+- [x] `bunx --bun tsc --noEmit` prints nothing.
+- [x] `rg -n "v-scope" packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-spend.html` prints nothing.
+- [x] `rg --pcre2 -n '(^|[^&\w])#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\(|oklab\(|\blab\(|\blch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-spend.css` prints nothing.
+- [x] `rg --pcre2 -n '^\s*\.(?!panel-spend\b|spend-)[A-Za-z_-]' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-spend.css` prints nothing.
+- [x] `rg --pcre2 -n 'style="[^"]*(#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\()' packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-spend.html` prints nothing.
+- [x] `rg -n '\bwindow\.(location|document|setTimeout|addEventListener)|\bdocument\.|Date\.now|localStorage|\bfetch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-spend.js` prints nothing.
+- [x] `git status --short -- packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-spend.js packages/monitor/skills/usage-dashboard/dashboard/derive-spend.test.ts packages/monitor/skills/usage-dashboard/dashboard/dist/modules/panel-spend.js packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-spend.html packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-spend.css` lists all five paths.
 
 ## Eval rubric
 
