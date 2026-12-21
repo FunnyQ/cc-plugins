@@ -1,1 +1,88 @@
-<section class="panel panel-system"></section>
+<section class="panel panel-system">
+  <article class="leaf ringed">
+    <h2>Hosts</h2>
+    <div v-if="system.hosts.length" class="chips">
+      <button
+        v-for="host in system.hosts"
+        :key="host.id"
+        type="button"
+        class="btn chip click system-host"
+        :aria-pressed="host.picked"
+        :data-state="host.state"
+        :data-tip="host.title"
+        :title="host.title"
+        @click="store.setHost(host.id)"
+      >
+        <b><i class="dot system-dot"></i>{{ host.name }}</b>
+        <span :class="host.state === 'error' ? 'warn' : 'sub'">{{ host.state === 'stale' ? 'stale · ' : '' }}{{ host.label }}</span>
+      </button>
+    </div>
+    <p v-else class="sub">This server reports no host list.</p>
+  </article>
+
+  <article class="leaf c6">
+    <h2>Data health</h2>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Source</th>
+            <th>Path</th>
+            <th>Status</th>
+            <th>Modified</th>
+            <th>Note</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="source in system.sources" :key="source.path">
+            <td>{{ source.name }}</td>
+            <td class="num">{{ source.path }}</td>
+            <td><span class="badge system-status" :data-status="source.status">{{ source.status }}</span></td>
+            <td>{{ source.modifiedAt ?? '—' }}</td>
+            <td>{{ source.note }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="system-rows">
+      <div class="kv" v-for="count in system.counts" :key="count.label">
+        <span class="sub">{{ count.label }}</span>
+        <span class="num">{{ count.value }}</span>
+      </div>
+    </div>
+    <div v-if="system.rollupNewer" role="alert">
+      <div class="stamp flow">Newer rollup</div>
+      <p class="sub system-note">Rollup database is newer than this monitor build — update monitor and restart the dashboard.</p>
+    </div>
+  </article>
+
+  <article class="leaf c6">
+    <h2>Pricing</h2>
+    <p>
+      {{ system.pricing.label }}
+      <span class="badge system-status" :data-status="system.pricing.state">
+        {{ system.pricing.state === 'fallback' ? 'fallback in use' : 'priced' }}
+      </span>
+    </p>
+    <div class="system-rows" v-if="system.pricing.rows.length">
+      <div class="kv" v-for="row in system.pricing.rows" :key="row.label">
+        <span class="sub">{{ row.label }}</span>
+        <span class="num">{{ row.value }}</span>
+      </div>
+    </div>
+    <div class="chips system-note" v-if="system.pricing.fallbackModels.length">
+      <span class="chip system-model" v-for="model in system.pricing.fallbackModels" :key="model">{{ model }}</span>
+    </div>
+    <p class="warn system-note" v-if="system.pricing.warning">{{ system.pricing.warning }}</p>
+    <button
+      type="button"
+      class="btn system-refresh"
+      title="Fetch latest pricing from OpenRouter and save it to your override file"
+      :disabled="store.pricingRefreshing"
+      @click="store.refreshPricing()"
+    >
+      {{ store.pricingRefreshing ? 'Refreshing…' : 'Refresh pricing' }}
+    </button>
+    <p class="warn system-note" v-if="store.pricingError" role="alert">{{ store.pricingError }}</p>
+  </article>
+</section>

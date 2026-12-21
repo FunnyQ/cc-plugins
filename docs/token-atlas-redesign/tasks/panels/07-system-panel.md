@@ -11,7 +11,7 @@
 >
 > **Depends on**: core/03
 > **Blocks**: finish/01
-> **Status**: todo
+> **Status**: done
 
 ## Goal
 
@@ -125,28 +125,28 @@ Every class this sheet defines starts with `panel-system` or `system-`. It holds
 
 ## Acceptance criteria
 
-- [ ] `isHostStale` is true for a remote at 15 minutes and 1 millisecond and for `lastSuccessMs: null`, and false at exactly 15 minutes, for a local host, and for an id starting `unattributed:`.
-- [ ] `hostSyncLabel` returns each of the seven forms above for its input, and `hostTitle` never returns `null` or `""`: the full error wins, else the sync label.
-- [ ] `healthStatus` maps the four known statuses to themselves and any other value to `"unknown"`; `healthCounts({})` returns seven rows of 0.
-- [ ] `pricingBasis` returns the four label forms, `state: "fallback"` only when `models.fallback > 0`, and the unavailable form for `undefined`.
-- [ ] `SystemPanel(store).rollupNewer` is true only when the payload carries `dataHealth.rollupSchemaNewer`, and every getter returns its empty form for `store.stats === null`.
-- [ ] `derive-system.test.ts` builds `SystemPanel(createStore(fakeDeps))` on a store that was never started and reads `figure`, `caption`, and every getter the partial binds (`hosts`, `sources`, `counts`, `pricing`, `rollupNewer`): none throws.
-- [ ] `figure` is at most four characters for 0, 3 and 12 troubled hosts.
-- [ ] `rg --pcre2 -n '(^|[^&\w])#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\(|oklab\(|\blab\(|\blch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-system.css` prints nothing, `rg --pcre2 -n 'style="[^"]*(#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\()' packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-system.html` prints nothing, and `rg -n 'v-scope' packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-system.html` prints nothing.
-- [ ] `rg -n '\bwindow\.(location|document|setTimeout|addEventListener)|\bdocument\.|Date\.now|localStorage|\bfetch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-system.js` prints nothing (a store field is named `window`, so a bare `window.` would reject correct code).
-- [ ] `rg --pcre2 -n '^\s*\.(?!panel-system\b|system-)[A-Za-z_-]' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-system.css` prints nothing: every selector in the sheet starts with a `.panel-system` or `.system-` class, so no shared shell class is redefined.
-- [ ] (debrief) Open `docs/token-atlas-redesign/design/mock.html#system` beside the built page's `#system` board, in light and dark themes, at 1280 and 420 wide, and with the mock's `single-host` and `newer-rollup` states: leaves, chips, badges and the stamp match.
+- [x] `isHostStale` is true for a remote at 15 minutes and 1 millisecond and for `lastSuccessMs: null`, and false at exactly 15 minutes, for a local host, and for an id starting `unattributed:`.
+- [x] `hostSyncLabel` returns each of the seven forms above for its input, and `hostTitle` never returns `null` or `""`: the full error wins, else the sync label.
+- [x] `healthStatus` maps the four known statuses to themselves and any other value to `"unknown"`; `healthCounts({})` returns seven rows of 0.
+- [x] `pricingBasis` returns the four label forms, `state: "fallback"` only when `models.fallback > 0`, and the unavailable form for `undefined`.
+- [x] `SystemPanel(store).rollupNewer` is true only when the payload carries `dataHealth.rollupSchemaNewer`, and every getter returns its empty form for `store.stats === null`.
+- [x] `derive-system.test.ts` builds `SystemPanel(createStore(fakeDeps))` on a store that was never started and reads `figure`, `caption`, and every getter the partial binds (`hosts`, `sources`, `counts`, `pricing`, `rollupNewer`): none throws.
+- [x] `figure` is at most four characters for 0, 3 and 12 troubled hosts.
+- [x] `rg --pcre2 -n '(^|[^&\w])#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\(|oklab\(|\blab\(|\blch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-system.css` prints nothing, `rg --pcre2 -n 'style="[^"]*(#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\()' packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-system.html` prints nothing, and `rg -n 'v-scope' packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-system.html` prints nothing.
+- [x] `rg -n '\bwindow\.(location|document|setTimeout|addEventListener)|\bdocument\.|Date\.now|localStorage|\bfetch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-system.js` prints nothing (a store field is named `window`, so a bare `window.` would reject correct code).
+- [x] `rg --pcre2 -n '^\s*\.(?!panel-system\b|system-)[A-Za-z_-]' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-system.css` prints nothing: every selector in the sheet starts with a `.panel-system` or `.system-` class, so no shared shell class is redefined.
+- [x] (debrief) Open `docs/token-atlas-redesign/design/mock.html#system` beside the built page's `#system` board, in light and dark themes, at 1280 and 420 wide, and with the mock's `single-host` and `newer-rollup` states: leaves, chips, badges and the stamp match.
 
 ## Verification
 
-- [ ] `bun test packages/monitor/skills/usage-dashboard/dashboard/` passes.
-- [ ] `bunx --bun tsc --noEmit` prints nothing.
-- [ ] `git status --short -- packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-system.js packages/monitor/skills/usage-dashboard/dashboard/derive-system.test.ts packages/monitor/skills/usage-dashboard/dashboard/dist/modules/panel-system.js packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-system.html packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-system.css` lists all five paths.
-- [ ] `rg -n '\bwindow\.(location|document|setTimeout|addEventListener)|\bdocument\.|Date\.now|localStorage|\bfetch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-system.js` prints nothing.
-- [ ] `rg --pcre2 -n '(^|[^&\w])#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\(|oklab\(|\blab\(|\blch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-system.css` prints nothing.
-- [ ] `rg --pcre2 -n 'style="[^"]*(#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\()' packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-system.html` prints nothing.
-- [ ] `rg -n 'v-scope' packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-system.html` prints nothing.
-- [ ] `rg --pcre2 -n '^\s*\.(?!panel-system\b|system-)[A-Za-z_-]' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-system.css` prints nothing.
+- [x] `bun test packages/monitor/skills/usage-dashboard/dashboard/` passes.
+- [x] `bunx --bun tsc --noEmit` prints nothing.
+- [x] `git status --short -- packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-system.js packages/monitor/skills/usage-dashboard/dashboard/derive-system.test.ts packages/monitor/skills/usage-dashboard/dashboard/dist/modules/panel-system.js packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-system.html packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-system.css` lists all five paths.
+- [x] `rg -n '\bwindow\.(location|document|setTimeout|addEventListener)|\bdocument\.|Date\.now|localStorage|\bfetch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/modules/derive-system.js` prints nothing.
+- [x] `rg --pcre2 -n '(^|[^&\w])#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\(|oklab\(|\blab\(|\blch\(' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-system.css` prints nothing.
+- [x] `rg --pcre2 -n 'style="[^"]*(#[0-9a-fA-F]{3,8}\b|rgba?\((?!\s*var\()|hsla?\(|oklch\()' packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-system.html` prints nothing.
+- [x] `rg -n 'v-scope' packages/monitor/skills/usage-dashboard/dashboard/dist/partials/panel-system.html` prints nothing.
+- [x] `rg --pcre2 -n '^\s*\.(?!panel-system\b|system-)[A-Za-z_-]' packages/monitor/skills/usage-dashboard/dashboard/dist/styles/panel-system.css` prints nothing.
 
 ## Eval rubric
 

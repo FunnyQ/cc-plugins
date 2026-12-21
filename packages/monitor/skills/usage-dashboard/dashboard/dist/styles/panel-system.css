@@ -1,0 +1,52 @@
+.system-host {
+  display: block;
+  text-align: left;
+}
+
+.system-host,
+.system-model,
+.system-note {
+  overflow-wrap: anywhere;
+}
+
+.system-dot {
+  background: var(--good);
+}
+
+.system-host[data-state="stale"] .system-dot {
+  background: var(--caution);
+}
+
+.system-host[data-state="error"] .system-dot {
+  background: var(--warn);
+}
+
+.system-status {
+  white-space: nowrap;
+  color: var(--warn);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.system-status[data-status="ok"],
+.system-status[data-status="priced"] {
+  color: var(--good);
+}
+
+.system-status[data-status="empty"],
+.system-status[data-status="fallback"] {
+  color: var(--caution);
+}
+
+.system-rows {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.system-note {
+  margin-top: 10px;
+}
+
+.system-refresh {
+  margin-top: 14px;
+}
