@@ -2,7 +2,7 @@
 
 Token Atlas is the local usage dashboard of the `monitor` plugin.
 The URL hash picks one panel from the tab rail.
-The rail runs from `pulse` through `spend`, `cache`, `allocation`, `sessions` and `rhythm` to `system`.
+The rail starts with the `overview` preview and runs from `pulse` through `spend`, `cache`, `allocation`, `sessions` and `rhythm` to `system`.
 A missing or unknown hash opens `pulse`.
 
 ## Who uses it
@@ -25,7 +25,7 @@ The Clay palette gives each panel a coloured divider board in low-chroma Morandi
 Off-white leaves have a punched hole, soft shadows and paper grain.
 Hand-written SVG lines look drawn in pencil.
 A rubber stamp marks a warning.
-A sticky flag calls attention to a quota window.
+Pulse keeps the available quota windows visible together and marks a full window with a stamp.
 A paper clip marks a projected limit crossing.
 Metal rings anchor the main leaves.
 

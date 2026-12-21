@@ -33,6 +33,7 @@
     }
   },
   "boardHues": {
+    "--h-overview": "#708d87",
     "--h-pulse": "#a8935f",
     "--h-spend": "#a57868",
     "--h-cache": "#7e9079",
@@ -92,19 +93,19 @@
       "axis": 11,
       "tableHeader": 11,
       "heading": 12,
-      "tab": 12,
+      "tab": 15,
       "legend": 12,
       "body": 14,
-      "caption": 15,
+      "caption": 14,
       "stamp": 18,
       "keyValue": 28,
-      "brand": 30,
+      "brand": 23,
       "big": 44,
       "huge": 84,
       "deboss": [
-        132,
-        96,
-        70
+        94,
+        70,
+        54
       ]
     }
   },
@@ -131,8 +132,9 @@
       "gap": "22px 26px"
     },
     "rail": {
-      "width": "70px",
-      "gap": "3px"
+      "side": "left",
+      "width": "224px",
+      "gap": "6px"
     }
   }
 }

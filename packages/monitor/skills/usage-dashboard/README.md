@@ -5,11 +5,12 @@ The Rust command `cockpit atlas serve` listens on `127.0.0.1:5938`.
 It serves `packages/monitor/skills/usage-dashboard/dashboard/dist/`, `GET /api/stats`, `GET /api/live` and `POST /api/pricing/refresh`.
 
 The “Clipped and stamped” design puts one coloured divider board on screen at a time.
-The URL hash selects a tab on the seven-panel rail.
+The URL hash selects a tab on the eight-panel rail.
 An absent or unknown hash opens `pulse`.
 
 | Tab | What to check |
 | --- | --- |
+| `overview` | Preview of combined quota, spend, cache, model and live session information |
 | `pulse` | Remaining quota, estimated burn-down, live sessions and today’s usage |
 | `spend` | Period cost and tokens, change, budget, model or host trends and unusual days |
 | `cache` | Hit rate, savings and token composition |
@@ -66,15 +67,15 @@ usage-dashboard/
 │       │   ├── chart-scale.js
 │       │   ├── chart-path.js
 │       │   ├── chart-axis.js
-│       │   ├── panel-<name>.js      # seven panel modules
+│       │   ├── panel-<name>.js      # eight panel modules
 │       │   └── derive-<name>.js     # seven data modules
 │       ├── partials/
 │       │   ├── shell.html
-│       │   └── panel-<name>.html    # seven panels
+│       │   └── panel-<name>.html    # eight panels
 │       ├── styles/                  # 9 sheets
 │       │   ├── tokens.css
 │       │   ├── shell.css
-│       │   └── panel-<name>.css     # seven panel sheets
+│       │   └── panel-<name>.css     # eight panel sheets
 │       ├── fonts/
 │       │   ├── archivo-latin.woff2
 │       │   └── jetbrains-mono-latin.woff2

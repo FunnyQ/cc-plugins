@@ -4,12 +4,12 @@ description: Clipped and stamped uses the Clay palette for a local usage ledger.
 colors:
   light: {"--leaf": "#f0ede4", "--leaf-back": "#e7e3d8", "--ink": "#26241f", "--ink-2": "#5b564b", "--rule": "#26241f33", "--warn": "#a63f2c", "--caution": "#8f6510", "--good": "#3f6e3a", "--metal": "#a9abad", "--shadow": "40 28 6", "--edge": "#ffffffcc", "--s1": "#2d6ca8", "--s2": "#c2572e", "--s3": "#1f8a70", "--s4": "#c99414", "--s5": "#8a4a9a", "--s6": "#d0668a", "--s-other": "#8c877c", "--q0": "#e3dccb", "--q1": "#d0c09c", "--q2": "#b79c69", "--q3": "#977842", "--q4": "#705226", "--q5": "#473212", "--board-mix": "0%"}
   dark: {"--leaf": "#2b2823", "--leaf-back": "#24221e", "--ink": "#ece8df", "--ink-2": "#b3ad9f", "--rule": "#ece8df30", "--warn": "#e8836b", "--caution": "#d9a842", "--good": "#7fb877", "--metal": "#7d7f82", "--shadow": "0 0 0", "--edge": "#ffffff1a", "--s1": "#4a8fd0", "--s2": "#d46a3a", "--s3": "#27a283", "--s4": "#c4952a", "--s5": "#9a5fc2", "--s6": "#e0668f", "--s-other": "#7c776d", "--q0": "#39342b", "--q1": "#584b33", "--q2": "#7c673d", "--q3": "#a3864b", "--q4": "#caa862", "--q5": "#edd493", "--board-mix": "62%"}
-  boards: {"--h-pulse": "#a8935f", "--h-spend": "#a57868", "--h-cache": "#7e9079", "--h-allocation": "#6c8791", "--h-sessions": "#74799a", "--h-rhythm": "#8a7186", "--h-system": "#857565"}
+  boards: {"--h-overview": "#708d87", "--h-pulse": "#a8935f", "--h-spend": "#a57868", "--h-cache": "#7e9079", "--h-allocation": "#6c8791", "--h-sessions": "#74799a", "--h-rhythm": "#8a7186", "--h-system": "#857565"}
 typography:
   --f-ui: "\"Archivo\", system-ui, sans-serif"
   --f-num: "\"JetBrains Mono\", ui-monospace, monospace"
   weights: {"Archivo": "100–900", "JetBrains Mono": "100–800"}
-  sizesPx: {"badge": 10, "axis": 11, "tableHeader": 11, "heading": 12, "tab": 12, "legend": 12, "body": 14, "caption": 15, "stamp": 18, "keyValue": 28, "brand": 30, "big": 44, "huge": 84, "deboss": [132, 96, 70]}
+  sizesPx: {"badge": 10, "axis": 11, "tableHeader": 11, "heading": 12, "tab": 15, "legend": 12, "body": 14, "caption": 14, "stamp": 18, "keyValue": 28, "brand": 23, "big": 44, "huge": 84, "deboss": [94, 70, 54]}
 rounded:
   --r-sheet: "3px"
   --r-ctl: "4px"
@@ -24,12 +24,12 @@ spacing:
 components:
   leaf: {"padding": "16px 22px 18px 46px", "hole": "15px"}
   board: {"columns": 12, "gap": "22px 26px"}
-  rail: {"width": "70px", "gap": "3px"}
+  rail: {"side": "left", "width": "224px", "gap": "6px"}
 ---
 
 # Clipped and stamped
 
-Token Atlas uses the low-chroma Clay palette for seven divider boards.
+Token Atlas uses the low-chroma Clay palette for eight divider boards.
 Each tab reveals one board of punched paper leaves.
 The sticky margin repeats the headline figure in debossed type.
 
@@ -66,22 +66,23 @@ The URL hash selects the panel.
 Unknown hashes resolve to `pulse`.
 The body’s `data-panel` selects a shared base hue.
 The board mixes that hue with `#14130f` in Oklab at the theme’s `--board-mix` percentage.
-Inactive tabs use 55% of that mix percentage.
+Each tab icon uses its board hue mixed with 35% paper.
 
-| Panel | Hue token | Base hue | Rail flex |
-| --- | --- | --- | --- |
-| `pulse` | `--h-pulse` | `#a8935f` | 2.2 |
-| `spend` | `--h-spend` | `#a57868` | 2 |
-| `cache` | `--h-cache` | `#7e9079` | 1.1 |
-| `allocation` | `--h-allocation` | `#6c8791` | 1.8 |
-| `sessions` | `--h-sessions` | `#74799a` | 1.6 |
-| `rhythm` | `--h-rhythm` | `#8a7186` | 1.2 |
-| `system` | `--h-system` | `#857565` | 1 |
+| Panel | Hue token | Base hue |
+| --- | --- | --- |
+| `overview` | `--h-overview` | `#708d87` |
+| `pulse` | `--h-pulse` | `#a8935f` |
+| `spend` | `--h-spend` | `#a57868` |
+| `cache` | `--h-cache` | `#7e9079` |
+| `allocation` | `--h-allocation` | `#6c8791` |
+| `sessions` | `--h-sessions` | `#74799a` |
+| `rhythm` | `--h-rhythm` | `#8a7186` |
+| `system` | `--h-system` | `#857565` |
 
-The sticky right rail separates vertical tabs by 3px.
-The left margin moves from 16px at rest to 8px on hover.
-The selected tab sits flush against the matching board.
-Keep its label on a pale strip in both themes.
+The sticky left rail stacks eight tabs with horizontal labels and 6px gaps.
+The selected tab has a light paper background and a coloured edge in both themes.
+Use a distinct icon and a two-digit index on each tab.
+Keep the vertical keyboard order aligned with the visual order.
 
 ## Categorical series
 
@@ -133,25 +134,25 @@ Enable tabular numerals throughout.
 | Axis text | 11 | 500 | Secondary ink |
 | Table heading | 11 | 700 | Uppercase, 0.12em tracking |
 | Leaf heading | 12 | 700 | Uppercase, 0.14em tracking |
-| Tab | 12 | 700 | Uppercase, 0.12em tracking |
+| Tab | 15 | 600 | Selected labels use 800 |
 | Legend and tooltip | 12 | 500 | Wrapping text |
 | Body | 14 | 500 | 1.45 line height |
-| Caption | 15 | 700 | 1.3 line height |
+| Caption | 14 | 500 | 1.45 line height |
 | Stamp | 18 | 900 | Uppercase, 0.1em tracking |
 | Key value and state headline | 28 | 900 | −0.03em tracking |
-| Brand | 30 | 900 | 0.95 line height |
+| Brand | 23 | 900 | Single line |
 | Large figure | 44 | 900 | 1 line height |
 | Oversized figure | 84 | 900 | 0.9 line height |
-| Debossed figure | 132, 96, 70 | 900 | Shrinks as the figure lengthens |
+| Debossed figure | 94, 70, 54 | 900 | Shrinks as the figure lengthens |
 
 ## Grid and paper
 
 Spacing tokens `--sp1` through `--sp6` are 4, 8, 12, 16, 24 and 36px respectively.
 The radii are 3px for sheets (`--r-sheet`), 4px for controls (`--r-ctl`) and 9px for tabs (`--r-tab`).
 
-The desktop layout reserves 232px for the margin and 70px for the rail.
-The board fills the space between them with 12 equal columns.
-Its padding is `26px 34px 60px 44px`.
+The 224px left sidebar holds the brand, tab rail and summary.
+The board fills the remaining width with 12 equal columns up to 1440px.
+Its padding is `28px 34px 54px 42px`.
 Row and column gaps are 22px and 26px respectively.
 A leaf spans 12 columns by default.
 Smaller leaves span 4 to 8 columns.
@@ -163,19 +164,19 @@ An inset 1px highlight catches the upper edge.
 Layer soft shadows at `0 1px 1px` (25%), `0 3px 6px` (16%) and `0 18px 28px -14px` (50%).
 The two paper tilts are 0.5° and −0.4°.
 
-At 900px or narrower the rail scrolls horizontally above the content.
-Leaves stack in one column with a 14px gap.
-The brand shrinks to 20px.
-The debossed and oversized figures use 72px and 56px respectively.
+At 1150px or narrower the sidebar shrinks to 184px.
+At 1050px it becomes a 76px rail with labels under the icons and the summary above the board.
+At 900px the rail narrows to 64px and leaves stack in one column with a 14px gap.
+The summary and oversized figures use 38px and 56px respectively.
 Tilts, rings, flags and clips disappear.
 Stamps move into normal flow.
 
 ## Controls and tables
 
-The controls leaf wraps with a 10px gap.
+Desktop controls share a single row with a 10px gap. At 900px the host and actions move to a second row. At 630px the provider group gets its own row.
 Provider and range segments invert ink and paper when pressed.
 Period arrows, host selection, refresh, export and theme controls share the button style.
-Buttons use 5px vertical and 12px horizontal padding.
+Toolbar buttons have a minimum height of 34px.
 A press moves the button down 1px.
 Disabled controls use 45% opacity.
 Keyboard focus gets a 2px ink outline with a 2px offset.
@@ -199,10 +200,14 @@ Show exact values in a fixed ink tooltip with paper text.
 ## Props and states
 
 Metal rings anchor primary leaves with a 5px metal stroke.
-The 34 × 78px paper clip marks a projected quota crossing.
-The sticky Watch flag tilts 2°.
-A rough rubber stamp rotates −7° for a projected limit, budget overrun, newer rollup or failed request.
-A stale reading uses a muted stamp.
+Pulse gives available quota windows equal width. At 900px or narrower they stack with a small chart next to the usage figure.
+A metal ring marks the window selected for the summary. Compact screens use a coloured edge.
+A 22 × 48px paper clip marks a projected quota crossing and a small tilted stamp marks zero remaining quota.
+Pulse charts support pointer inspection and arrow keys. Distinguish reconstructed token-bucket estimates from the latest quota reading and forecast.
+Spend uses a receipt for totals. Hover a series to isolate it, or select a peak time to keep its column marked while inspecting other bars.
+Respect reduced motion for the curve, columns and ink illustrations.
+A stale reading shows its age in the heading and the curve ends at the captured value.
+A rough rubber stamp rotates −7° for a budget overrun, newer rollup or failed request.
 
 Show skeleton lines while loading.
 Give a failed request a retry action.
@@ -213,7 +218,7 @@ Keep project detail beside its matrix without opening a modal.
 
 Theme and panel switches are instant.
 There is no View Transitions cross-fade.
-The tab margin and body background-colour declarations use 0.09s in two steps.
+Tab background changes take 0.12s. The board background-colour transition takes 0.09s in two steps.
 Reduced motion disables transitions.
 
 - Put each measurement on a leaf before repeating a headline in the margin.
