@@ -63,11 +63,6 @@ export function dashboardChecks(): Check[] {
     existsSync(join(vendor, "petite-vue.es.js")),
     "required",
   );
-  check(
-    `chart.js (${vendor}/chart.umd.js)`,
-    existsSync(join(vendor, "chart.umd.js")),
-    "required",
-  );
 
   const pricing = join(DASH, "references", "pricing-defaults.json");
   check(`pricing defaults (${pricing})`, existsSync(pricing), "required");
