@@ -1,5 +1,13 @@
 # Changelog
 
+## [monitor 9.0.1] - 2026-12-21
+
+_tracks tag `monitor-v9.0.1`_
+
+### Fixed
+
+- Fixed the install precheck failing with exit code 1 because it still required the obsolete `vendor/chart.umd.js`, which blocked token-atlas from starting. The precheck no longer requires that file, and a new test verifies that every required check on a bundled file passes in the checkout.
+
 ## [guard 0.9.6] - 2026-12-21
 
 _tracks tag `guard-v0.9.6`_
