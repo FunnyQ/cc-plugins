@@ -505,6 +505,8 @@ struct SerializedModelUsage {
     reasoning_tokens: i64,
     #[serde(rename = "costUSD")]
     cost_usd: f64,
+    #[serde(rename = "cacheSavingsUSD")]
+    cache_savings_usd: f64,
     provider: Provider,
     is_external: bool,
 }
@@ -524,6 +526,7 @@ fn serialize_usage_by_model(
                 cache_creation_tokens: usage.cache_creation_input_tokens,
                 reasoning_tokens: usage.reasoning_output_tokens.unwrap_or(0),
                 cost_usd: usage_cost(usage, raw, table),
+                cache_savings_usd: pricing::cache_savings(usage, raw, table),
                 provider: provider_from_model_key(model),
                 is_external: is_external(raw, &table.external_model_prefixes),
             };
@@ -544,6 +547,8 @@ struct ModelRow {
     reasoning_tokens: i64,
     #[serde(rename = "costUSD")]
     cost_usd: f64,
+    #[serde(rename = "cacheSavingsUSD")]
+    cache_savings_usd: f64,
     is_external: bool,
 }
 
@@ -564,6 +569,7 @@ impl ModelRow {
             cache_creation_tokens: usage.cache_creation_input_tokens,
             reasoning_tokens: usage.reasoning_output_tokens.unwrap_or(0),
             cost_usd: usage_cost(usage, raw, table),
+            cache_savings_usd: pricing::cache_savings(usage, raw, table),
             is_external: is_external(raw, &table.external_model_prefixes),
         }
     }
@@ -1533,6 +1539,26 @@ mod tests {
             .unwrap()
             .set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(secs))
             .unwrap();
+    }
+
+    #[test]
+    fn cache_savings_serializes_alongside_cost() {
+        let model = "claude-opus-4-7";
+        let usage = ModelUsage {
+            cache_read_input_tokens: 1_000_000,
+            cost_usd: Some(99.0),
+            ..Default::default()
+        };
+        let row = ModelRow::new(
+            model.into(),
+            Provider::Claude,
+            model,
+            &usage,
+            &pricing_load().table,
+        );
+        let value = serde_json::to_value(row).unwrap();
+        assert_eq!(value["cacheSavingsUSD"], 4.5);
+        assert_eq!(value["costUSD"], 99.0);
     }
 
     fn pricing_load() -> PricingLoad {

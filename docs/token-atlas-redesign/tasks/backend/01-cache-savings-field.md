@@ -9,7 +9,7 @@
 >
 > **Depends on**: none — foundation task
 > **Blocks**: panels/03
-> **Status**: todo
+> **Status**: done
 > **Models**: dev=opus/high
 
 ## Goal
@@ -118,27 +118,27 @@ No reference implementation remains; the golden is whatever the Rust binary prin
 
 ## Acceptance criteria
 
-- [ ] `pub fn cache_savings(usage: &ModelUsage, model: &str, table: &PricingTable) -> f64` exists in `packages/monitor/cockpit-rs/src/atlas/pricing.rs` and follows the six rules above.
-- [ ] Tests named `cache_savings_*` cover the seven cases in the table, and one `cache_savings_*` test in `stats.rs` asserts the serialized key is exactly `cacheSavingsUSD`.
-- [ ] `SerializedModelUsage` and `ModelRow` each serialize `cacheSavingsUSD` directly after `costUSD`.
-- [ ] In `packages/monitor/skills/usage-dashboard/contract/golden/stats.json`, every object that has the key `cacheReadTokens` and `costUSD` also has `cacheSavingsUSD`, and no `cacheSavingsUSD` value is negative. The `bun -e` command under Verification proves it.
-- [ ] `git diff -- packages/monitor/skills/usage-dashboard/contract/golden/stats.json | rg '^[-+][^-+]' | rg -v cacheSavingsUSD` prints nothing (the task never commits, so the diff is against HEAD).
-- [ ] The `stats.json` line of `packages/monitor/skills/usage-dashboard/contract/golden/SHA256SUMS` matches the file.
-- [ ] No file under `packages/monitor/skills/usage-dashboard/dashboard/` and no other golden file is changed.
+- [x] `pub fn cache_savings(usage: &ModelUsage, model: &str, table: &PricingTable) -> f64` exists in `packages/monitor/cockpit-rs/src/atlas/pricing.rs` and follows the six rules above.
+- [x] Tests named `cache_savings_*` cover the seven cases in the table, and one `cache_savings_*` test in `stats.rs` asserts the serialized key is exactly `cacheSavingsUSD`.
+- [x] `SerializedModelUsage` and `ModelRow` each serialize `cacheSavingsUSD` directly after `costUSD`.
+- [x] In `packages/monitor/skills/usage-dashboard/contract/golden/stats.json`, every object that has the key `cacheReadTokens` and `costUSD` also has `cacheSavingsUSD`, and no `cacheSavingsUSD` value is negative. The `bun -e` command under Verification proves it.
+- [x] `git diff -- packages/monitor/skills/usage-dashboard/contract/golden/stats.json | rg '^[-+][^-+]' | rg -v cacheSavingsUSD` prints nothing (the task never commits, so the diff is against HEAD).
+- [x] The `stats.json` line of `packages/monitor/skills/usage-dashboard/contract/golden/SHA256SUMS` matches the file.
+- [x] No file under `packages/monitor/skills/usage-dashboard/dashboard/` and no other golden file is changed.
 
 ## Verification
 
 Run every command below with `COCKPIT_BIN` unset, or set to `$PWD/packages/monitor/cockpit-rs/target/release/cockpit`, so the contract suite uses the binary built from this worktree.
 
-- [ ] `cargo build --release --manifest-path packages/monitor/cockpit-rs/Cargo.toml` succeeds.
-- [ ] `cargo test --manifest-path packages/monitor/cockpit-rs/Cargo.toml cache_savings -- --list` lists 8 or more tests, then `cargo test --manifest-path packages/monitor/cockpit-rs/Cargo.toml cache_savings` passes.
-- [ ] `bun test packages/monitor/skills/usage-dashboard/contract/` passes.
-- [ ] `bunx --bun tsc --noEmit` prints nothing.
-- [ ] `bun test packages/monitor/skills/usage-dashboard/dashboard/` passes.
-- [ ] `bun -e 'const o=await Bun.file("packages/monitor/skills/usage-dashboard/contract/golden/stats.json").json();let bad=0,pos=0;const w=v=>{if(Array.isArray(v))v.forEach(w);else if(v&&typeof v=="object"){if(v.cacheSavingsUSD>0)pos++;if("cacheReadTokens" in v&&"costUSD" in v){const s=v.cacheSavingsUSD;if(typeof s!="number"||!(s>=0)){bad++;console.error("missing or negative cacheSavingsUSD:",JSON.stringify(v).slice(0,160))}}Object.values(v).forEach(w)}};w(o);if(!pos)console.error("no object has cacheSavingsUSD above 0");process.exit(bad||!pos?1:0)'` exits 0 (it walks every object in the golden recursively and exits 1 when one has both `cacheReadTokens` and `costUSD` but no numeric `cacheSavingsUSD` of 0 or more, or when no object has `cacheSavingsUSD` above 0).
-- [ ] `rg -c '"cacheSavingsUSD"' packages/monitor/skills/usage-dashboard/contract/golden/stats.json` prints a number above 0, and `rg -n '"cacheSavingsUSD": -' packages/monitor/skills/usage-dashboard/contract/golden/stats.json` prints nothing.
-- [ ] `cd packages/monitor/skills/usage-dashboard/contract/golden && grep ' stats.json$' SHA256SUMS | sha256sum -c -` prints `stats.json: OK`.
-- [ ] `git status --short -- packages/monitor/cockpit-rs/src/atlas/pricing.rs packages/monitor/cockpit-rs/src/atlas/stats.rs packages/monitor/skills/usage-dashboard/contract/golden/stats.json packages/monitor/skills/usage-dashboard/contract/golden/SHA256SUMS` lists all four paths as modified.
+- [x] `cargo build --release --manifest-path packages/monitor/cockpit-rs/Cargo.toml` succeeds.
+- [x] `cargo test --manifest-path packages/monitor/cockpit-rs/Cargo.toml cache_savings -- --list` lists 8 or more tests, then `cargo test --manifest-path packages/monitor/cockpit-rs/Cargo.toml cache_savings` passes.
+- [x] `bun test packages/monitor/skills/usage-dashboard/contract/` passes.
+- [x] `bunx --bun tsc --noEmit` prints nothing.
+- [x] `bun test packages/monitor/skills/usage-dashboard/dashboard/` passes.
+- [x] `bun -e 'const o=await Bun.file("packages/monitor/skills/usage-dashboard/contract/golden/stats.json").json();let bad=0,pos=0;const w=v=>{if(Array.isArray(v))v.forEach(w);else if(v&&typeof v=="object"){if(v.cacheSavingsUSD>0)pos++;if("cacheReadTokens" in v&&"costUSD" in v){const s=v.cacheSavingsUSD;if(typeof s!="number"||!(s>=0)){bad++;console.error("missing or negative cacheSavingsUSD:",JSON.stringify(v).slice(0,160))}}Object.values(v).forEach(w)}};w(o);if(!pos)console.error("no object has cacheSavingsUSD above 0");process.exit(bad||!pos?1:0)'` exits 0 (it walks every object in the golden recursively and exits 1 when one has both `cacheReadTokens` and `costUSD` but no numeric `cacheSavingsUSD` of 0 or more, or when no object has `cacheSavingsUSD` above 0).
+- [x] `rg -c '"cacheSavingsUSD"' packages/monitor/skills/usage-dashboard/contract/golden/stats.json` prints a number above 0, and `rg -n '"cacheSavingsUSD": -' packages/monitor/skills/usage-dashboard/contract/golden/stats.json` prints nothing.
+- [x] `cd packages/monitor/skills/usage-dashboard/contract/golden && grep ' stats.json$' SHA256SUMS | sha256sum -c -` prints `stats.json: OK`.
+- [x] `git status --short -- packages/monitor/cockpit-rs/src/atlas/pricing.rs packages/monitor/cockpit-rs/src/atlas/stats.rs packages/monitor/skills/usage-dashboard/contract/golden/stats.json packages/monitor/skills/usage-dashboard/contract/golden/SHA256SUMS` lists all four paths as modified.
 
 ## Eval rubric
 
