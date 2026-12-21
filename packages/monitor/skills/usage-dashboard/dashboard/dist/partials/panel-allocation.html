@@ -25,13 +25,13 @@
             >
               <th scope="row" :title="row.label">{{ row.label }}</th>
               <td
-                v-for="(cell, i) in grid.cells.slice(index * grid.cols.length, (index + 1) * grid.cols.length)"
+                v-for="cell in grid.cells.slice(index * grid.cols.length, (index + 1) * grid.cols.length)"
                 :key="cell.col"
               >
                 <div
                   class="cell"
                   :data-q="allocation.step(cell.level)"
-                  :data-tip="allocation.tip(row.label, grid.cols[i].label, cell)"
+                  :data-tip="cell.tip"
                 ></div>
               </td>
               <td class="n">{{ allocation.formatUSD(row.costUSD) }}</td>

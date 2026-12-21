@@ -511,3 +511,23 @@ test("app boot survives blocked storage", () => {
     /try\s*\{\s*storage = localStorage;?\s*\}\s*catch/,
   );
 });
+
+test("Spend drops pending comparison bindings when a provider has no baseline", () => {
+  const spend = read("partials/panel-spend.html");
+  expect(spend).toContain('v-for="change in (metric.change ? [metric.change] : [])"');
+  expect(spend).not.toMatch(/metric\.change\.(sign|pct)/);
+  expect(spend).toContain("spend.formatPercent(change.pct)");
+});
+
+test("Pulse drops the forecast marker when a quota reading goes stale", () => {
+  const pulse = read("partials/panel-pulse.html");
+  expect(pulse).toContain('v-for="end in (chart.end ? [chart.end] : [])"');
+  expect(pulse).not.toMatch(/chart\.end\.(x|y|tip)/);
+  expect(pulse).toContain(':data-tip="end.tip"');
+});
+
+test("Allocation uses the cell snapshot while provider columns change", () => {
+  const allocation = read("partials/panel-allocation.html");
+  expect(allocation).toContain(':data-tip="cell.tip"');
+  expect(allocation).not.toContain("grid.cols[");
+});

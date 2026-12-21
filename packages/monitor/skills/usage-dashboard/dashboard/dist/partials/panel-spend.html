@@ -33,15 +33,15 @@
       <span>{{ metric.name }}</span>
       <strong v-if="metric.name === 'Cost'" class="big">{{ metric.value }}</strong>
       <b v-else>{{ metric.value }}</b>
-      <span class="sub spend-change" v-if="metric.change">
-        <span v-if="metric.change.sign === 'flat'">no change</span>
+      <span class="sub spend-change" v-for="change in (metric.change ? [metric.change] : [])">
+        <span v-if="change.sign === 'flat'">no change</span>
         <span v-else>
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor"
             stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-            role="img" :aria-label="metric.change.sign">
-            <path :d="metric.change.sign === 'up' ? 'M8 14V2M3 7L8 2L13 7' : 'M8 2V14M3 9L8 14L13 9'" />
+            role="img" :aria-label="change.sign">
+            <path :d="change.sign === 'up' ? 'M8 14V2M3 7L8 2L13 7' : 'M8 2V14M3 9L8 14L13 9'" />
           </svg>
-          {{ spend.formatPercent(metric.change.pct) }} vs previous period
+          {{ spend.formatPercent(change.pct) }} vs previous period
         </span>
       </span>
     </div>

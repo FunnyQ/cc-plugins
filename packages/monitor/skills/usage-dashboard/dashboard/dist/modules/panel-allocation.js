@@ -27,7 +27,13 @@ export function AllocationPanel(store) {
       return headline(store.allProjects).caption;
     },
     get matrix() {
-      return matrix(store.allProjects, [...store.modelSlots.keys()], 10);
+      const grid = matrix(store.allProjects, [...store.modelSlots.keys()], 10);
+      // A provider switch can replace the headers before old cells unmount.
+      const projects = new Map(grid.rows.map((row) => [row.key, row.label]));
+      const models = new Map(grid.cols.map((col) => [col.key, col.label]));
+      for (const cell of grid.cells)
+        cell.tip = this.tip(projects.get(cell.row), models.get(cell.col), cell);
+      return grid;
     },
     get modelRows() {
       return modelTable(store.byModel);

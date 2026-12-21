@@ -38,3 +38,5 @@ Base: `0ae9138f39c3de6b4b04f941721968e3e8d9eeb7`. Ran from the review/01 worktre
 - FIXED 9 Browser startup called native timers with an invalid receiver. The shell now uses the global receiver by default (`dist-integrity.test.ts`).
 - FIXED 9 The bundled petite-vue threw while proxying model slots. The derived Map now stays outside the proxy (`store.test.ts`).
 - FIXED 9 Nested loops in Allocation, Sessions and Rhythm lost their parent element during mounting. Layout-neutral groups now provide a parent for insertion (`panel-allocation.html`, `panel-sessions.html`, `panel-rhythm.html`).
+- FIXED 9 Switching providers left pending bindings reading removed model columns and missing period comparisons. Allocation now prepares tooltip text with its matrix, and Spend binds only available comparisons. Verified by switching providers on port 5999 with Allocation visible and hidden.
+- FIXED 9 Pulse kept reading a removed forecast endpoint when quota data went stale. The marker now binds to a local endpoint only while one exists.

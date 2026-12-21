@@ -47,8 +47,8 @@
             <path v-for="target in chart.targets" :d="target.path" fill="none" stroke="transparent"
               stroke-width="14" :data-tip="target.tip"/>
             <circle :cx="chart.last.x" :cy="chart.last.y" r="5" fill="var(--ink)" :data-tip="chart.last.tip"/>
-            <circle v-if="chart.end" :cx="chart.end.x" :cy="chart.end.y" r="5"
-              :fill="view.crossing ? 'var(--warn)' : 'var(--ink)'" :data-tip="chart.end.tip"/>
+            <circle v-for="end in (chart.end ? [chart.end] : [])" :cx="end.x" :cy="end.y" r="5"
+              :fill="view.crossing ? 'var(--warn)' : 'var(--ink)'" :data-tip="end.tip"/>
           </svg>
         </template>
         <svg v-if="view.crossing && !view.position" class="clip" viewBox="0 0 34 78" aria-hidden="true">

@@ -112,6 +112,19 @@ test("all bindings are safe before the first response", () => {
       "Bundled default prices", []]);
 });
 
+test("matrix tips keep their model labels when a provider removes columns", () => {
+  const store = { allProjects: [a, b], modelSlots: new Map([["m1", 1], ["m2", 2]]) };
+  const panel = AllocationPanel(store);
+  const before = panel.matrix;
+  store.allProjects = [b];
+  const after = panel.matrix;
+
+  expect(after.cols).toHaveLength(1);
+  expect(after.cells[0].tip).toStartWith("b · Claude · m2 · ");
+  expect(before.cells[1].tip).toStartWith("a · Claude · m2 · ");
+  expect(before.cells[2].tip).toStartWith("a · 1 more · ");
+});
+
 test("selection survives provider changes and folded row clicks", () => {
   const store = { allProjects: [a, b] };
   const panel = AllocationPanel(store);
