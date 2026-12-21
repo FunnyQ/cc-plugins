@@ -172,6 +172,11 @@ test("chart stops at the crossing and preserves the full reset estimate", () => 
   expect(chart.end.y).toBeLessThan(chart.last.y);
   expect(chart.end.x).toBeGreaterThan(chart.last.x);
   expect(chart.end.tip).toContain("100%");
+  expect(chart.end.tip).toStartWith("Forecast");
+  expect(chart.last.tip).toStartWith("Latest");
+  expect(chart.points[0].tip).toStartWith("Start");
+  panel.step(entry.id, chart, { key: "End", preventDefault() {} });
+  expect(chart.points[panel.pointIndex(entry.id, chart)]).toBe(chart.end);
   expect(chart.continuation).toStartWith("M");
   expect(chart.fill).toEndWith("Z");
   const stale = PulsePanel({ nowTick: now, quotaWindows: [
@@ -180,5 +185,30 @@ test("chart stops at the crossing and preserves the full reset estimate", () => 
   expect(stale.chart.last.x).toBeLessThan(chart.last.x);
   expect(stale.chart.continuation).toBe("");
   expect(stale.chart.end).toBeNull();
+  expect(panel.pointIndex(entry.id, stale.chart)).toBe(stale.chart.points.length - 1);
   expect(stale.age).toBe("1h ago");
+});
+
+test("Pulse compares all windows and never treats missing or expired data as unused", () => {
+  const windows = [
+    { ...entry, window: { ...limit, usedPercent: 99.5 } },
+    { ...entry, id: "claude-week", window: { ...limit, usedPercent: 100 } },
+    { ...entry, id: "codex-week", window: { ...limit, usedPercent: null } },
+  ];
+  const panel = PulsePanel({ nowTick: now, quotaWindows: windows });
+  const [partial, full, unknown] = panel.views;
+  expect(partial).toMatchObject({ used: "99.5%", left: "0.5%", fill: "99.5%", full: false });
+  expect(full).toMatchObject({ left: "0%", fill: "100%", full: true, selected: true });
+  expect(unknown).toMatchObject({ hasUsage: false, left: "n/a", full: false });
+  panel.setFront(0);
+  expect(panel.views.map((v: { selected: boolean }) => v.selected)).toEqual([true, false, false]);
+  const expired = PulsePanel({ nowTick: reset, quotaWindows: windows }).views[1];
+  expect(expired).toMatchObject({ hasUsage: false, full: false, left: "n/a", remainingLabel: "" });
+});
+
+test("a projected crossing on a later day includes the date", () => {
+  const window = { ...limit, durationMs: 7 * 24 * hour, resetAt: iso(now + 5 * 24 * hour), usedPercent: 50 };
+  const panel = PulsePanel({ nowTick: now, quotaWindows: [{ ...entry, window }] });
+  expect(panel.front.crossing).toBe("1/12 12:00");
+  expect(panel.front.resetLabel).toBe("1/15 12:00");
 });

@@ -1,6 +1,7 @@
 import { createApp, reactive } from "/vendor/petite-vue.es.js";
 import { createStore } from "./modules/store.js";
 import { bootShell, createRoot } from "./modules/shell.js";
+import { OverviewPanel } from "./modules/panel-overview.js";
 import { PulsePanel } from "./modules/panel-pulse.js";
 import { SpendPanel } from "./modules/panel-spend.js";
 import { CachePanel } from "./modules/panel-cache.js";
@@ -29,6 +30,7 @@ if (await bootShell(document.getElementById("dashboard-root"), fetch)) {
   };
   const store = reactive(createStore(deps));
   const panels = {
+    overview: reactive(OverviewPanel(store)),
     pulse: reactive(PulsePanel(store)),
     spend: reactive(SpendPanel(store)),
     cache: reactive(CachePanel(store)),

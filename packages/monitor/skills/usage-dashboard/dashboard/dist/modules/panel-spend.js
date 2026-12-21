@@ -4,6 +4,14 @@ import { band, linear } from "./chart-scale.js";
 import { line, stack } from "./chart-path.js";
 import { niceTicks } from "./chart-axis.js";
 
+function hourLabel(timestamp) {
+  return String(new Date(timestamp).getHours()).padStart(2, "0") + ":00";
+}
+
+function periodKey(row, hourly) {
+  return hourly ? row.timestampMs : row.date;
+}
+
 function geometry(series, legend, previous, hourly, format) {
   const { columns, keys } = series;
   const indices = columns.map((_, i) => i);
@@ -19,7 +27,7 @@ function geometry(series, legend, previous, hourly, format) {
   const bars = [];
   const stride = Math.ceil(columns.length / 6);
   columns.forEach(({ label, tMs, parts }, i) => {
-    const hour = hourly ? String(new Date(tMs).getHours()).padStart(2, "0") + ":00" : "";
+    const hour = hourly ? hourLabel(tMs) : "";
     const date = hourly ? formatDate(tMs) + " " + hour : label;
     const start = x(i);
     if (i % stride === 0) {
@@ -30,18 +38,44 @@ function geometry(series, legend, previous, hourly, format) {
       const height = y(y0) - y(y1);
       const inset = y0 ? Math.min(gap, height / 2) : 0;
       bars.push({
-        x: start, y: y(y1), width: x.bandwidth, height: height - inset,
+        series: j, key: hourly ? tMs : label, x: start, y: y(y1), width: x.bandwidth, height: height - inset,
         color: legend[j].color, tip: date + " · " + legend[j].label + " · " + format(value),
       });
     });
   });
   const previousLine = line(previous.map((value, i) => ({ x: center(i), y: y(value) })));
-  return { ...series, ticks, labels, bars, previousLine };
+  return { ...series, ticks, labels, bars, previousLine, center, bandwidth: x.bandwidth };
 }
 
 export function SpendPanel(store) {
   return {
     mode: "cost",
+    spotlight: null,
+    preview: null,
+    pinned: null,
+    setMode(mode) {
+      this.mode = mode;
+      this.spotlight = this.pinned = this.preview = null;
+    },
+    togglePeak(key) {
+      this.pinned = this.pinned === key ? null : key;
+    },
+    get markers() {
+      const hourly = store.window.isHourly;
+      const trend = this.trend;
+      const peak = trend.columns.reduce((best, col) =>
+        col.total > (best?.total ?? 0) ? col : best, null);
+      if (!peak) return [];
+      const picked = this.pinned !== null && !this.unusual.length &&
+        this.peaks.some(row => row.key === this.pinned);
+      const key = this.preview ?? (picked ? this.pinned : null);
+      const column = trend.columns.find(col => (hourly ? col.tMs : col.label) === key) || peak;
+      const x = trend.center(trend.columns.indexOf(column));
+      const value = this.mode === "cost" ? formatUSD(column.total) : formatTokens(column.total);
+      const label = column === peak && key === null ? "Peak" : hourly ? hourLabel(column.tMs) : column.label.slice(5);
+      return [{ x, width: Math.max(6, trend.bandwidth + 3), direction: x > 260 ? -1 : 1,
+        label: label + " · " + value }];
+    },
     clampPercent, formatUSD, formatPercent, modelLabel,
 
     get rows() {
@@ -135,11 +169,28 @@ export function SpendPanel(store) {
     get budget() {
       return budgetView(store.stats?.budget ?? null, store.monthDaily, store.nowTick);
     },
+    get peaks() {
+      const metric = this.mode === "cost" ? "costUSD" : "tokens";
+      const summary = this.summary;
+      if (summary[metric] <= 0) return [];
+      return summary.rows
+        .filter(row => Number.isFinite(row[metric]) && row[metric] > 0)
+        .sort((a, b) => b[metric] - a[metric])
+        .slice(0, 3)
+        .map(row => ({
+          key: periodKey(row, store.window.isHourly),
+          label: store.window.isHourly
+            ? formatDate(row.timestampMs).slice(5) + " " + hourLabel(row.timestampMs)
+            : row.date,
+          share: row[metric] / summary[metric] * 100,
+          cost: formatUSD(row.costUSD),
+          tokens: formatTokens(row.tokens),
+        }));
+    },
     get unusual() {
       return store.window.isHourly ? [] : anomalies(this.summary.rows);
     },
     get unusualMessage() {
-      if (store.window.isHourly) return "Unusual days need a daily range.";
       return this.rows.filter(row => row.costUSD > 0 || row.tokens > 0).length < 5
         ? "Need at least 5 active days for a baseline."
         : "Nothing unusual in this period.";

@@ -12,6 +12,7 @@ import { dirname, join, resolve, sep } from "node:path";
 const dist = join(import.meta.dir, "dist");
 const read = (file: string) => readFileSync(join(dist, file), "utf8");
 const names = [
+  "overview",
   "pulse",
   "spend",
   "cache",
@@ -84,7 +85,7 @@ test("every non-vendor file except index.html is referenced", () => {
 
 test("ordered styles, mount scope, host picker, tabs and slots", () => {
   expect(
-    [...index.matchAll(/<link\b[^>]*href="([^"]+)"/g)].map((m) => m[1]),
+    [...index.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]),
   ).toEqual(
     ["tokens", "shell", ...names.map((n) => "panel-" + n)].map(
       (n) => "/styles/" + n + ".css",
@@ -97,9 +98,21 @@ test("ordered styles, mount scope, host picker, tabs and slots", () => {
   expect(
     [...html.matchAll(/data-partial="panel-([^"]+)"/g)].map((m) => m[1]),
   ).toEqual(names);
-  expect(html.match(/<button\b[^>]*role="tab"/g)).toHaveLength(7);
+  expect(html.match(/<button\b[^>]*role="tab"/g)).toHaveLength(names.length);
   for (const id of ["pencil", "rough", "tip"])
     expect(html).toContain('id="' + id + '"');
+});
+
+test("the left rail precedes the board and connects each tab to its panel", () => {
+  expect(html.indexOf('class="rail"')).toBeLessThan(html.indexOf('class="board"'));
+  expect(html).toContain('aria-orientation="vertical"');
+  for (const name of names) {
+    const tab = html.match(new RegExp(`<button[^>]*id="tab-${name}"[^>]*>`))?.[0];
+    const panel = html.match(new RegExp(`<div[^>]*id="panel-${name}"[^>]*>`))?.[0];
+    expect(tab).toContain(`aria-controls="panel-${name}"`);
+    expect(panel).toContain(`aria-labelledby="tab-${name}"`);
+    expect(panel).toContain('role="tabpanel"');
+  }
 });
 
 test("panel factories and active panel", async () => {
@@ -165,6 +178,7 @@ test("both palettes, panel hues, spacing and fonts", () => {
   for (const [key, pair] of Object.entries(palette))
     expect([light[key], dark[key]]).toEqual(pair.map((v) => v.toLowerCase()));
   expect(names.map((n) => light["h-" + n])).toEqual([
+    "#708d87",
     "#a8935f",
     "#a57868",
     "#7e9079",
@@ -440,7 +454,7 @@ test("tab keys move focus and select together", () => {
     ArrowUp: 1,
     ArrowDown: 3,
     Home: 0,
-    End: 6,
+    End: names.length - 1,
   })) {
     const tab = Object.assign(tabs[2]!, { parentElement });
     const event = {

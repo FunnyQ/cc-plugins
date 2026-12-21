@@ -10,6 +10,15 @@ function clock(ms) {
   return new Date(ms).toTimeString().slice(0, 5);
 }
 
+function shortDateTime(ms) {
+  const date = new Date(ms);
+  return (date.getMonth() + 1) + "/" + date.getDate() + " " + clock(ms);
+}
+
+function quotaPercent(value) {
+  return Number.isFinite(value) ? Number(value.toFixed(1)) + "%" : "n/a";
+}
+
 function burnChart({ curve, state, forecast }, resetMs) {
   if (!curve.length) return null;
   const startMs = curve[0].tMs;
@@ -17,27 +26,29 @@ function burnChart({ curve, state, forecast }, resetMs) {
   const y = linear([0, 100], [206, 16]);
   const point = ({ tMs, percent }) => ({
     x: x(tMs), y: y(clampPercent(percent)),
-    tip: `${formatDateTime(tMs)} · ${formatPercent(percent)}`,
+    tip: `${shortDateTime(tMs)} · ${quotaPercent(percent)}`,
   });
   const points = curve.map(point);
   const last = points.at(-1);
+  // Historical percentages are reconstructed from token buckets.
+  points.forEach((p, i) => {
+    const label = i === 0 ? "Start" : p === last ? "Latest" : "Est.";
+    p.tip = label + " · " + p.tip;
+  });
   const { crossesAtMs, projectedPercentAtReset } = forecast;
   const end = state === "stale" ? null : point({
     tMs: crossesAtMs ?? resetMs,
     percent: crossesAtMs === null ? projectedPercentAtReset : 100,
   });
-  const targets = points.slice(1).map((p, i) => ({
-    path: line([points[i], p]), tip: p.tip,
-  }));
   const continuation = end ? line([last, end]) : "";
-  if (end) targets.push({ path: continuation, tip: end.tip });
+  if (end) end.tip = "Forecast · " + end.tip;
   return {
-    path: line(points), fill: area(points, y(0)), continuation, last, end, targets,
-    hours: x.ticks(6).map(ms => ({
+    path: line(points), fill: area(points, y(0)), continuation, last, end, points: end ? [...points, end] : points,
+    hours: x.ticks(4).map(ms => ({
       x: x(ms),
       label: resetMs - startMs > 86400000 ? new Date(ms).toLocaleDateString(undefined, { weekday: "short" }) : clock(ms),
     })),
-    levels: y.ticks(5).map(percent => ({ y: y(percent), percent })),
+    levels: y.ticks(3).map(percent => ({ y: y(percent), percent })),
   };
 }
 
@@ -47,14 +58,22 @@ function reading(entry, now) {
   const { usedPercent, resetAt } = entry.window;
   const resetMs = Date.parse(resetAt);
   const { crossesAtMs, projectedPercentAtReset } = view.forecast;
+  const hasUsage = Number.isFinite(usedPercent) && view.state !== "expired";
+  const used = clampPercent(usedPercent);
+  const sameDay = new Date(crossesAtMs).toDateString() === new Date(now).toDateString();
   const result = {
+    hasUsage,
+    full: hasUsage && usedPercent >= 100,
+    fill: used + "%",
+    left: hasUsage ? quotaPercent(100 - used) : "n/a",
+    resetLabel: Number.isFinite(resetMs) ? shortDateTime(resetMs) : "n/a",
+    remainingLabel: resetMs > now ? formatDuration(resetMs - now) : "",
     ...view, resetMs, id, label, provider, capturedAt, stale, usedPercent,
-    used: formatPercent(usedPercent),
+    used: quotaPercent(usedPercent),
     projected: formatPercent(projectedPercentAtReset),
-    crossing: crossesAtMs === null ? null : clock(crossesAtMs),
+    crossing: crossesAtMs === null ? null : sameDay ? clock(crossesAtMs) : shortDateTime(crossesAtMs),
     age: capturedAt ? formatAgo(capturedAt, now) : "unknown",
     reset: Number.isFinite(resetMs) ? formatDateTime(resetMs) : "n/a",
-    remaining: formatDuration(resetMs - now),
   };
   result.board = headline([result], 0);
   return result;
@@ -63,6 +82,33 @@ function reading(entry, now) {
 export function PulsePanel(store) {
   return {
     pickedFront: null,
+    cursor: null,
+    pointIndex(id, chart) {
+      return this.cursor?.id === id
+        ? Math.min(this.cursor.index, chart.points.length - 1)
+        : chart.points.length - (chart.end ? 2 : 1);
+    },
+    inspect(id, chart, event) {
+      const matrix = event.currentTarget.getScreenCTM();
+      if (!matrix) return;
+      const x = (event.clientX - matrix.e) / matrix.a;
+      const points = chart.points;
+      let index = 0;
+      for (let i = 1; i < points.length; i++) {
+        if (Math.abs(points[i].x - x) <= Math.abs(points[index].x - x)) index = i;
+      }
+      if (this.cursor?.id !== id || this.cursor.index !== index) this.cursor = { id, index };
+    },
+    step(id, chart, event) {
+      const index = this.pointIndex(id, chart);
+      const last = chart.points.length - 1;
+      const next = { ArrowLeft: index - 1, ArrowDown: index - 1, ArrowRight: index + 1,
+        ArrowUp: index + 1, Home: 0, End: last }[event.key];
+      if (event.key === "Escape") this.cursor = null;
+      if (next === undefined) return;
+      event.preventDefault();
+      this.cursor = { id, index: Math.min(last, Math.max(0, next)) };
+    },
     get views() {
       const views = store.quotaWindows.map(entry => reading(entry, store.nowTick));
       const preferred = defaultFront(views);
@@ -70,18 +116,17 @@ export function PulsePanel(store) {
       const front = picked < 0 ? preferred : picked;
       return views.map((view, i) => ({
         ...view,
-        position: i === front ? 0 : i < front ? i + 1 : i,
-        watch: i === preferred && i !== front,
+        selected: i === front,
         get chart() {
           return burnChart(view, view.resetMs);
         },
       }));
     },
     get frontIndex() {
-      return this.views.findIndex(view => view.position === 0);
+      return this.views.findIndex(view => view.selected);
     },
     get front() {
-      return this.views.find(view => view.position === 0) ?? null;
+      return this.views.find(view => view.selected) ?? null;
     },
     setFront(i) {
       this.pickedFront = this.views[i].id;

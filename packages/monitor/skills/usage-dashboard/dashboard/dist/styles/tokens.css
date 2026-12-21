@@ -36,6 +36,7 @@
   --q4: #705226;
   --q5: #473212;
   --board-mix: 0%;
+  --h-overview: #708d87;
   --h-pulse: #a8935f;
   --h-spend: #a57868;
   --h-cache: #7e9079;
@@ -88,6 +89,9 @@
 }
 body[data-panel] {
   --board: color-mix(in oklab, var(--hue), #14130f var(--board-mix));
+}
+body[data-panel="overview"] {
+  --hue: var(--h-overview);
 }
 body[data-panel="pulse"] {
   --hue: var(--h-pulse);

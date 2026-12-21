@@ -1,4 +1,5 @@
 export const PANELS = [
+  "overview",
   "pulse",
   "spend",
   "cache",

@@ -103,3 +103,43 @@ test("chart switches time sources and breaks the path at missing rates", () => {
   expect(panel.rate.points[0].tMs).toBe(fromMs);
   expect(panel.figure).toBe("100%");
 });
+
+test("inspect a time bucket, pin it and return to weighted period totals", () => {
+  const fromMs = +new Date(2026, 0, 1);
+  const hourly = [usage, empty, { inputTokens: 20 }].map((row, i) => ({
+    timestampMs: fromMs + i * 3600000, ...row,
+  }));
+  const panel = CachePanel({ window: { isHourly: true, fromMs, toMs: fromMs + 10800000 }, hourly });
+  const chart = panel.rate;
+  expect(panel.selection(chart).rateText).toBe("70.00%");
+  panel.preview = fromMs;
+  panel.toggle(chart);
+  expect(panel.selection(chart).usage).toEqual(usage);
+  panel.preview = hourly[1].timestampMs;
+  expect(panel.selection(chart).rateText).toBe("—");
+  expect(panel.selection(chart).usage).toEqual(empty);
+  panel.preview = null;
+  expect(panel.selection(chart).rateText).toBe("87.50%");
+  panel.step(chart, { key: "End", preventDefault() {} });
+  expect(panel.selection(chart).rateText).toBe("0.00%");
+  panel.step(chart, { key: "Escape" });
+  expect(panel.selection(chart)).toBe(chart.total);
+});
+
+test("auto fits close rates, full scale starts at zero and ranking preserves totals", () => {
+  const byModel = [
+    { model: "a", cacheSavingsUSD: 3, cacheReadTokens: 99, inputTokens: 1 },
+    { model: "b", cacheSavingsUSD: 1, cacheReadTokens: 198, inputTokens: 2 },
+  ];
+  const panel = CachePanel({
+    window: { isHourly: false }, daily: [{ date: "2026-01-01", usageByModel: { ...byModel } }],
+    byModel, slotOf: () => 0, seriesColor: () => "",
+  });
+  expect(panel.rate.ticks.at(-1).label).toBe("95%");
+  panel.fullScale = true;
+  expect(panel.rate.ticks.at(-1).label).toBe("0%");
+  expect(panel.saved.rows[0].share).toBe(75);
+  panel.sortKey = "cacheReadTokens";
+  expect(panel.saved.rows[0].model).toBe("b");
+  expect(panel.saved.totalUSD).toBe(4);
+});

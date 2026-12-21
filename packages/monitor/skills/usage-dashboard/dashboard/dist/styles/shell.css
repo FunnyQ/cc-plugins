@@ -42,58 +42,70 @@ button {
   cursor: pointer;
 }
 .app {
+  --rail-width: 224px;
+  --binding: #26241f;
+  --paper: #f0ede4;
   display: grid;
-  grid-template-columns: 232px minmax(0, 1fr) 70px;
+  grid-template-columns: var(--rail-width) minmax(0, 1fr);
   min-height: 100vh;
 }
 
 .margin {
-  padding: 34px 0 24px 40px;
   position: sticky;
   top: 0;
   align-self: start;
-  height: 100vh;
   display: flex;
   flex-direction: column;
+  height: 100dvh;
+  overflow: auto;
+  background: linear-gradient(100deg, #ffffff06, transparent), var(--binding);
+  color: var(--paper);
+  box-shadow: 3px 0 10px rgb(var(--shadow) / 0.22);
+  scrollbar-width: thin;
 }
 .brand {
-  font: 900 30px/0.95 var(--f-ui);
-  letter-spacing: -0.02em;
-  color: color-mix(in oklab, var(--board), var(--ink) 70%);
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 0 22px;
+  padding: 32px 0 26px;
+  font: 900 23px/1 var(--f-ui);
+  white-space: nowrap;
+  letter-spacing: -0.045em;
+  border-bottom: 1px dashed #ffffff38;
+}
+.brand svg {
+  width: 30px;
+  color: color-mix(in oklab, var(--hue), var(--paper) 34%);
+}
+.summary {
+  margin: auto 24px 0;
+  padding: 30px 0;
 }
 .deboss {
-  margin-top: auto;
-  font: 900 132px/0.8 var(--f-ui);
-  letter-spacing: -0.04em;
-  color: color-mix(in oklab, var(--board), black 26%);
-  text-shadow:
-    0 1px 0 #ffffff40,
-    0 -1px 0 rgb(var(--shadow) / 0.35);
+  font: 900 94px/0.95 var(--f-ui);
+  letter-spacing: -0.055em;
+  color: color-mix(in oklab, var(--hue), var(--paper) 45%);
+  text-shadow: 0 -2px 1px #0005;
   white-space: nowrap;
 }
-.deboss small {
-  font-size: 0.42em;
-  letter-spacing: -0.02em;
-}
-.deboss[data-len="2"] {
-  font-size: 132px;
-}
 .deboss[data-len="3"] {
-  font-size: 96px;
-}
-.deboss[data-len="4"] {
   font-size: 70px;
 }
-.caption {
-  font: 700 15px/1.3 var(--f-ui);
-  margin: 14px 0 40px;
-  max-width: 190px;
-  color: color-mix(in oklab, var(--board), var(--ink) 72%);
-  text-wrap: balance;
+.deboss[data-len="4"] {
+  font-size: 54px;
 }
-
+.caption {
+  margin-top: 12px;
+  font: 500 14px/1.45 var(--f-ui);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
 .board {
-  padding: 26px 34px 60px 44px;
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding: 28px 34px 54px 42px;
   display: grid;
   gap: 22px 26px;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -200,11 +212,49 @@ h2 {
   gap: 10px;
   align-items: center;
   flex-wrap: wrap;
-  padding-top: 11px;
-  padding-bottom: 11px;
+  padding-block: 13px;
+  font-size: 13px;
 }
 .controls::before {
-  top: 19px;
+  top: 22px;
+}
+.period,
+.tools {
+  display: flex;
+  gap: 6px;
+}
+.tools {
+  margin-left: auto;
+  min-width: 0;
+}
+.controls .btn,
+.controls .seg button {
+  min-height: 34px;
+  padding-inline: 10px;
+}
+.controls select {
+  font: inherit;
+  padding-right: 25px;
+}
+.tools select[aria-label="Host"] {
+  min-width: 0;
+  width: clamp(110px, 10vw, 170px);
+  text-overflow: ellipsis;
+}
+.tools select[aria-label="Export"] {
+  width: 82px;
+}
+.controls .btn svg {
+  width: 15px;
+  height: 15px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.controls button.btn {
+  padding-inline: 9px;
 }
 .seg {
   display: flex;
@@ -254,9 +304,6 @@ h2 {
   width: 12px;
   height: 12px;
 }
-.sp {
-  flex: 1;
-}
 select.btn {
   appearance: none;
   padding-right: 26px;
@@ -272,49 +319,57 @@ select.btn {
 }
 
 .rail {
-  position: sticky;
-  top: 0;
-  height: 100vh;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 8px 0;
+  display: grid;
+  gap: 6px;
+  padding: 22px 0 0 15px;
 }
 .tab {
-  writing-mode: vertical-rl;
-  font: 700 12px var(--f-ui);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: center;
-  margin-left: 16px;
+  gap: 14px;
+  min-height: 48px;
+  padding: 0 22px 0 14px;
   border: 0;
   border-radius: var(--r-tab) 0 0 var(--r-tab);
-  background: color-mix(
-    in oklab,
-    var(--t),
-    #14130f calc(var(--board-mix) * 0.55)
-  );
-  box-shadow:
-    inset 1px 1px 0 #ffffff55,
-    inset 0 -8px 14px -8px rgb(var(--shadow) / 0.25),
-    -2px 2px 4px rgb(var(--shadow) / 0.35);
-  transition: margin 0.09s steps(2);
+  background: transparent;
+  color: var(--paper);
+  font: 600 15px var(--f-ui);
+  transition: background-color 0.12s;
 }
-.tab span {
-  background: #fafaf6e0;
-  color: #26241f;
-  padding: 10px 4px;
-  border-radius: 2px;
+.tab svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: color-mix(in oklab, var(--t), var(--paper) 35%);
+}
+.tab small {
+  margin-left: auto;
+  font: 500 11px var(--f-num);
+  opacity: 0.68;
 }
 .tab:hover {
-  margin-left: 8px;
+  background: #ffffff10;
+}
+.tab:focus-visible {
+  outline-color: var(--paper);
+  outline-offset: -4px;
 }
 .tab[aria-selected="true"] {
-  margin-left: 0;
-  background: var(--board);
-  box-shadow: inset 1px 1px 0 #ffffff40;
+  color: var(--binding);
+  background: var(--paper);
+  font-weight: 800;
+  box-shadow: 0 4px 8px #0003, inset -6px 0 var(--t);
+}
+.tab[aria-selected="true"] svg {
+  color: color-mix(in oklab, var(--t), black 35%);
+}
+.tab[aria-selected="true"]:focus-visible {
+  outline-color: var(--binding);
 }
 
 table {
@@ -621,84 +676,159 @@ select.btn {
   overflow-wrap: anywhere;
 }
 .tab:nth-child(1) {
-  --t: var(--h-pulse);
-  flex: 2.2;
+  --t: var(--h-overview);
 }
 .tab:nth-child(2) {
-  --t: var(--h-spend);
-  flex: 2;
+  --t: var(--h-pulse);
 }
 .tab:nth-child(3) {
-  --t: var(--h-cache);
-  flex: 1.1;
+  --t: var(--h-spend);
 }
 .tab:nth-child(4) {
-  --t: var(--h-allocation);
-  flex: 1.8;
+  --t: var(--h-cache);
 }
 .tab:nth-child(5) {
-  --t: var(--h-sessions);
-  flex: 1.6;
+  --t: var(--h-allocation);
 }
 .tab:nth-child(6) {
-  --t: var(--h-rhythm);
-  flex: 1.2;
+  --t: var(--h-sessions);
 }
 .tab:nth-child(7) {
+  --t: var(--h-rhythm);
+}
+.tab:nth-child(8) {
   --t: var(--h-system);
-  flex: 1;
+}
+@media (max-width: 1150px) {
+  .app {
+    --rail-width: 184px;
+  }
+  .brand {
+    margin-inline: 14px;
+    font-size: 21px;
+  }
+  .rail {
+    padding-left: 8px;
+  }
+  .tab {
+    gap: 10px;
+    padding-inline: 10px 16px;
+  }
+  .summary {
+    margin-inline: 14px;
+  }
+  .deboss[data-len="3"] {
+    font-size: 60px;
+  }
+  .deboss[data-len="4"] {
+    font-size: 48px;
+  }
+  .board {
+    padding-inline: 32px 20px;
+    column-gap: 18px;
+  }
+}
+@media (max-width: 1240px) {
+  .controls {
+    gap: 8px;
+  }
+  .controls .seg button {
+    padding-inline: 7px;
+  }
+}
+@media (min-width: 901px) and (max-width: 1240px) {
+  .controls {
+    flex-wrap: nowrap;
+  }
+  .controls .seg {
+    flex-wrap: nowrap;
+  }
+  .controls button.btn {
+    padding-inline: 7px;
+  }
+  .c4 .big {
+    font-size: 36px;
+  }
+  .c4 .kv b {
+    font-size: 22px;
+  }
+}
+@media (max-width: 1050px) {
+  .app {
+    --rail-width: 76px;
+    grid-template-rows: auto 1fr;
+  }
+  .margin {
+    display: contents;
+  }
+  .spine {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    grid-row: 1 / 3;
+    height: 100dvh;
+    overflow: auto;
+    scrollbar-width: thin;
+    background: var(--binding);
+  }
+  .brand {
+    justify-content: center;
+    padding: 20px 0;
+  }
+  .brand span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .tab small {
+    display: none;
+  }
+  .rail {
+    padding: 12px 0 16px 5px;
+  }
+  .tab {
+    flex-direction: column;
+    gap: 5px;
+    justify-content: center;
+    padding: 6px 4px;
+    min-height: 58px;
+    font-size: 11px;
+  }
+  .tab[aria-selected="true"] {
+    box-shadow: inset -3px 0 var(--t);
+  }
+  .summary {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    color: var(--ink);
+    margin: 0;
+    padding: 16px 20px 0 32px;
+  }
+  .summary .deboss {
+    color: inherit;
+    font-size: 38px;
+    text-shadow: none;
+  }
+  .caption {
+    margin: 0;
+    font-weight: 700;
+  }
+  .board {
+    padding-top: 16px;
+  }
 }
 @media (max-width: 900px) {
   .app {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .rail {
-    order: -1;
-    position: sticky;
-    top: 0;
-    z-index: 5;
-    height: auto;
-    flex-direction: row;
-    overflow-x: auto;
-    padding: 0 8px;
-    gap: 3px;
-    background: color-mix(in oklab, var(--board), black 18%);
+    --rail-width: 64px;
   }
   .tab {
-    writing-mode: horizontal-tb;
-    margin: 8px 0 0;
-    border-radius: var(--r-tab) var(--r-tab) 0 0;
-    flex: none !important;
-    padding: 0 8px;
+    font-size: 10px;
   }
-  .tab span {
-    padding: 5px 8px;
-  }
-  .tab:hover {
-    margin: 8px 0 0;
-  }
-  .tab[aria-selected="true"] {
-    margin: 2px 0 0;
-  }
-  .margin {
-    position: static;
-    height: auto;
-    padding: 16px 16px 0;
-    display: block;
-  }
-  .brand {
-    font-size: 20px;
-  }
-  .brand br {
-    display: none;
-  }
-  .deboss {
-    font-size: 72px !important;
-    margin-top: 10px;
-  }
-  .caption {
-    margin: 6px 0 4px;
-    max-width: none;
+  .summary {
+    padding-inline: 14px;
   }
   .board {
     padding: 12px 12px 70px;
@@ -730,6 +860,78 @@ select.btn {
     position: static;
     display: inline-block;
     margin-top: 10px;
+  }
+}
+@media (min-width: 631px) and (max-width: 900px) {
+  .tools {
+    margin-left: 0;
+    flex: 1 0 100%;
+  }
+  .tools select[aria-label="Host"] {
+    flex: 1;
+  }
+}
+@media (max-width: 630px) {
+  .controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    font-size: 12px;
+    padding: 12px;
+  }
+  .controls::before {
+    display: none;
+  }
+  .controls .seg button {
+    flex: 1;
+    padding-inline: 4px;
+  }
+  .controls .seg:first-child,
+  .tools {
+    grid-column: 1 / -1;
+  }
+  .tools {
+    margin: 0;
+  }
+  .tools select[aria-label="Host"] {
+    flex: 1;
+    width: 0;
+  }
+  .controls button.btn {
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 380px) {
+  .controls {
+    padding-inline: 8px;
+    gap: 6px;
+  }
+  .tools {
+    gap: 4px;
+  }
+  .tools select[aria-label="Export"] {
+    width: 70px;
+  }
+  .controls select {
+    padding-left: 6px;
+    padding-right: 19px;
+  }
+  .kv b {
+    font-size: 22px;
+  }
+}
+@media (max-height: 700px) {
+  .brand {
+    padding-block: 16px;
+  }
+  .rail {
+    padding-top: 12px;
+    gap: 3px;
+  }
+  .tab {
+    min-height: 42px;
+  }
+  .summary {
+    padding-block: 12px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

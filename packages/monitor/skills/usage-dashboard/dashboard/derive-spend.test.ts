@@ -190,3 +190,42 @@ test("host series follow the picker's local-first order, so keys and colours agr
     { color: "s2", label: "Remote" },
   ]);
 });
+
+test("peak hours use the whole period for shares and follow the trend metric", () => {
+  const hourly = [5, 1, 2, 2].map((costUSD, i) => ({
+    timestampMs: now + i * 3600000, costUSD, tokens: i * 100,
+  }));
+  const panel = SpendPanel({ window: { isHourly: true }, hourly });
+  expect(panel.peaks).toHaveLength(3);
+  expect(panel.peaks[0]).toEqual({ key: now, label: "02-10 12:00", cost: "$5.00", tokens: "0", share: 50 });
+  panel.mode = "tokens";
+  expect(panel.peaks[0]).toEqual({ key: now + 10800000, label: "02-10 15:00", cost: "$2.00", tokens: "300", share: 50 });
+  expect(hourly.map(r => r.costUSD)).toEqual([5, 1, 2, 2]);
+});
+
+test("peak days exclude empty rows and keep calendar dates", () => {
+  const panel = SpendPanel({ window: { isHourly: false }, daily: [row, { costUSD: 0 }] });
+  expect(panel.peaks).toEqual([{ key: date, label: date, cost: "$8.00", tokens: "400", share: 100 }]);
+  expect(SpendPanel(newStore()).peaks).toEqual([]);
+});
+
+test("preview a different column, restore the pinned day and reset on metric change", () => {
+  const daily = [row, { ...row, date: "2024-02-11", costUSD: 3, usageByModel: { a: { costUSD: 3 } } }];
+  const panel = SpendPanel({
+    window: { isHourly: false }, daily, modelSlots: new Map(), seriesColor: () => "var(--s-other)",
+  });
+  expect(panel.markers[0].label).toBe("Peak · $8.00");
+  panel.togglePeak(daily[1].date);
+  expect(panel.markers[0].label).toBe("02-11 · $3.00");
+  panel.preview = date;
+  expect(panel.markers[0].label).toBe("02-10 · $8.00");
+  panel.preview = null;
+  expect(panel.markers[0].label).toBe("02-11 · $3.00");
+  panel.togglePeak(daily[1].date);
+  expect(panel.markers[0].label).toBe("Peak · $8.00");
+  panel.togglePeak(date);
+  panel.setMode("tokens");
+  expect(panel.markers[0].label).toBe("Peak · 400");
+  daily.length = 0;
+  expect(panel.markers).toEqual([]);
+});

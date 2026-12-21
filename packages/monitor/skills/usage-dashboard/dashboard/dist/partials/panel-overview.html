@@ -1,0 +1,147 @@
+<section class="panel panel-overview" v-if="store.panel === 'overview' && ready">
+  <div class="ov-quotas" v-if="pulse.views.length">
+    <article class="leaf ov-quota" v-for="view in pulse.views" :key="view.id"
+      :data-provider="view.provider" :data-full="view.full">
+      <button :aria-expanded="overview.quota === view.id" @click="overview.quota = overview.quota === view.id ? null : view.id">
+        <span class="ov-row"><b>{{ view.label }}</b><span :class="view.stale ? 'ov-stale' : 'sub'">{{ view.stale ? 'Stale · ' : '' }}{{ view.age }}</span></span>
+        <span class="ov-amount">
+          <strong>{{ view.hasUsage ? view.used : '—' }}</strong>
+          <span v-if="view.hasUsage">{{ view.left }} left</span>
+          <svg v-if="view.hasUsage" viewBox="0 0 116 72" fill="none" aria-hidden="true" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round">
+            <use href="#atlas-cat"/>
+            <path v-if="view.full" d="m31 34 9 9m0-9-9 9m35-9 9 9m0-9-9 9M46 49q3-5 7 0t7 0"/>
+            <path v-else-if="view.usedPercent >= 80" d="m31 32 9-3m26 0 9 3m-40 6v3m36-3v3m-21 9q3-3 7 0"/>
+            <path v-else d="M31 40q5-8 10 0m24 0q5-8 10 0M45 47q4 6 8-2 4 8 8 2"/>
+            <use href="#atlas-paws"/>
+          </svg>
+        </span>
+        <span class="bar pulse-meter"><i :style="{ width: view.hasUsage ? view.fill : '0%' }"></i></span>
+        <span class="ov-row sub"><span>{{ view.remainingLabel ? 'Resets in ' + view.remainingLabel : view.resetLabel }}</span>
+          <span>{{ overview.quota === view.id ? 'Close −' : 'Details +' }}</span>
+        </span>
+      </button>
+    </article>
+  </div>
+  <p class="leaf" v-else>No current quota readings.</p>
+  <article class="leaf ov-forecast" v-for="view in pulse.views.filter(v => v.id === overview.quota)">
+    <div>
+      <h2>{{ view.label }} · {{ view.stale ? 'Last estimate' : 'Forecast' }}</h2>
+      <b>{{ view.projected === 'n/a' ? 'No estimate available' : view.projected + ' at reset' }}</b>
+      <span class="warn" v-if="view.crossing && !view.full"> · Out {{ view.crossing }}</span>
+      <p class="sub">Reset · {{ view.reset }}</p>
+    </div>
+    <svg v-for="curve in [view.chart].filter(Boolean)" class="chart" viewBox="0 0 480 232" role="img" :aria-label="view.label + ' quota usage'">
+      <g v-for="level in curve.levels">
+        <line class="grid" x1="46" x2="452" :y1="level.y" :y2="level.y"/>
+        <text x="38" :y="level.y + 4" text-anchor="end">{{ level.percent }}%</text>
+      </g>
+      <text v-for="tick in curve.hours" :x="tick.x" y="226" text-anchor="middle">{{ tick.label }}</text>
+      <path :d="curve.fill" fill="var(--s3)" fill-opacity=".18"/>
+      <path :d="curve.path" stroke="var(--s3)" stroke-width="3" fill="none"/>
+      <path :d="curve.continuation" stroke="var(--ink)" stroke-width="3" stroke-dasharray="6 6"/>
+      <circle :cx="curve.last.x" :cy="curve.last.y" r="6" fill="var(--s3)"/>
+    </svg>
+    <button class="ov-link" @click="store.setPanel('pulse')">View Pulse ↗</button>
+  </article>
+
+  <div class="group-contents" v-for="plot in [overview.plot]">
+    <article class="leaf ov-main ringed" :data-metric="plot.key">
+      <div class="ov-metrics" role="group" aria-label="Chart metric">
+        <button v-for="metric in plot.metrics" :key="metric.key" :aria-pressed="plot.key === metric.key"
+          @click="overview.choose(metric.key)">
+          <span>{{ metric.label }}</span>
+          <strong>{{ metric.value }}</strong>
+          <small class="num" :title="metric.change ? 'Change vs previous period' : 'No comparison available'">{{ metric.change || '—' }}</small>
+        </button>
+      </div>
+      <div class="ov-center">
+        <div class="ov-trend">
+          <div class="ov-row">
+            <h2>{{ plot.title }}</h2>
+            <span v-for="mark in [overview.select(plot)]" class="num">
+              {{ mark.key !== null ? mark.label + ' · ' + mark.value : plot.peak ? 'Peak · ' + plot.peak.value : '—' }}
+            </span>
+          </div>
+          <svg v-if="plot.hasData" class="chart ov-chart" viewBox="0 0 640 180" tabindex="0"
+            role="slider" :aria-label="plot.title" aria-valuemin="0" :aria-valuemax="plot.points.length"
+            :aria-valuenow="plot.points.indexOf(overview.select(plot)) + 1"
+            :aria-valuetext="overview.select(plot).label + ' · ' + (overview.select(plot).value ?? 'Period total')"
+            @pointermove="overview.inspect(plot, $event)" @pointerleave="overview.hover = null"
+            @click="overview.inspect(plot, $event, true)" @keydown="overview.step(plot, $event)">
+            <g v-for="tick in plot.ticks">
+              <line class="grid" x1="76" x2="618" :y1="tick.y" :y2="tick.y"/>
+              <text x="68" :y="tick.y + 4" text-anchor="end">{{ tick.label }}</text>
+            </g>
+            <text v-for="tick in plot.labels" :x="tick.x" y="174" text-anchor="middle">{{ tick.short }}</text>
+            <path v-for="path in plot.paths" :d="path" fill="none" stroke="currentColor" stroke-width="3"/>
+            <g v-for="point in plot.points">
+              <circle v-if="plot.key === 'rate' && point.y !== null" :cx="point.x" :cy="point.y" r="3.5" fill="currentColor"/>
+              <rect v-else-if="plot.key !== 'rate'" :x="point.x - plot.width / 2" :width="plot.width" :y="point.y"
+                :height="151 - point.y" fill="currentColor" rx="1" opacity=".85"/>
+            </g>
+            <path v-for="path in plot.prior" :d="path" fill="none" stroke="var(--ink)" stroke-width="1.8" stroke-dasharray="5 5" opacity=".75"/>
+            <g v-for="dot in [overview.select(plot)].filter(p => p.key !== null)">
+              <line :x1="dot.x" :x2="dot.x" y1="6" y2="151" stroke="var(--ink)" stroke-width="2" stroke-dasharray="3 3"/>
+              <circle v-if="dot.y !== null" :cx="dot.x" :cy="dot.y" r="6" fill="var(--leaf)" stroke="var(--ink)" stroke-width="3"/>
+            </g>
+          </svg>
+          <p class="sub" v-else>No data for this metric in the selected period.</p>
+          <footer class="ov-row sub">
+            <span v-if="plot.prior.length">┄ Previous period</span>
+            <button v-if="overview.pinned !== null && plot.points.some(p => p.key === overview.pinned)" @click="overview.pinned = null">Unpin ×</button>
+            <span v-else-if="plot.hasData">Select to pin</span>
+          </footer>
+        </div>
+        <div class="ov-breakdown" v-for="item in [overview.select(plot)]">
+          <div class="ov-row"><h2>Token mix</h2><span class="num">{{ item.label }}</span></div>
+          <div class="ov-stack">
+            <i v-for="part in cache.partsFor(item.usage)" :style="{ width: part.share * 100 + '%', background: part.color }"></i>
+          </div>
+          <div class="ov-part" v-for="part in cache.partsFor(item.usage)">
+            <span><i class="sw" :style="{ background: part.color }"></i>{{ part.label }}</span>
+            <b class="num">{{ part.amount }}</b><span class="num sub">{{ part.percent }}</span>
+          </div>
+          <div class="ov-budget" v-for="budget in [spend.budget]">
+            <div class="ov-row">
+              <h2>Month to date</h2>
+              <b :class="budget.state === 'over' ? 'warn' : 'num'">{{ overview.formatUSD(budget.monthToDateUSD) }}{{ budget.configured ? ' / ' + overview.formatUSD(budget.monthlyBudgetUSD) : '' }}</b>
+            </div>
+            <div v-if="budget.configured" class="bar"><i :style="{ width: spend.clampPercent(budget.usedPct) + '%' }"></i></div>
+            <div v-else class="ov-row sub"><span>{{ budget.error ? 'Budget unavailable' : 'No budget set' }}</span><button class="ov-link" @click="store.setPanel('spend')">Budget setup ↗</button></div>
+          </div>
+        </div>
+      </div>
+    </article>
+  </div>
+  <article class="leaf c8 ov-models" v-for="models in [overview.models]">
+    <div class="ov-row">
+      <h2>Model breakdown · {{ models.length }}</h2>
+      <button v-if="models.length > 3" :aria-expanded="overview.expanded" @click="overview.expanded = !overview.expanded">
+        {{ overview.expanded ? 'Show top 3 −' : 'Show all +' }}
+      </button>
+    </div>
+    <p v-if="!models.length" class="sub">No model usage in this period.</p>
+    <table v-else>
+      <thead><tr><th>Model</th><th class="n">Spend</th><th class="n">Tokens</th><th class="n">Hit rate</th><th class="n">Saved</th></tr></thead>
+      <tbody>
+        <tr v-for="row in (overview.expanded ? models : models.slice(0, 3))" :key="row.model">
+          <td><i class="sw" :style="{ background: row.color }"></i>{{ row.label }}</td>
+          <td class="n"><small>Spend</small>{{ row.cost }}</td>
+          <td class="n"><small>Tokens</small>{{ row.tokens }}</td>
+          <td class="n"><small>Hit rate</small>{{ row.rate }}</td>
+          <td class="n"><small>Saved</small>{{ row.saved }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </article>
+  <article class="leaf c4 ov-live">
+    <div class="ov-row"><h2>Live now · {{ store.liveSessions.length }}</h2><button class="ov-link" @click="store.setPanel('pulse')">Pulse ↗</button></div>
+    <p v-if="!store.liveSessions.length" class="sub">Nothing running.</p>
+    <div class="ov-feed">
+      <button v-for="row in pulse.liveRows" :disabled="!store.cockpitUp" @click="store.openInCockpit(row.session)">
+        <span class="ov-row"><b><i class="dot" :data-status="row.session.status"></i>{{ row.project }}</b><span class="num">{{ row.duration }}</span></span>
+        <span class="sub">{{ row.model }} · {{ row.session.status }}</span>
+      </button>
+    </div>
+  </article>
+</section>

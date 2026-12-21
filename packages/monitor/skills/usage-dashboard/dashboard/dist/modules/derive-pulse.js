@@ -83,7 +83,7 @@ export function headline(views, frontIndex) {
     "percent-only": "No reset time in the last reading.",
     expired: "Window has reset. Waiting for the next reading.",
     unavailable: "No usage figure in the last reading.",
-    stale: `Stale · captured ${view.age}`,
+    stale: `${label} · Stale · captured ${view.age}`,
   }[state];
   return { figure, caption };
 }
