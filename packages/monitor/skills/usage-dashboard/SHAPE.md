@@ -1,224 +1,94 @@
-# SHAPE
+# Token Atlas interaction guide
 
-Design brief for Token Atlas dashboard. This document specifies feature scope, visual direction, user interaction, and layout constraints—not specific pixels, but the skeleton that guides frontend implementation.
+## Navigation and scope
 
-## Feature Summary
+The URL hash selects one of seven tabs on the “Clipped and stamped” rail.
+An unknown or missing hash falls back to `pulse`.
+Each tab immediately swaps the visible panel and its Clay divider colour.
+The theme toggle switches instantly between light and dark.
 
-Token Atlas is a cost-ledger dashboard for local Claude Code and Codex usage. Users want to **answer three questions fast:**
+The page fetches `/api/stats` at startup, on every host pick and every 60 seconds while the tab is visible.
+Refresh requests fresh stats on demand.
+All devices combines local and imported usage.
+A single host pick loads a separate payload for that machine.
+The browser filters that payload by provider and range.
 
-1. What did I spend this period?
-2. Where did the tokens go (by model, project, time)?
-3. What changed (anomalies, trends, cache efficiency)?
+- Choose All, Claude Code, Codex or OpenCode.
+- Select `24h`, `7d`, `30d`, `90d` or `all`.
+- Use Previous and Next to step through available periods.
+- Export the view as JSON, models as CSV or projects as CSV.
 
-**Primary action:** Open dashboard, scan the hero cost metric, then drill into charts (trend, donut, heatmap, calendar) or project detail to understand spend.
+The page polls `/api/live` every 3 seconds.
+Polling pauses while the tab is hidden.
 
-## Design Direction
+## Shared states
 
-### Light Mode: "Dawn"
+Loading shows skeleton lines on two leaves.
+A stats error shows the failed request with a **Try again** button.
+An empty range offers **Show all time**.
+Choosing another provider can also reveal usage.
 
-A warm, paper-light working surface framed by a bold sunrise wave at the top. The wave is the only high-saturation color; everything below it is restrained (muted neutrals, subtle grid lines, white space). The mood is "unfolding a map at the first light of day—calm, oriented, trustworthy."
+## Panels in rail order
 
-Key visual anchors: **Big Sur default wallpaper** (organic curves, violet→magenta→coral→orange→amber→sky), **Linear app** (flat surfaces, generous spacing, single-hue focus groups), **Stripe** (dense tables, semantic color hierarchy).
+### `pulse` — #pulse
 
-### Dark Mode: "Dusk"
+Quota chips select Claude 5h, Claude weekly or Codex weekly.
+The front leaf shows the selected window’s burn rate and remaining quota outlook.
+The other leaves cover live sessions, today’s usage and all windows.
 
-The same surface and typography scale, but with a **dusk-blue working surface** (oklch(22% 0.036 270)) and the wave becomes a **dusk-sky gradient** (violet→indigo→magenta, cooler than dawn). The mood is "reviewing the day's work under evening light—introspective, measured."
+The burn-down forecast is labelled as an estimate.
+It extrapolates linearly from one local `usedPercent` sample and elapsed window time.
+The curve scales the picked host’s cumulative hourly tokens to that local percentage.
+No quota history is stored.
 
-Text remains white (or very light warm). Charts use the same sunrise spectrum for Claude and a cool dusk palette for Codex, so the same data looks subtly different depending on theme.
+A stale window with a capture time stops the curve at capture.
+Its muted stamp gives the reading’s age.
+An expired window waits for a new reading after reset.
+A percent-only window shows usage without a forecast when timing information is insufficient.
+Live rows are inert when cockpit is down.
 
-## Scope
+### `spend` — #spend
 
-**In scope:** Hero band (cost + period + delta), KPI cards, monthly budget meter, daily trend chart, model distribution donut, per-model cost table, token composition bar, usage anomalies, top projects, activity heatmap, activity calendar, recent projects, session ledger, data health.
+This period shows cost, tokens and the delta from the previous period.
+The daily cost trend uses host series when All devices and All providers have per-host daily data.
+Otherwise it groups usage by model.
+The budget leaf stamps **Over budget** when spending exceeds the limit.
+Unusual days lists anomalies.
 
-**Out of scope:** Project creation, config editor, user authentication, real-time sync, mobile app, email alerts, API versioning.
+### `cache` — #cache
 
-## Layout Strategy
+The three leaves show cache hit rate, dollars saved by caching and token composition.
+The only payload addition is `cacheSavingsUSD` on each per-model usage row.
+The browser treats a missing value as zero.
 
-### Desktop grid (1200px base)
+### `allocation` — #allocation
 
-```
-[Hero band — full width, organic wave SVG, 3-layer coloring]
-  ↓
-[KPI strip — 4 cards, dense metrics, no borders]
-  ↓
-[Monthly budget — full width, meter + stats]
-  ↓
-[Trend + Donut — 2 cols, left wide, right compact]
-  ↓
-[Cost table — full width, model rows with inline meter]
-  ↓
-[Token composition + bar + legend — full width]
-  ↓
-[Usage shifts (anomalies) — full width, diagnostic]
-  ↓
-[Activity stack — left col: rank + heatmap + calendar, right col: projects]
-  ↓
-[Session ledger — full width, compact table]
-  ↓
-[Data health — expandable, footer-like]
-```
+The project × model matrix shows how usage divides across projects.
+Selecting a project opens its detail leaf beside the matrix.
+There is no modal.
+The model cost table breaks down spending by model.
+Project rows carry no dates.
+Allocation therefore shows all history regardless of the selected range.
 
-### Responsive breakpoints
+### `sessions` — #sessions
 
-- **1200px+:** Trend + Donut in a row, Activity stack (heatmap/calendar/rank) on the left
-- **768–1199px:** Trend full-width, Donut below it, Activity panels stack vertically
-- **<768px:** Single column, all sections stack, heatmap/calendar scroll horizontally
+The scatter plots session cost over time on a logarithmic cost axis.
+Point size represents tool calls.
+The ledger lists individual sessions.
+Ledger rows carry no host.
+Sessions and the 24h Rhythm heatmap therefore cover only the local machine even under All devices.
+A remote host pick shows a message explaining that data is unavailable for this host on each affected leaf.
 
-## Key States
+### `rhythm` — #rhythm
 
-### Loading
+The weekday × hour heatmap shows when activity concentrates.
+The calendar covers the last 26 weeks.
+All-history and daily-range heatmaps include sessions in temporary directories.
+The local 24h heatmap excludes those sessions.
 
-- Spinner or skeleton cards until `/api/stats` responds
-- Hero band shows loading placeholder
+### `system` — #system
 
-### Error
-
-- Large error message, no data rendered
-- Refresh button prominent
-
-### Empty
-
-- Cards and charts show "No data for this filter"
-- Budget setup guidance if no config exists
-
-### No selection / filters applied
-
-- Provider filter defaults to "All"
-- Range filter defaults to "Last 7 days"
-- Trend chart shows top 5 models by default
-- All metrics update synchronously when filter changes
-
-## Interaction Model
-
-### Provider & Range filters (hero band)
-
-- Segmented control: All / Claude / Codex (mutually exclusive)
-- Dropdown: 7 days / 30 days / 90 days / All time
-- Clicking either filter re-fetches `/api/stats?provider=...&range=...` and updates all metrics
-
-### Theme toggle (hero band, right side)
-
-- Button with icon: ☼ (dawn) / ☾ (dusk)
-- First load respects `prefers-color-scheme`
-- User override persists in `localStorage["token-atlas.theme"]`
-- Toggles `[data-theme="dark"]` on `<html>`
-
-### Refresh (hero band)
-
-- Button disabled while loading or refreshing
-- On click, fetches fresh `/api/stats` snapshot
-- Useful if user suspects stale cache
-
-### Export (hero band, dropdown menu)
-
-- Options: Current view JSON, Models CSV, Projects CSV
-- Respects current filters (provider, range)
-
-### Project detail modal
-
-- Clicking a project row (in rank, ledger, or top-3 card) opens a modal
-- Shows project metadata, model breakdown table, trend note (not yet available)
-- Close with button, Escape key, or click outside
-
-### Trend chart interactivity
-
-- Toggles: All models / Top 5 models
-- Toggles: Tokens / Cost
-- Checkboxes: Individual model visibility
-- Checkbox unchecking persists to `localStorage["token-atlas.selectedModels"]`
-
-### Tables
-
-- Clickable rows for project detail (no hover highlight; only focus ring)
-- Inline meters (cost share vs highest) with tooltips
-- Responsive: columns stack under breakpoints
-
-## Content Requirements
-
-### Hero band
-
-- **Brand name & logo** (Token Atlas, small icon)
-- **Period label** (e.g., "Last 7 days", "2024-11-01 to 2024-11-07")
-- **Cost metric** (large, bold white or near-black: `$1,234.56`)
-- **Delta** (if previous period available: `↑ 12% · vs last 7 days` or `↓ 8% · vs last 30 days`)
-
-### KPI cards
-
-- **Estimated cost:** total usage-based estimate
-- **Tokens:** total input + output + cache reads/writes + reasoning
-- **Interactions:** Claude messages + Codex threads
-- **Sessions:** unique Claude sessions + Codex threads
-- Each card shows delta vs previous period (↑ / ↓, pct + context label)
-
-### Daily trend chart
-
-- **X-axis:** dates, labels every 7 days or aligned to week start
-- **Y-axis:** tokens or cost (auto-scale)
-- **Legend:** colored dots + model names, check/uncheck to toggle
-- **Series fill:** optional wave fill at 0 (to evoke Big Sur)
-- **Grid:** light, muted
-- **Tooltip:** dark background (chart-tooltip-bg), white text, shows model name + value + date
-
-### Model distribution donut
-
-- **Center label:** "123 models" or "All time"
-- **Legend:** color swatch + model name + pct + absolute value
-- **Hover:** tooltip shows exact pct
-- **Colors:** sunrise spectrum (coral, amber, gold, violet, magenta), mapped from data
-
-### Cost table
-
-- **Columns:** Model, Source, Input, Output, Cache read, Cache write, Reasoning, Cost
-- **Inline meter:** cost share vs highest (0–100% fill, same color as model mark)
-- **Badges:** "ext" for external models (OpenRouter, etc.)
-- **Footer:** pricing confidence summary, fallback models if any
-
-### Monthly budget meter
-
-- **Track:** background (surface-2)
-- **Fill:** ramp from amber → orange → coral → magenta (based on usage %)
-- **Label:** "$X of $Y" + "N% used"
-- **Stats below:** Remaining, Projected, Projected use %
-
-### Token composition bar
-
-- **Segments:** sky / coral / amber / orange / violet (input / output / cache-read / cache-write / reasoning)
-- **Width:** each segment scaled to % of total tokens
-- **Legend:** below bar, showing label + count + %
-
-### Activity heatmap
-
-- **Grid:** 7 rows (days of week), 24 columns (hours of day)
-- **Color ramp:** violet (cold) → magenta (warm) → no hotter end (stops before coral)
-- **Labeling:** Hours on top (0, 3, 6, ...), Days on left (Mon, Tue, ...)
-- **Cells:** `title="Monday 14:00 · 1,234 tokens"`, no interaction
-
-### Activity calendar
-
-- **Layout:** ISO week grid (52–53 columns for full year, Sat–Sun on right)
-- **Color ramp:** coral (few) → orange (moderate) → amber (high) — warm sunset end
-- **Month labels:** Jan, Feb, ... (each above its first week)
-- **Day labels:** Mon, Wed, Fri (only odd rows)
-- **Cells:** small squares, `title="2024-11-15 · 5 interactions"`, no interaction
-
-### Project detail modal
-
-- **Header:** Project name + path (code), close button
-- **Metadata:** First seen, Last seen, Tokens, Cost
-- **Split:** Claude tokens + cost, Codex tokens + cost
-- **Table:** Model breakdown (all-time project totals, not filtered by range)
-
-## Recommended Impeccable References
-
-- **Big Sur wallpaper** (macOS default, 2020): Organic curves, warm dawn palette, horizon focus
-- **Linear** (app.linear.dev): Flat surfaces, generous spacing, dense tables, restrained color
-- **Stripe Dashboard** (stripe.com/dashboard): Semantic color hierarchy, accessible typography, card grid with breathing room
-- **Apple Music** (iOS, Now Playing): Atmospheric color blending, white text on colored surface, restrained chrome
-
-## Open Questions
-
-1. **Activity wall calendar:** Should we show week numbers (ISO 8601) on the left?
-2. **Project detail:** Should we include a "Project trend" (daily cost over window) inside the modal?
-3. **Heatmap interactivity:** Should clicking a cell drill into sessions for that hour?
-4. **Mobile heatmap/calendar:** Should we offer a "compact view" (just month + day-of-week, no hour detail)?
-5. **Anomaly thresholds:** What constitutes a "shift"? (e.g., 2x previous day, or top 10% variance?)
+Hosts shows the machines and their sync status.
+Data health raises a **Newer rollup** alert when the rollup is newer than the reader supports.
+Pricing shows the basis for cost estimates.
+Its refresh action calls `POST /api/pricing/refresh`.

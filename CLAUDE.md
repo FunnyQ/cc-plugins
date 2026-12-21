@@ -56,7 +56,7 @@ cc-plugins/
 │   │   ├── commands/                     # thoughtful.md, scribe.md
 │   │   └── skills/
 │   │       ├── usage-dashboard/
-│   │       │   ├── PRODUCT.md            # design direction — Sunrise Atlas
+│   │       │   ├── PRODUCT.md            # design direction — Clipped and stamped
 │   │       │   ├── contract/         # Bun black-box suite for `cockpit atlas`
 │   │       │   │   └── golden/           # recorded by the Rust engine; first recorded from the deleted TS
 │   │       │   ├── dashboard/dist/       # committed SPA, no build step
@@ -169,7 +169,7 @@ Every `packages/<plugin>/` holds both a `.claude-plugin/plugin.json` and a `.cod
 1. The engine lives in `packages/monitor/cockpit-rs/src/atlas/`. `stats.rs` builds the payload from three providers: `~/.claude/stats-cache.json`, `~/.claude/history.jsonl`, and `~/.claude/projects/**/*.jsonl`; `~/.codex/state_5.sqlite` and `~/.codex/sessions/`; and `~/.local/share/opencode/opencode.db` through `opencode.rs`; `codex.rs` owns the Codex side and `live.rs` the active sessions.
 2. Pricing resolves in order: bundled defaults → OpenRouter live fetch (3s timeout, silent fail) → user override at `~/.config/cc-dashboard/pricing.json`.
 3. `server.rs` (`cockpit atlas serve`) serves `dashboard/dist/` and exposes `GET /api/stats`, `GET /api/live`, and `POST /api/pricing/refresh`. It binds `127.0.0.1`.
-4. The frontend fetches `/api/stats` on load and renders with petite-vue and Chart.js.
+4. The frontend fetches `/api/stats` on load and renders with petite-vue and hand-written SVG.
 
 ### Usage rollup DB
 
@@ -234,13 +234,12 @@ Clicking a row calls `openInCockpit(session)`. The port comes from `/api/live`'s
 - **The dashboard server is Rust** (`cockpit atlas serve`). Bun is still required for the contract suite, `install/`, and `diagram-lint.ts`.
 - **Namespaced model keys** — `provider:model`, e.g. `claude:claude-opus-4-7`.
 - **Billing dedup** by `requestId:messageId`. The shared key lives in `dedup.rs`; the rollup ingest reuses it.
-- **Theme** — light and dark through `[data-theme]` on `<html>`. Tokens are defined twice in `styles/base.css` (`:root` and `[data-theme="dark"]`). The toggle cross-fades with the View Transitions API.
-- **`index.html` links all 12 sheets directly.** A chained `@import` is discovered only after its parent downloads, so an aggregator loaded them serially. Add a new sheet as a `<link>`, in cascade order.
+- **Theme** — light and dark through `[data-theme]` on `<html>`. Theme colours live in `styles/tokens.css` under `:root` and `:root[data-theme="dark"]`. The toggle is instant.
+- **Panels** — one store module owns shared state. Each panel has its own module. Pure `derive-*` and `chart-*` functions turn data into chart geometry. A panel task never edits the store.
+- **Series cap** — use six slots plus other, or three plus other in the scatter. Assign slots in fixed order without cycling. Each slot follows its model across range and provider changes. A host pick can reassign slots with the new payload.
+- **`index.html` links all 9 sheets directly.** A chained `@import` is discovered only after its parent downloads, so an aggregator loaded them serially. Add a new sheet as a `<link>`, in cascade order.
 - **Compression is opt-in per caller.** `server.rs` gzips the `/api/stats` JSON only; every other endpoint answers plain. The static-file path gzips its compressible types.
 - **ETags are mtime + size, never a content hash** — hashing re-reads the file the 304 exists to skip. The static-file ETag puts the encoding in the key, since the gzip and plain bodies differ. `/api/stats` reuses its cache fingerprint prefixed by a **per-process `boot_id`**: pricing partly comes from a live OpenRouter fetch, which moves no file, so without it a browser would 304 past a restart that repriced. Both need `Cache-Control: no-cache` — `no-store` leaves the client nothing to revalidate with.
-- **A `.jpg` in `assets/` must hold real JPEG data.** MIME comes from the extension alone, and browsers sniff, so a mismatch goes unnoticed. Renaming an asset moves the `url()` reference and the MIME table with it.
-- **Sunrise Bloom** — `.panel` / `.card` / `.budget-panel` / `.data-health-panel` / `.live-panel` carry a radial-gradient bloom. `installBloomTracker()` lerps `--bloom-x/--bloom-y` toward the cursor each frame. Register a new panel class in **both** the CSS selector list and the JS `SELECTOR` constant.
-- **Hero wave** — `.hero-band` masks with a 200%-wide SVG holding two identical wave cycles. `hero-wave-drift` slides `mask-position-x` one wavelength for a seamless loop.
 
 ## Cockpit constraints
 
@@ -444,7 +443,7 @@ debts and the active leg-3 roadmap state.
 
 - Runtime is Bun with TypeScript. There is no transpile step.
 - Use `type` over `interface`.
-- Frontend uses petite-vue, not full Vue. Charts use Chart.js.
+- Frontend uses petite-vue, not full Vue. Charts are hand-written SVG.
 - Take no external npm dependencies at runtime. Vendor libraries are committed in `dashboard/dist/vendor/`. `devDependencies` may carry types-only packages — `@types/bun` is there so the typecheck above resolves Bun's globals.
 - Render Mermaid source with pele, vendored as its single-file ESM build (`vendor/pele.js`, ~680KB, MIT banner prepended). `modules/diagram.js` lazy-imports it on the first diagram render and sanitizes the SVG through DOMPurify's SVG profile. pele's colours come from `--pele-*` CSS variables, which `style.css` maps onto the OKLCH tokens on `svg.pele`. The `:::class` palette rides inside each SVG as a `<style>` in concrete hex, so a downloaded file keeps it. `scripts/diagram-lint.ts` imports the same file to parse, so the lint and the renderer cannot disagree; pele needs no DOM.
 - Price per 1M tokens in USD.

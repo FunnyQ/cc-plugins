@@ -11,7 +11,7 @@
 >
 > **Depends on**: finish/01
 > **Blocks**: review/01
-> **Status**: todo
+> **Status**: done
 
 ## Goal
 
@@ -76,22 +76,22 @@ Write one instruction or fact per sentence. Keep each file's existing frontmatte
 
 ## Acceptance criteria
 
-- [ ] `rg -n "installBloomTracker|hero-wave-drift|chart.umd.js|fraunces-variable" packages/monitor/skills/usage-dashboard/*.md CLAUDE.md` prints nothing.
-- [ ] (debrief) `rg -n "Chart\.js" packages/monitor/skills/usage-dashboard/SKILL.md packages/monitor/skills/usage-dashboard/README.md packages/monitor/skills/usage-dashboard/SHAPE.md CLAUDE.md` prints only lines that say Chart.js is not used or is gone.
-- [ ] (debrief) `DESIGN.json` parses as JSON, and every hex colour in `DESIGN.md` and `DESIGN.json` appears in `packages/monitor/skills/usage-dashboard/dashboard/dist/styles/tokens.css` or `shell.css`.
-- [ ] (debrief) Every `dist/` path named in the seven files exists on disk.
-- [ ] (debrief) `DESIGN.md` states the series cap, the slot-follows-model rule, and the `--s4` contrast note; `SHAPE.md` or `PRODUCT.md` states the four known gaps.
-- [ ] (debrief) `CLAUDE.md` differs only in the places listed above: `git diff -- CLAUDE.md` shows no hunk outside the monitor architecture-tree line, "Data flow", "Key design decisions", and the one "Code Conventions" bullet.
-- [ ] (debrief) `for t in pulse spend cache allocation sessions rhythm system '#2D6CA8' '#C2572E' '#1F8A70' '#C99414' '#8A4A9A' '#D0668A' Archivo 'JetBrains Mono'; do rg -qiF -- "$t" packages/monitor/skills/usage-dashboard/DESIGN.md || echo "missing $t"; done` prints nothing: the seven tab names, the six series hex values of the light theme, and the two font names each appear in `DESIGN.md`.
+- [x] `rg -n "installBloomTracker|hero-wave-drift|chart.umd.js|fraunces-variable" packages/monitor/skills/usage-dashboard/*.md CLAUDE.md` prints nothing.
+- [x] (debrief) `rg -n "Chart\.js" packages/monitor/skills/usage-dashboard/SKILL.md packages/monitor/skills/usage-dashboard/README.md packages/monitor/skills/usage-dashboard/SHAPE.md CLAUDE.md` prints only lines that say Chart.js is not used or is gone.
+- [x] (debrief) `DESIGN.json` parses as JSON, and every hex colour in `DESIGN.md` and `DESIGN.json` appears in `packages/monitor/skills/usage-dashboard/dashboard/dist/styles/tokens.css` or `shell.css`.
+- [x] (debrief) Every `dist/` path named in the seven files exists on disk.
+- [x] (debrief) `DESIGN.md` states the series cap, the slot-follows-model rule, and the `--s4` contrast note; `SHAPE.md` or `PRODUCT.md` states the four known gaps.
+- [x] (debrief) `CLAUDE.md` differs only in the places listed above: `git diff -- CLAUDE.md` shows no hunk outside the monitor architecture-tree line, "Data flow", "Key design decisions", and the one "Code Conventions" bullet.
+- [x] (debrief) `for t in pulse spend cache allocation sessions rhythm system '#2D6CA8' '#C2572E' '#1F8A70' '#C99414' '#8A4A9A' '#D0668A' Archivo 'JetBrains Mono'; do rg -qiF -- "$t" packages/monitor/skills/usage-dashboard/DESIGN.md || echo "missing $t"; done` prints nothing: the seven tab names, the six series hex values of the light theme, and the two font names each appear in `DESIGN.md`.
 
 ## Verification
 
-- [ ] `bun test packages/monitor/skills/usage-dashboard/dashboard/` exits 0 and reports 0 fail.
-- [ ] `bunx --bun tsc --noEmit` exits 0 and prints nothing.
-- [ ] `rg -n "installBloomTracker|hero-wave-drift|chart.umd.js|fraunces-variable" packages/monitor/skills/usage-dashboard/*.md CLAUDE.md` prints nothing.
-- [ ] `bun -e 'JSON.parse(await Bun.file("packages/monitor/skills/usage-dashboard/DESIGN.json").text())'` exits 0.
-- [ ] ``for f in PRODUCT DESIGN SHAPE; do for p in pulse spend cache allocation sessions rhythm system; do rg -q "#$p\b|\`$p\`" packages/monitor/skills/usage-dashboard/$f.md || echo "$f $p"; done; rg -qi "hash" packages/monitor/skills/usage-dashboard/$f.md || echo "$f hash"; done`` prints nothing.
-- [ ] `git status --short -- packages/monitor/skills/usage-dashboard/PRODUCT.md packages/monitor/skills/usage-dashboard/DESIGN.md packages/monitor/skills/usage-dashboard/DESIGN.json packages/monitor/skills/usage-dashboard/SHAPE.md packages/monitor/skills/usage-dashboard/SKILL.md packages/monitor/skills/usage-dashboard/README.md CLAUDE.md` shows all seven paths as modified.
+- [x] `bun test packages/monitor/skills/usage-dashboard/dashboard/` exits 0 and reports 0 fail.
+- [x] `bunx --bun tsc --noEmit` exits 0 and prints nothing.
+- [x] `rg -n "installBloomTracker|hero-wave-drift|chart.umd.js|fraunces-variable" packages/monitor/skills/usage-dashboard/*.md CLAUDE.md` prints nothing.
+- [x] `bun -e 'JSON.parse(await Bun.file("packages/monitor/skills/usage-dashboard/DESIGN.json").text())'` exits 0.
+- [x] ``for f in PRODUCT DESIGN SHAPE; do for p in pulse spend cache allocation sessions rhythm system; do rg -q "#$p\b|\`$p\`" packages/monitor/skills/usage-dashboard/$f.md || echo "$f $p"; done; rg -qi "hash" packages/monitor/skills/usage-dashboard/$f.md || echo "$f hash"; done`` prints nothing.
+- [x] `git status --short -- packages/monitor/skills/usage-dashboard/PRODUCT.md packages/monitor/skills/usage-dashboard/DESIGN.md packages/monitor/skills/usage-dashboard/DESIGN.json packages/monitor/skills/usage-dashboard/SHAPE.md packages/monitor/skills/usage-dashboard/SKILL.md packages/monitor/skills/usage-dashboard/README.md CLAUDE.md` shows all seven paths as modified.
 
 ## Eval rubric
 
