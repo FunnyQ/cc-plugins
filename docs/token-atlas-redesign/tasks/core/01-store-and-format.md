@@ -10,7 +10,7 @@
 >
 > **Depends on**: none — foundation task
 > **Blocks**: core/03
-> **Status**: todo
+> **Status**: done
 > **Models**: dev=opus/high
 
 ## Goal
@@ -149,30 +149,30 @@ type LimitWindow = {
 
 ## Acceptance criteria
 
-- [ ] `store.test.ts` builds every store with fake `deps` (including `setTimeout` and `clearTimeout`) and touches no global `window`, `document`, `fetch`, `localStorage`, or real timer.
-- [ ] Host behaviour is tested: the three URL shapes, saved pick fetched after the first payload, payload without `hosts`, removed host and 400 reset with one refetch and no error, a stale response discarded after a host change, and the fallback refetch held pending: every export does nothing and no getter shows the old host's data.
-- [ ] Panel behaviour is tested: `syncPanel()` maps a held name, an empty hash, and an unknown hash to the right `panel` without writing the hash, `start()` calls it once, and `setPanel(name)` ignores an unknown name and writes the hash only when it differs.
-- [ ] Lifecycle is tested: the 60-second tick skips while hidden and while a request is outstanding, a 30-second abort surfaces as an error, the live poll never overlaps, `stop()` clears three timers and drops a late live response, and a pricing success refetches stats once, a fake HTTP 200 response with `openRouterError` set, and another with `writtenCount` 0, each set `pricingError` to that message, a body of `{ writtenCount: 0, openRouterError: null }` sets `pricingError` to `"No matching prices were written"`, all three still refetch stats, and a fake-clock test shows a pricing refresh that times out after 20 seconds releases the guard, sets `pricingError`, and lets a retry succeed.
-- [ ] `stop()` leaves nothing live: with a stats request pending, `stop()` then a fired visibility change changes no state (`nowTick` included), no fake timer remains, and the pending request's signal is aborted.
-- [ ] Filtering is tested for `24h`, `7d`, and `all` with a provider picked: `daily`, `hourly`, `summary`, `previous`, range stepping bounds, and the token-proportional cost share on `daily` and `monthDaily` rows.
-- [ ] `byModel` keeps `cacheSavingsUSD` (sum of finite values, missing counts as 0) when rebuilt from hourly rows in the 24h range and from daily rows in the 7d range, with non-zero savings in both tests.
-- [ ] Empty states are tested: a pending host switch (`stats` is `null`, `loading` is `true`), a failed host switch, and every getter except `hostOptions` and `window`, and every export, on a never-started store return an empty value or do nothing, without throwing. On that never-started store `window` equals `{ fromMs: 0, toMs: 0, label: "", isHourly: true }` under the default `rangeKey` `"24h"`, and has `isHourly: false` after `setRange("7d")`.
-- [ ] CSV cells are tested for both exports: a project named `=1+1` is written with a leading single quote, as are `+`, `-`, `@`, tab, and carriage-return starts, alongside names with commas and quotes that keep their escaping, and numeric cells carry no quote.
-- [ ] `hostOptions` survives a failed switch: load host A, pick host B, let B's request time out, and `hostOptions` still lists "All" and every known host; then `setHost("all")` recovers and loads the payload.
-- [ ] Clock and cockpit regressions are tested with fake deps: the 1Hz clock skips its update while the document is hidden and while `liveSessions` is empty; an applied stats response sets `nowTick` to `deps.now()` even with no live session; `openInCockpit(session)` calls `deps.open` zero times while `cockpitUp` is false.
-- [ ] `ledger` drops `/tmp/x`, `/private/tmp/x`, and `/var/folders/x` rows in every range, keeps a `null` cost, and is `[]` with `ledgerAvailable === false` for a remote host pick.
-- [ ] `quotaWindows`, `todayUsage`, `monthDaily`, and `heatmapMatrix` are tested with `rangeKey` set to `24h` and a non-zero `rangeOffset`, including a window with `resetAt: null`, the 5-minute stale rule, and the three heatmap branches.
-- [ ] `modelSlots` keeps each model's slot across a range and provider change, gives `0` to a seventh model, and `hostSlot` gives `0` to a seventh host. A host series colour is `seriesColor(hostSlot(id))`, and the seventh host gets slot 0 and `"var(--s-other)"`.
-- [ ] `format.test.ts` covers every export, including `formatFigure` never exceeding four characters and `"?"` for `NaN`, and `isTempPath` rejecting `/tmpfoo`.
+- [x] `store.test.ts` builds every store with fake `deps` (including `setTimeout` and `clearTimeout`) and touches no global `window`, `document`, `fetch`, `localStorage`, or real timer.
+- [x] Host behaviour is tested: the three URL shapes, saved pick fetched after the first payload, payload without `hosts`, removed host and 400 reset with one refetch and no error, a stale response discarded after a host change, and the fallback refetch held pending: every export does nothing and no getter shows the old host's data.
+- [x] Panel behaviour is tested: `syncPanel()` maps a held name, an empty hash, and an unknown hash to the right `panel` without writing the hash, `start()` calls it once, and `setPanel(name)` ignores an unknown name and writes the hash only when it differs.
+- [x] Lifecycle is tested: the 60-second tick skips while hidden and while a request is outstanding, a 30-second abort surfaces as an error, the live poll never overlaps, `stop()` clears three timers and drops a late live response, and a pricing success refetches stats once, a fake HTTP 200 response with `openRouterError` set, and another with `writtenCount` 0, each set `pricingError` to that message, a body of `{ writtenCount: 0, openRouterError: null }` sets `pricingError` to `"No matching prices were written"`, all three still refetch stats, and a fake-clock test shows a pricing refresh that times out after 20 seconds releases the guard, sets `pricingError`, and lets a retry succeed.
+- [x] `stop()` leaves nothing live: with a stats request pending, `stop()` then a fired visibility change changes no state (`nowTick` included), no fake timer remains, and the pending request's signal is aborted.
+- [x] Filtering is tested for `24h`, `7d`, and `all` with a provider picked: `daily`, `hourly`, `summary`, `previous`, range stepping bounds, and the token-proportional cost share on `daily` and `monthDaily` rows.
+- [x] `byModel` keeps `cacheSavingsUSD` (sum of finite values, missing counts as 0) when rebuilt from hourly rows in the 24h range and from daily rows in the 7d range, with non-zero savings in both tests.
+- [x] Empty states are tested: a pending host switch (`stats` is `null`, `loading` is `true`), a failed host switch, and every getter except `hostOptions` and `window`, and every export, on a never-started store return an empty value or do nothing, without throwing. On that never-started store `window` equals `{ fromMs: 0, toMs: 0, label: "", isHourly: true }` under the default `rangeKey` `"24h"`, and has `isHourly: false` after `setRange("7d")`.
+- [x] CSV cells are tested for both exports: a project named `=1+1` is written with a leading single quote, as are `+`, `-`, `@`, tab, and carriage-return starts, alongside names with commas and quotes that keep their escaping, and numeric cells carry no quote.
+- [x] `hostOptions` survives a failed switch: load host A, pick host B, let B's request time out, and `hostOptions` still lists "All" and every known host; then `setHost("all")` recovers and loads the payload.
+- [x] Clock and cockpit regressions are tested with fake deps: the 1Hz clock skips its update while the document is hidden and while `liveSessions` is empty; an applied stats response sets `nowTick` to `deps.now()` even with no live session; `openInCockpit(session)` calls `deps.open` zero times while `cockpitUp` is false.
+- [x] `ledger` drops `/tmp/x`, `/private/tmp/x`, and `/var/folders/x` rows in every range, keeps a `null` cost, and is `[]` with `ledgerAvailable === false` for a remote host pick.
+- [x] `quotaWindows`, `todayUsage`, `monthDaily`, and `heatmapMatrix` are tested with `rangeKey` set to `24h` and a non-zero `rangeOffset`, including a window with `resetAt: null`, the 5-minute stale rule, and the three heatmap branches.
+- [x] `modelSlots` keeps each model's slot across a range and provider change, gives `0` to a seventh model, and `hostSlot` gives `0` to a seventh host. A host series colour is `seriesColor(hostSlot(id))`, and the seventh host gets slot 0 and `"var(--s-other)"`.
+- [x] `format.test.ts` covers every export, including `formatFigure` never exceeding four characters and `"?"` for `NaN`, and `isTempPath` rejecting `/tmpfoo`.
 
 ## Verification
 
-- [ ] `bun test packages/monitor/skills/usage-dashboard/dashboard/` passes, including the old `dashboard-app.test.ts`.
-- [ ] `bunx --bun tsc --noEmit` prints nothing.
-- [ ] `git status --short -- packages/monitor/skills/usage-dashboard/dashboard/dist/modules/store.js packages/monitor/skills/usage-dashboard/dashboard/dist/modules/format.js packages/monitor/skills/usage-dashboard/dashboard/store.test.ts packages/monitor/skills/usage-dashboard/dashboard/format.test.ts` lists all four paths.
-- [ ] `git diff --quiet -- packages/monitor/skills/usage-dashboard/dashboard/dist/modules/dashboard-app.js packages/monitor/skills/usage-dashboard/dashboard/dist/modules/dashboard-utils.js packages/monitor/skills/usage-dashboard/dashboard/dashboard-app.test.ts` exits 0.
-- [ ] `rg -n "\b(window|localStorage|Date\.now)\b|document\." packages/monitor/skills/usage-dashboard/dashboard/dist/modules/format.js` prints nothing.
-- [ ] `rg -n 'globalThis\.(fetch|localStorage|document)|\bwindow\.(location|localStorage)' packages/monitor/skills/usage-dashboard/dashboard/store.test.ts` prints nothing.
+- [x] `bun test packages/monitor/skills/usage-dashboard/dashboard/` passes, including the old `dashboard-app.test.ts`.
+- [x] `bunx --bun tsc --noEmit` prints nothing.
+- [x] `git status --short -- packages/monitor/skills/usage-dashboard/dashboard/dist/modules/store.js packages/monitor/skills/usage-dashboard/dashboard/dist/modules/format.js packages/monitor/skills/usage-dashboard/dashboard/store.test.ts packages/monitor/skills/usage-dashboard/dashboard/format.test.ts` lists all four paths.
+- [x] `git diff --quiet -- packages/monitor/skills/usage-dashboard/dashboard/dist/modules/dashboard-app.js packages/monitor/skills/usage-dashboard/dashboard/dist/modules/dashboard-utils.js packages/monitor/skills/usage-dashboard/dashboard/dashboard-app.test.ts` exits 0.
+- [x] `rg -n "\b(window|localStorage|Date\.now)\b|document\." packages/monitor/skills/usage-dashboard/dashboard/dist/modules/format.js` prints nothing.
+- [x] `rg -n 'globalThis\.(fetch|localStorage|document)|\bwindow\.(location|localStorage)' packages/monitor/skills/usage-dashboard/dashboard/store.test.ts` prints nothing.
 
 ## Eval rubric
 
