@@ -477,3 +477,7 @@ git tag --sort=-creatordate | head -5
 To cut a release by hand: bump the two `plugin.json` files, add a `CHANGELOG.md` entry headed per plugin (`## [chronicle 0.1.0]`), commit on `main`, cut an annotated `<plugin>-vX.Y.Z` tag on that commit, then push `main` and the tag.
 
 Read `.reflection/notes/codex-hook-debugging.md` before debugging a hook that looks slow or stuck under Codex; ignore it otherwise.
+
+Read `.reflection/notes/plugin-live-testing.md` before testing a plugin change in a live session; ignore it otherwise.
+
+Read `.github/RELEASE.md` before a release that includes monitor; ignore it otherwise.
