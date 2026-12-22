@@ -220,6 +220,7 @@ Remote usage flows `GET /api/export` on the remote → `remote.rs` on the viewer
 - Parse the whole response before the one write transaction opens, so a failed pull leaves the host DB untouched.
 - Never delete a host DB. Rename a replaced or removed one to `.replaced-<ms>` or `.removed-<ms>` with its sidecars.
 - `hosts/state.json` has one writer, the refresh coordinator in `remote.rs`. It writes the file once per refresh, after every host DB commit, and only when the content changed, because its mtime feeds the stats fingerprint.
+- Export the Claude rate-limit cache only when `measure.rs` stamped its `account` (`accountUuid:organizationUuid` from `~/.claude.json`). Store it in the host DB's `meta.rate_limits`, replaced or deleted on every import. `claude::read_usage_limits` shows the newest capture whose account matches the local login, so another account's quota never appears. Codex needs none of this: each machine asks its API directly.
 - Keep tokens out of `state.json`, log lines and error strings.
 
 ### Live sessions panel

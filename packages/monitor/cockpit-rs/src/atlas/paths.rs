@@ -37,6 +37,9 @@ pub fn codex_sessions_dir() -> PathBuf {
 pub fn codex_auth() -> PathBuf {
     codex_dir().join("auth.json")
 }
+pub fn claude_json() -> PathBuf {
+    home().join(".claude.json")
+}
 pub fn stats_cache() -> PathBuf {
     claude_dir().join("stats-cache.json")
 }

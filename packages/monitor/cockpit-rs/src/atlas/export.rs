@@ -2,7 +2,7 @@ use super::codex::{self, CodexTokenUsage, Thread};
 use super::host::{self, Config};
 use super::model::{Ctx, ProviderUsage, now_ms};
 use super::rollup_db::{self, HourlyRow, REQUESTS_BACKFILL_PENDING, get_meta, open_rollup_db};
-use super::{opencode, paths};
+use super::{claude, opencode, paths};
 use crate::process_alive;
 use crate::server::{json_error, static_files};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -156,6 +156,7 @@ struct ExportPayload<'a> {
     opencode_hourly: Vec<ExportOpenCodeHour>,
     opencode_projects: Vec<ExportOpenCodeProject>,
     legacy: Vec<ExportLegacy>,
+    rate_limits: Option<serde_json::Value>,
 }
 
 struct RollupPart {
@@ -385,6 +386,7 @@ fn build_body(ctx: &Ctx, query: &ExportQuery, gzip: bool) -> anyhow::Result<Buil
         opencode_hourly,
         opencode_projects,
         legacy: rollup.legacy,
+        rate_limits: claude::exportable_rate_limits(),
     };
     let json = serde_json::to_vec(&payload)?;
     Ok(Built::Body(if gzip {
@@ -854,5 +856,16 @@ mod tests {
         assert_eq!(body["full"], true);
         assert_eq!(body["home"], "~");
         assert_eq!(body["host"], host::host_id().unwrap());
+        assert_eq!(body["rateLimits"], serde_json::Value::Null);
+
+        let cache = paths::rate_limits_cache();
+        std::fs::create_dir_all(cache.parent().unwrap()).unwrap();
+        let mut record = json!({"capturedAtEpochMs": 1, "rate_limits": {"five_hour": {}}});
+        std::fs::write(&cache, record.to_string()).unwrap();
+        let unstamped = status(&right, Some("since=0")).1;
+        assert_eq!(unstamped["rateLimits"], serde_json::Value::Null);
+        record["account"] = json!("a:o");
+        std::fs::write(&cache, record.to_string()).unwrap();
+        assert_eq!(status(&right, Some("since=0")).1["rateLimits"], record);
     }
 }

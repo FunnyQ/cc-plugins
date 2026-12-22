@@ -95,21 +95,27 @@ fn real_now_ms() -> i64 {
     jiff::Timestamp::now().as_millisecond()
 }
 
-fn build_rate_limits_record(payload: &[u8], now_ms: i64) -> Option<Value> {
+fn build_rate_limits_record(payload: &[u8], now_ms: i64, account: Option<String>) -> Option<Value> {
     let parsed: Value = serde_json::from_slice(payload).ok()?;
     let rate_limits = parsed.get("rate_limits")?;
     if !js_truthy(rate_limits) {
         return None;
     }
-    Some(json!({
+    let mut record = json!({
         "capturedAt": iso_ms(now_ms).unwrap_or_default(),
         "capturedAtEpochMs": now_ms,
         "rate_limits": rate_limits,
-    }))
+    });
+    if let Some(account) = account {
+        record["account"] = account.into();
+    }
+    Some(record)
 }
 
 fn cache_rate_limits(payload: &[u8]) {
-    let Some(record) = build_rate_limits_record(payload, real_now_ms()) else {
+    let Some(record) =
+        build_rate_limits_record(payload, real_now_ms(), super::claude::current_account())
+    else {
         return;
     };
     let Ok(text) = serde_json::to_string_pretty(&record) else {
@@ -153,7 +159,14 @@ mod tests {
     const NOW: i64 = 1_779_667_200_000;
 
     fn record(payload: &str) -> Option<String> {
-        build_rate_limits_record(payload.as_bytes(), NOW).map(|v| v.to_string())
+        build_rate_limits_record(payload.as_bytes(), NOW, None).map(|v| v.to_string())
+    }
+
+    #[test]
+    fn a_known_account_is_stamped_on_the_record() {
+        let payload = br#"{"rate_limits":{"five_hour":{"used_percentage":1}}}"#;
+        let record = build_rate_limits_record(payload, NOW, Some("a:o".into())).unwrap();
+        assert_eq!(record["account"], "a:o");
     }
 
     #[test]

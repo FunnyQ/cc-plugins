@@ -4,7 +4,7 @@ use super::model::{
     add_nested_model_usage, build_usage_limit_window, display_path, empty_model_usage, fmt_date,
     model_key, model_usage_total, now_ms, project_name,
 };
-use super::{dedup, jsonl, paths, rollup_db, rollup_update};
+use super::{dedup, host, jsonl, paths, rollup_db, rollup_update};
 use crate::server::opencode::js_truthy;
 use indexmap::IndexMap;
 use jiff::{Timestamp, tz::TimeZone};
@@ -358,37 +358,93 @@ fn newer_rollup_schema(path: &Path) -> Option<NewerRollupSchema> {
     })
 }
 
+pub(super) fn current_account() -> Option<String> {
+    let text = std::fs::read_to_string(paths::claude_json()).ok()?;
+    let config: Value = serde_json::from_str(&text).ok()?;
+    let oauth = config.get("oauthAccount")?;
+    let field = |key: &str| oauth.get(key)?.as_str().filter(|s| !s.is_empty());
+    Some(format!(
+        "{}:{}",
+        field("accountUuid")?,
+        field("organizationUuid")?
+    ))
+}
+
+pub(super) fn exportable_rate_limits() -> Option<Value> {
+    let text = std::fs::read_to_string(paths::rate_limits_cache()).ok()?;
+    let record: Value = serde_json::from_str(&text).ok()?;
+    record.get("account")?.as_str()?;
+    Some(record)
+}
+
 pub fn read_usage_limits(_ctx: &Ctx) -> UsageLimits {
-    let path = paths::rate_limits_cache();
-    let mut limits = UsageLimits {
+    let now = now_ms();
+    let (local, local_ms) = read_local_usage_limits(now);
+    let Some(account) = current_account() else {
+        return local;
+    };
+    let newest = host::known_host_ids()
+        .iter()
+        .filter_map(|id| imported_usage_limits(id, &account, now))
+        .max_by(|(_, a), (_, b)| a.total_cmp(b));
+    match newest {
+        Some((imported, ms)) if local.error.is_some() || local_ms.is_nan() || ms > local_ms => {
+            imported
+        }
+        _ => local,
+    }
+}
+
+fn imported_usage_limits(id: &str, account: &str, now: i64) -> Option<(UsageLimits, f64)> {
+    let path = paths::host_db_path(id);
+    let db = Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+    let text = rollup_db::get_meta(&db, "rate_limits").ok()??;
+    let record: Value = serde_json::from_str(&text).ok()?;
+    if record.get("account")?.as_str()? != account {
+        return None;
+    }
+    let (limits, captured_ms) = usage_limits_from_record(&record, &path, now);
+    // A remote clock running ahead must not outrank fresher local captures.
+    (limits.error.is_none() && captured_ms <= now as f64).then_some((limits, captured_ms))
+}
+
+fn empty_usage_limits(path: &Path) -> UsageLimits {
+    UsageLimits {
         source: "statusline-cache".into(),
-        path: display_path(&path),
+        path: display_path(path),
         captured_at: None,
         stale: true,
         error: None,
         plan: None,
         five_hour: None,
         weekly: None,
+    }
+}
+
+fn read_local_usage_limits(now: i64) -> (UsageLimits, f64) {
+    let path = paths::rate_limits_cache();
+    let failed = |error: String| {
+        let limits = UsageLimits {
+            error: Some(error),
+            ..empty_usage_limits(&path)
+        };
+        (limits, f64::NAN)
     };
     if !path.exists() {
-        limits.error = Some("missing".into());
-        return limits;
+        return failed("missing".into());
     }
-    let data = match std::fs::read_to_string(&path)
+    match std::fs::read_to_string(&path)
         .map_err(|e| e.to_string())
         .and_then(|text| serde_json::from_str::<Value>(&text).map_err(|e| e.to_string()))
     {
-        Ok(Value::Null) => {
-            limits.error = Some("unreadable".into());
-            return limits;
-        }
-        Ok(data) => data,
-        Err(message) => {
-            limits.error = Some(message);
-            return limits;
-        }
-    };
+        Ok(Value::Null) => failed("unreadable".into()),
+        Ok(data) => usage_limits_from_record(&data, &path, now),
+        Err(message) => failed(message),
+    }
+}
 
+fn usage_limits_from_record(data: &Value, path: &Path, now: i64) -> (UsageLimits, f64) {
+    let mut limits = empty_usage_limits(path);
     let captured_at = data.get("capturedAt").and_then(Value::as_str);
     let captured_at_ms = match data.get("capturedAtEpochMs").filter(|v| !v.is_null()) {
         Some(epoch) => epoch.as_f64().unwrap_or(f64::NAN),
@@ -398,18 +454,17 @@ pub fn read_usage_limits(_ctx: &Ctx) -> UsageLimits {
             .and_then(|s| s.parse::<Timestamp>().ok())
             .map_or(f64::NAN, |ts| ts.as_millisecond() as f64),
     };
-    let now = now_ms();
     limits.stale =
         !captured_at_ms.is_finite() || now as f64 - captured_at_ms > RATE_LIMITS_STALE_AFTER_MS;
     limits.captured_at = captured_at.map(str::to_owned);
 
     let Some(rate_limits) = data.get("rate_limits").filter(|v| js_truthy(v)) else {
         limits.error = Some("missing-rate-limits".into());
-        return limits;
+        return (limits, captured_at_ms);
     };
     limits.five_hour = build_usage_limit_window(rate_limits.get("five_hour"), FIVE_HOUR_MS, now);
     limits.weekly = build_usage_limit_window(rate_limits.get("seven_day"), SEVEN_DAY_MS, now);
-    limits
+    (limits, captured_at_ms)
 }
 
 pub fn source_json(ctx: &Ctx, src: &ClaudeSource) -> serde_json::Value {
@@ -661,6 +716,71 @@ mod tests {
         assert!(!read_usage_limits(&ctx()).stale);
         write(&file, "{}");
         assert!(read_usage_limits(&ctx()).stale);
+    }
+
+    fn limits_record(account: &str, captured_ms: i64, used: i64) -> String {
+        json!({"capturedAt": format!("at-{captured_ms}"), "capturedAtEpochMs": captured_ms,
+               "rate_limits": {"five_hour": {"used_percentage": used}}, "account": account})
+        .to_string()
+    }
+
+    fn import_limits(id: &str, record: &str) {
+        std::fs::create_dir_all(paths::hosts_dir()).unwrap();
+        let db = Connection::open(paths::host_db_path(id)).unwrap();
+        db.execute_batch("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)")
+            .unwrap();
+        db.execute(
+            "INSERT OR REPLACE INTO meta VALUES ('rate_limits', ?1)",
+            [record],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn the_newest_capture_of_the_same_account_wins_across_hosts() {
+        const X: &str = "11111111-1111-4111-8111-111111111111";
+        const Y: &str = "22222222-2222-4222-8222-222222222222";
+        let env = TestEnv::new();
+        env.set("TOKEN_ATLAS_NOW_MS", NOW.to_string());
+        let used = || {
+            read_usage_limits(&ctx())
+                .five_hour
+                .and_then(|window| window.used_percent)
+        };
+        import_limits(X, &limits_record("a:o", NOW - 1000, 30));
+        assert_eq!(used(), None, "no local account");
+
+        write(
+            &paths::claude_json(),
+            r#"{"oauthAccount":{"accountUuid":"a","organizationUuid":"o"}}"#,
+        );
+        assert_eq!(used(), Some(30.0), "no local capture");
+
+        write(
+            &paths::rate_limits_cache(),
+            &limits_record("a:o", NOW - 2000, 20),
+        );
+        assert_eq!(used(), Some(30.0), "imported is newer");
+        assert!(!read_usage_limits(&ctx()).stale);
+
+        import_limits(Y, &limits_record("a:other", NOW - 10, 90));
+        assert_eq!(used(), Some(30.0), "another organization");
+
+        import_limits(Y, &limits_record("a:o", NOW + 60_000, 91));
+        assert_eq!(used(), Some(30.0), "a clock ahead of ours");
+
+        import_limits(Y, &limits_record("a:o", NOW - 500, 40));
+        assert_eq!(used(), Some(40.0), "newest of two hosts");
+
+        write(
+            &paths::rate_limits_cache(),
+            &limits_record("a:o", NOW - 100, 50),
+        );
+        assert_eq!(used(), Some(50.0), "local is newest");
+        assert_eq!(
+            exportable_rate_limits().unwrap()["capturedAtEpochMs"],
+            NOW - 100
+        );
     }
 
     #[test]

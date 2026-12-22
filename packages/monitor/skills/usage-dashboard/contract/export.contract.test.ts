@@ -24,6 +24,7 @@ const KEYS = [
   "codexThreads",
   "opencodeHourly",
   "opencodeProjects",
+  "rateLimits",
   "legacy",
 ];
 

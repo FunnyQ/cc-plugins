@@ -79,6 +79,12 @@ main-thread turn and whenever a rate-limit window moves a whole point. The
 hook pipes the windows to `cockpit atlas measure`, which writes the cache.
 Nothing needs wiring, and your statusline stays yours.
 
+When you import other machines (`cockpit atlas host add`), the panel shows the
+newest capture among this machine and the imported ones. It uses only captures
+from the Claude account and organization this machine is logged in to. Update
+monitor on every machine, then finish one Claude Code turn on each, because a
+capture written by an older version names no account and is not shared.
+
 A statusline wired by an older plugin version still runs the retired
 collector (`cockpit atlas statusline`). monitor's SessionStart hook unwraps it
 once, on the first session after the plugin updates, back to the command it

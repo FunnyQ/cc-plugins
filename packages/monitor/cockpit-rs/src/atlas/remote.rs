@@ -99,6 +99,7 @@ struct Export {
     opencode_hourly: Vec<ExportOpenCodeHour>,
     opencode_projects: Vec<ExportOpenCodeProject>,
     legacy: Vec<ExportLegacy>,
+    rate_limits: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -370,6 +371,13 @@ fn write_host_db(
             params![key, value],
         )?;
     }
+    match &export.rate_limits {
+        Some(record) => tx.execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES ('rate_limits', ?1)",
+            [record.to_string()],
+        )?,
+        None => tx.execute("DELETE FROM meta WHERE key = 'rate_limits'", [])?,
+    };
     tx.commit()?;
     if let Some(old) = replaced {
         retire(old, now)?;
@@ -867,6 +875,33 @@ mod tests {
         let server = rt.block_on(serve());
         configure(&[&server.url]);
         (env, rt, server)
+    }
+
+    #[test]
+    fn rate_limits_follow_every_pull_and_an_older_remote_may_omit_them() {
+        let (_env, rt, server) = setup();
+        let stored = || {
+            let conn = Connection::open(host_db_path(X)).unwrap();
+            super::super::rollup_db::get_meta(&conn, "rate_limits").unwrap()
+        };
+        let record = |at: i64| json!({"account": "a:o", "capturedAtEpochMs": at});
+
+        let mut payload = first_export(X);
+        payload["rateLimits"] = record(1);
+        server.export(&payload);
+        pull(&rt, T0);
+        assert_eq!(stored(), Some(record(1).to_string()));
+
+        let mut delta = export(X, false, 2, vec![]);
+        delta["rateLimits"] = record(2);
+        server.export(&delta);
+        pull(&rt, T0 + PULL_INTERVAL_MS);
+        assert_eq!(stored(), Some(record(2).to_string()));
+
+        server.export(&export(X, false, 2, vec![]));
+        let report = pull(&rt, T0 + 2 * PULL_INTERVAL_MS);
+        assert!(matches!(report.outcomes[0].1, Outcome::Imported { .. }));
+        assert_eq!(stored(), None);
     }
 
     #[test]
