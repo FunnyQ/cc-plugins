@@ -66,7 +66,7 @@ Default port: `5938`. This behavior is an idempotent **ensure + open**. A PID fi
 
 Flags:
 
-- `--port <n>` — pick a different port
+- `--port <n>` — pick a different port. Ignored while a dashboard from the same install is running: the command opens that one on its own port and exits 0. A dashboard from another install path is stopped and replaced. To run a second one beside it, set `COCKPIT_HOME` to a scratch directory
 - `--no-open` — skip auto-open (just print URL)
 
 ## Live Usage Limits
