@@ -1,5 +1,13 @@
 # Changelog
 
+## [monitor 9.2.0] - 2026-12-23
+
+_tracks tag `monitor-v9.2.0`_
+
+### Added
+
+- **Upgrade:** Update monitor on every machine that shares usage, then finish one Claude Code turn on each, because captures written by older versions name no account and are not shared. Hosts now export their Claude quota captures, so the dashboard's 5hr and Weekly cards can show the newest capture from any machine on the same account and organization, instead of going stale while you work elsewhere.
+
 ## [monitor 9.1.1] - 2026-12-23
 
 _tracks tag `monitor-v9.1.1`_
