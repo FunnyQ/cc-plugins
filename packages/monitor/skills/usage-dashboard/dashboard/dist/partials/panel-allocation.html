@@ -135,7 +135,7 @@
         <tbody>
           <tr v-for="row in allocation.modelRows" :key="row.model">
             <td>
-              <i class="sw" :style="{ background: store.seriesColor(store.slotOf(row.model)) }"></i>{{ row.label }}
+              <i class="sw" :style="{ background: store.modelColor(row.model) }"></i>{{ row.label }}
               <span class="badge" v-if="row.isExternal">external</span>
             </td>
             <td class="n"><small>Tokens</small>{{ allocation.formatTokens(row.tokens) }}</td>
@@ -144,7 +144,7 @@
               <small>Cost share</small>
               <div class="allocation-meter">
                 <div class="bar">
-                  <i :style="{ width: row.share * 100 + '%', background: store.seriesColor(store.slotOf(row.model)) }"></i>
+                  <i :style="{ width: row.share * 100 + '%', background: store.modelColor(row.model) }"></i>
                 </div>
                 <span>{{ allocation.share(row.share) }}</span>
               </div>

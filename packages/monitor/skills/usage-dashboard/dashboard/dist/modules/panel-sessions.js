@@ -123,7 +123,7 @@ export function SessionsPanel(store) {
           cx: x(point.tMs),
           r: Math.min(point.r, 23),
           cy: point.floor ? floorY : y(point.y),
-          fill: store.seriesColor(scatterSlot(store, point.model)),
+          fill: scatterSlot(store, point.model) ? store.modelColor(point.model) : store.seriesColor(0),
           open: store.canOpenLedgerRow(point.row),
         })),
       };
@@ -135,7 +135,7 @@ export function SessionsPanel(store) {
       let other = 0;
       for (const model of models) {
         const slot = scatterSlot(store, model);
-        if (slot) entries.push({ slot, label: modelLabel(model), fill: store.seriesColor(slot) });
+        if (slot) entries.push({ slot, label: modelLabel(model), fill: store.modelColor(model) });
         else other++;
       }
       entries.sort((a, b) => a.slot - b.slot);

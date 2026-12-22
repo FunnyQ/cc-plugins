@@ -481,6 +481,29 @@ test("slots are stable and provider projects ignore range", async () => {
   expect(s.projects[0]).toMatchObject({ models: [models[1]], costUSD: 3, messageCount: 2, tokens: 9 });
 });
 
+test("model colours follow the vendor, never repeat and ignore the range", async () => {
+  const h = harness();
+  const { s } = h;
+  const names = Array.from({ length: 26 }, (_, i) => "claude:claude-opus-" + i);
+  const recent = "claude:claude-opus-25";
+  await h.load({
+    byModel: [...names, "claude:gpt-5.6", "codex:codex-auto-review", "opencode:glm-5.3", "claude:qwen3.7"]
+      .map((model, i) => ({ model, costUSD: 100 - i })),
+    daily: [{ date: "2026-01-01", usageByModel: { [recent]: { costUSD: 1 } } }],
+  });
+  const colors = names.map(name => s.modelColor(name));
+  expect(new Set(colors).size).toBe(26);
+  for (const color of colors) expect(color).toContain("--m-claude");
+  expect(s.modelColor(recent)).toContain(" 50%");
+  expect(s.modelColor("claude:gpt-5.6")).toContain("--m-openai");
+  expect(s.modelColor("codex:codex-auto-review")).toContain("--m-openai");
+  expect(s.modelColor("opencode:glm-5.3")).toContain("--m-open-");
+  expect(s.modelColor("claude:qwen3.7")).toContain("--m-open-");
+  expect(s.modelColor("mixed")).toBe("var(--s-other)");
+  s.setRange("7d");
+  expect(names.map(name => s.modelColor(name))).toEqual(colors);
+});
+
 test("both CSV exports protect text, preserve numbers and escape delimiters", async () => {
   const h = harness();
   const names = ["=1+1", "+x", "-x", "@x", "\tx", "\rx", 'x,"y"'];

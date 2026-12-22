@@ -111,7 +111,7 @@ export function CachePanel(store) {
           share: totalUSD > 0 ? row.savedUSD / totalUSD * 100 : 0,
           ...row,
           label: modelLabel(row.model),
-          color: store.seriesColor(store.slotOf(row.model)),
+          color: store.modelColor(row.model),
           savedText: formatUSD(row.savedUSD),
           readText: formatTokens(row.cacheReadTokens),
           rateText: (row.hitRate * 100).toFixed(2) + "%",

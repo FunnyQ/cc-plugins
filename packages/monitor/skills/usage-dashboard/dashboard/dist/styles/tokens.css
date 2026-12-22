@@ -29,6 +29,12 @@
   --s5: #8a4a9a;
   --s6: #d0668a;
   --s-other: #8c877c;
+  --m-claude-a: oklch(0.37 0.1 30);
+  --m-claude-b: oklch(0.81 0.15 80);
+  --m-openai-a: oklch(0.36 0.12 265);
+  --m-openai-b: oklch(0.74 0.1 225);
+  --m-open-a: oklch(0.36 0.08 160);
+  --m-open-b: oklch(0.76 0.13 125);
   --q0: #e3dccb;
   --q1: #d0c09c;
   --q2: #b79c69;
@@ -78,6 +84,12 @@
   --s5: #9a5fc2;
   --s6: #e0668f;
   --s-other: #7c776d;
+  --m-claude-a: oklch(0.48 0.14 32);
+  --m-claude-b: oklch(0.88 0.13 85);
+  --m-openai-a: oklch(0.5 0.15 265);
+  --m-openai-b: oklch(0.86 0.08 220);
+  --m-open-a: oklch(0.5 0.1 160);
+  --m-open-b: oklch(0.88 0.13 120);
   --q0: #39342b;
   --q1: #584b33;
   --q2: #7c673d;

@@ -16,9 +16,17 @@ function sample() {
     bucket("2026-01-03", 49, 41, 4)];
   const byModel = [{ model, inputTokens: 50, cacheReadTokens: 50, costUSD: 5, cacheSavingsUSD: 5 }];
   return {
-    daily, byModel, window: { isHourly: false, label: "3d" },
-    previous: { daily: [bucket("2025-12-31", 6, 4, 2)], byModel: [], summary: { cost: 2, tokens: 10 } },
-    seriesColor: () => "var(--s1)", slotOf: () => 1,
+    daily,
+    byModel,
+    window: { isHourly: false, label: "3d" },
+    previous: {
+      daily: [bucket("2025-12-31", 6, 4, 2)],
+      byModel: [],
+      summary: { cost: 2, tokens: 10 },
+    },
+    seriesColor: () => "var(--s1)",
+    slotOf: () => 1,
+    modelColor: () => "",
   };
 }
 

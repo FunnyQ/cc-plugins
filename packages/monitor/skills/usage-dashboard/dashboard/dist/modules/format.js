@@ -68,6 +68,12 @@ export function providerLabel(key) {
   return Object.hasOwn(labels, key) ? labels[key] : key;
 }
 
+export function modelFamily(key) {
+  const name = key.replace(/^(claude|codex|opencode):/, "");
+  if (/(^|\/)claude-/.test(name)) return "claude";
+  return /(^|\/)(gpt|codex|o\d)/.test(name) ? "openai" : "open";
+}
+
 export function modelLabel(key, provider = providerOf(key)) {
   const raw = key
     .replace(/^(claude|codex|opencode):/, "")

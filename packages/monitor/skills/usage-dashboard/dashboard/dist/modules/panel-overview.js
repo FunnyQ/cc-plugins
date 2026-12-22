@@ -139,7 +139,7 @@ export function OverviewPanel(store) {
     get models() {
       return store.byModel.map(row => ({
         model: row.model, label: modelLabel(row.model, row.provider),
-        color: store.seriesColor(store.slotOf(row.model)),
+        color: store.modelColor(row.model),
         cost: formatUSD(row.costUSD), saved: formatUSD(row.cacheReadTokens ? row.cacheSavingsUSD : 0),
         rate: display("rate", rate(sumUsage([row]))),
         tokens: formatTokens(["inputTokens", "outputTokens", "cacheReadTokens", "cacheCreationTokens", "reasoningTokens"]

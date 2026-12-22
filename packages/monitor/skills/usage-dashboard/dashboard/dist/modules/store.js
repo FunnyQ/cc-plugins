@@ -1,4 +1,5 @@
 import { formatDate, isTempPath, modelLabel, providerOf } from "./format.js";
+import { modelColors } from "./model-color.js";
 import { PANELS } from "./shell.js";
 
 const PREFS = "token-atlas:prefs:v1";
@@ -629,6 +630,14 @@ export function createStore(deps) {
 
     slotOf(key) {
       return this.modelSlots.get(key) ?? 0;
+    },
+
+    get modelColors() {
+      return Object.preventExtensions(modelColors(this.stats));
+    },
+
+    modelColor(key) {
+      return this.modelColors.get(key) ?? this.seriesColor(0);
     },
 
     seriesColor(slot) {

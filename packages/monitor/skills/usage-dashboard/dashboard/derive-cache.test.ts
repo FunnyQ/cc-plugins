@@ -92,13 +92,13 @@ test("chart switches time sources and breaks the path at missing rates", () => {
     })),
     daily: [{ date: "2026-01-01", usageByModel: { a: { cacheReadTokens: 3 } } }],
     byModel: [{ model: "claude:a", ...usage, cacheSavingsUSD: 2.25 }],
-    slotOf: () => 3,
+    modelColor: (key: string) => "color of " + key,
     seriesColor: (slot: number) => "var(--s" + slot + ")",
   };
   const panel = CachePanel(store);
   expect(panel.rate.paths).toHaveLength(2);
   expect(panel.rate.points[1].tMs).toBe(fromMs + 3600000);
-  expect(panel.saved.rows[0]).toMatchObject({ label: "Claude · a", color: "var(--s3)", savedText: "$2.25" });
+  expect(panel.saved.rows[0]).toMatchObject({ label: "Claude · a", color: "color of claude:a", savedText: "$2.25" });
   store.window.isHourly = false;
   expect(panel.rate.points[0].tMs).toBe(fromMs);
   expect(panel.figure).toBe("100%");
@@ -133,7 +133,7 @@ test("auto fits close rates, full scale starts at zero and ranking preserves tot
   ];
   const panel = CachePanel({
     window: { isHourly: false }, daily: [{ date: "2026-01-01", usageByModel: { ...byModel } }],
-    byModel, slotOf: () => 0, seriesColor: () => "",
+    byModel, modelColor: () => "", seriesColor: () => "",
   });
   expect(panel.rate.ticks.at(-1).label).toBe("95%");
   panel.fullScale = true;

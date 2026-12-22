@@ -96,11 +96,26 @@ Keep the vertical keyboard order aligned with the visual order.
 | `--s6` | `#d0668a` | `#e0668f` |
 | `--s-other` | `#8c877c` | `#7c776d` |
 
-Cap categorical charts at six slots (`--s1` through `--s6`) plus other (`--s-other`).
+Cap host series and the Allocation matrix columns at six slots plus other (`--s-other`).
 The Sessions scatter uses three slots plus other.
 Assign slots in fixed order without cycling.
 A slot follows its model across range and provider changes regardless of rank.
 A host pick loads a new payload that may reassign slots.
+
+### Model colours
+
+| Family | Tokens | Models |
+| --- | --- | --- |
+| Claude, orange | `--m-claude-a` to `--m-claude-b` | names starting with `claude-` |
+| OpenAI, blue | `--m-openai-a` to `--m-openai-b` | `gpt`, `codex` and `o` series names |
+| OpenCode and others, green | `--m-open-a` to `--m-open-b` | every other name |
+
+Colour every model swatch, bar and dot with `store.modelColor()`.
+The model name picks the family, so `gpt-5.6-sol` stays blue when Claude Code runs it.
+Rank each family by cost over the last 30 days of the payload and spread the ranks across its ramp.
+No two models share a shade, and a range or provider change never repaints one.
+Similar shades are unavoidable once a family holds more than about five models, so keep the name beside every swatch.
+
 Contrast for `--s4` is below 3:1 on the light leaf.
 Legends and tooltips must identify the series by name.
 
@@ -202,9 +217,10 @@ Show exact values in a fixed ink tooltip with paper text.
 Metal rings anchor primary leaves with a 5px metal stroke.
 Pulse gives available quota windows equal width. At 900px or narrower they stack with a small chart next to the usage figure.
 A metal ring marks the window selected for the summary. Compact screens use a coloured edge.
+A window projected to reach 100% before reset turns `--warn`, on stale readings too.
 A 22 × 48px paper clip marks a projected quota crossing and a small tilted stamp marks zero remaining quota.
 Pulse charts support pointer inspection and arrow keys. Distinguish reconstructed token-bucket estimates from the latest quota reading and forecast.
-Spend uses a receipt for totals. Hover a series to isolate it, or select a peak time to keep its column marked while inspecting other bars.
+Spend gives its trend chart the full width and draws it at one unit per pixel. The legend names every model with its period total, one row per family. A receipt holds the totals in the row below. Hover a series to isolate it, or select a peak time to keep its column marked while inspecting other bars.
 Respect reduced motion for the curve, columns and ink illustrations.
 A stale reading shows its age in the heading and the curve ends at the captured value.
 A rough rubber stamp rotates −7° for a budget overrun, newer rollup or failed request.

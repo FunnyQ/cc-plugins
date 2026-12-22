@@ -71,13 +71,14 @@ test("scatter uses three model slots, all-time bounds and an independent floor",
     ledger, ledgerAvailable: true, hostKey: "all", rangeKey: "all",
     window: { fromMs: 0, toMs: 10, label: "All time", isHourly: false },
     slotOf: (key: string) => Number(key.slice(-1)),
-    seriesColor: (slot: number) => slot ? "var(--s" + slot + ")" : "var(--s-other)",
+    modelColor: (key: string) => "color of " + key,
+    seriesColor: () => "var(--s-other)",
     canOpenLedgerRow: (item: typeof ledger[number]) => item === ledger[0],
     openLedgerInCockpit: (item: typeof ledger[number]) => opened.push(item),
   });
   const chart = panel.chart;
   expect(chart.points.map((p: { fill: string }) => p.fill)).toEqual([
-    "var(--s1)", "var(--s2)", "var(--s3)", "var(--s-other)", "var(--s-other)",
+    ...ledger.slice(0, 3).map(item => "color of " + item.model), "var(--s-other)", "var(--s-other)",
   ]);
   expect(chart.points[0].cx).toBe(chart.left);
   expect(chart.points[4].cx).toBe(chart.right);
