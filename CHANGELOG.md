@@ -1,5 +1,15 @@
 # Changelog
 
+## [monitor 9.1.0] - 2026-12-22
+
+_tracks tag `monitor-v9.1.0`_
+
+### Added
+
+- Overview now shows a warning style when a quota is projected to reach or exceed its limit by the time it resets.
+- You can now compare usage machine by machine. The Spend Host view shows model-stacked bars for each host, for both tokens and cost, in every range, and Pulse Today shows each host's share of usage.
+- Each model now has a color based on its family, used consistently across all dashboard panels.
+
 ## [runes 0.15.2] - 2026-12-22
 
 _tracks tag `runes-v0.15.2`_
