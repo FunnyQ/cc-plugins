@@ -44,6 +44,7 @@ Pulse shows Claude 5h, Claude weekly and Codex weekly side by side whenever read
 Each window shows usage, remaining quota, the burn curve, estimated usage at reset, reset time and capture age.
 Select a window heading to change the sidebar summary. The other windows stay visible.
 Below them, Today shows cost, tokens and sessions alongside a scrollable list of live sessions.
+With All devices, Today also shows a bar of each host’s share of the cost and lists the cost and tokens of each host used today.
 
 The burn-down forecast is labelled as an estimate.
 It extrapolates linearly from one local `usedPercent` sample and elapsed window time.
@@ -59,12 +60,15 @@ Live rows are inert when cockpit is down.
 ### `spend` — #spend
 
 This period shows cost, tokens and sessions with percentage changes from the previous period when a baseline exists.
-The daily cost trend uses host series when All devices and All providers have per-host daily data.
-Otherwise it groups usage by model.
+The trend chart fills the first row and stacks every active model, grouped by family.
+A Model / Host switch appears when All devices and All providers have per-host usage for the selected range and metric.
+Host draws one bar per host side by side in each period, stacks each bar by model, and marks its foot in the host colour.
+A tinted frame as tall as the highest bar wraps each period’s bars.
+The previous-period line in Host is the total of all hosts, and the legend says so.
 The budget leaf stamps **Over budget** when spending exceeds the limit.
 The budget shows calendar-month spending and a projected total even without a configured limit.
-The 24h view ranks the top three hours by the selected trend metric and shows their share of the period.
-Daily ranges list unusual days when present and otherwise show the top three days.
+The 24h view ranks the top five hours by the selected trend metric and shows their share of the period.
+Daily ranges list unusual days when present and otherwise show the top five days.
 
 ### `cache` — #cache
 

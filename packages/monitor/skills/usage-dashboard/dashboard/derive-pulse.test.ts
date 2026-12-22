@@ -191,6 +191,30 @@ test("chart stops at the crossing and preserves the full reset estimate", () => 
   expect(stale.age).toBe("1h ago");
 });
 
+test("a projection at or past the limit is over, stale or not", () => {
+  for (const [usedPercent, stale, over] of [
+    [75, false, true],
+    [75, true, true],
+    [60, false, true],
+    [30, false, false],
+    [30, true, false],
+    [null, false, false],
+  ] as const) {
+    const panel = PulsePanel({
+      nowTick: now,
+      quotaWindows: [{ ...entry, stale, window: { ...limit, usedPercent } }],
+    });
+    expect(panel.front.over).toBe(over);
+  }
+  const expired = PulsePanel({
+    nowTick: reset,
+    quotaWindows: [
+      { ...entry, stale: true, window: { ...limit, usedPercent: 75 } },
+    ],
+  });
+  expect(expired.front.over).toBe(false);
+});
+
 test("Pulse compares all windows and never treats missing or expired data as unused", () => {
   const windows = [
     { ...entry, window: { ...limit, usedPercent: 99.5 } },
@@ -213,4 +237,49 @@ test("a projected crossing on a later day includes the date", () => {
   const panel = PulsePanel({ nowTick: now, quotaWindows: [{ ...entry, window }] });
   expect(panel.front.crossing).toBe("1/12 12:00");
   expect(panel.front.resetLabel).toBe("1/15 12:00");
+});
+
+test("today splits cost and tokens by the hosts used today, only across all hosts", () => {
+  const store = createStore({
+    now: () => now,
+    storage: { getItem: () => null },
+    matchMedia: () => ({ matches: false }),
+  });
+  const panel = PulsePanel(store);
+  expect(panel.todayHosts).toEqual([]);
+  store.hosts = [
+    { id: "r", name: "Remote", local: false },
+    { id: "idle", name: "Idle", local: false },
+    { id: "l", name: "Local", local: true },
+  ];
+  store.stats = {
+    dailyByHost: {
+      "2026-01-10": { r: { a: 2 }, l: { a: 5, b: 1 } },
+      "2026-01-09": { idle: { a: 9 } },
+    },
+    dailyTokensByHost: {
+      "2026-01-10": { r: { a: 300 }, l: { a: 300, b: 100 } },
+      "2026-01-09": { idle: { a: 900 } },
+    },
+  };
+  expect(panel.todayHosts).toEqual([
+    {
+      id: "l",
+      name: "Local",
+      color: "var(--s1)",
+      cost: "$6.00",
+      tokens: "400",
+      share: 75,
+    },
+    {
+      id: "r",
+      name: "Remote",
+      color: "var(--s2)",
+      cost: "$2.00",
+      tokens: "300",
+      share: 25,
+    },
+  ]);
+  store.hostKey = "r";
+  expect(panel.todayHosts).toEqual([]);
 });

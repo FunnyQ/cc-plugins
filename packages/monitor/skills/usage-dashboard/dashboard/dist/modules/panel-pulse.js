@@ -2,8 +2,15 @@ import { defaultFront, headline, windowView } from "./derive-pulse.js";
 import { linear, time } from "./chart-scale.js";
 import { area, line } from "./chart-path.js";
 import {
-  clampPercent, formatAgo, formatDateTime, formatDuration, formatPercent,
-  formatTokens, formatUSD, providerLabel,
+  clampPercent,
+  formatAgo,
+  formatDate,
+  formatDateTime,
+  formatDuration,
+  formatPercent,
+  formatTokens,
+  formatUSD,
+  providerLabel,
 } from "./format.js";
 
 function clock(ms) {
@@ -65,6 +72,7 @@ function reading(entry, now) {
   const result = {
     hasUsage,
     full: hasUsage && usedPercent >= 100,
+    over: projectedPercentAtReset >= 100,
     fill: used + "%",
     left: hasUsage ? quotaPercent(100 - used) : "n/a",
     resetLabel: Number.isFinite(resetMs) ? shortDateTime(resetMs) : "n/a",
@@ -80,8 +88,13 @@ function reading(entry, now) {
   return result;
 }
 
+function sumModels(models) {
+  return Object.values(models ?? {}).reduce((sum, value) => sum + value, 0);
+}
+
 export function PulsePanel(store) {
   return {
+    formatPercent,
     pickedFront: null,
     cursor: null,
     pointIndex(id, chart) {
@@ -149,6 +162,29 @@ export function PulsePanel(store) {
     get today() {
       const { costUSD, tokens, sessions } = store.todayUsage;
       return { cost: formatUSD(costUSD), tokens: formatTokens(tokens), sessions };
+    },
+    get todayHosts() {
+      if (store.hostKey !== "all") return [];
+      const today = formatDate(new Date(store.nowTick));
+      const costs = store.stats?.dailyByHost?.[today] ?? {};
+      const tokens = store.stats?.dailyTokensByHost?.[today] ?? {};
+      const hosts = store.hostOptions
+        .slice(1)
+        .map(({ id, name }) => ({
+          id,
+          name,
+          cost: sumModels(costs[id]),
+          tokens: sumModels(tokens[id]),
+        }))
+        .filter((host) => host.cost > 0 || host.tokens > 0);
+      const total = hosts.reduce((sum, host) => sum + host.cost, 0);
+      return hosts.map((host) => ({
+        ...host,
+        color: store.seriesColor(store.hostSlot(host.id)),
+        share: total && (host.cost / total) * 100,
+        cost: formatUSD(host.cost),
+        tokens: formatTokens(host.tokens),
+      }));
     },
     get sources() {
       return [

@@ -14,7 +14,7 @@ The burn-down estimate sits alongside live sessions and today’s usage.
 The other panels explain how much the work cost and where the tokens went.
 
 The dashboard covers Claude Code, Codex and OpenCode.
-The `hosts` and `dailyByHost` fields let the developer compare imported machines with local usage.
+The `hosts` field and the per-host daily and hourly cost and token fields let the developer compare imported machines with local usage.
 The Rust server starts with `cockpit atlas serve` on `127.0.0.1:5938`.
 It serves `packages/monitor/skills/usage-dashboard/dashboard/dist/` and the stats, live and pricing refresh APIs.
 

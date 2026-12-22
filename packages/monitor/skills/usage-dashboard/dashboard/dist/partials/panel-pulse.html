@@ -5,8 +5,13 @@
     <p class="sub">Quota readings arrive from Claude Code and Codex sessions on this machine.</p>
   </section>
   <div v-else class="pulse-windows">
-    <section class="leaf pulse-window" v-for="(view, i) in pulse.views" :key="view.id"
-      :class="{ ringed: view.selected, full: view.full }" :data-provider="view.provider">
+    <section
+      class="leaf pulse-window"
+      v-for="(view, i) in pulse.views"
+      :key="view.id"
+      :class="{ ringed: view.selected, over: view.over, full: view.full }"
+      :data-provider="view.provider"
+    >
       <h2>
         <button type="button" class="pulse-select" :aria-pressed="view.selected"
           :title="'Show ' + view.label + ' in summary'" @click="pulse.setFront(i)">
@@ -16,8 +21,19 @@
           {{ view.stale ? 'Stale · ' : '' }}{{ view.age }}
         </span>
       </h2>
-      <svg v-if="view.crossing && !view.full && !view.selected" class="clip" viewBox="0 0 34 78" aria-hidden="true">
-        <path d="M9 70V18a8 8 0 0 1 16 0v44a5 5 0 0 1-10 0V24" fill="none" stroke="var(--metal)" stroke-width="3.5" stroke-linecap="round"/>
+      <svg
+        v-if="view.over && !view.full && !view.selected"
+        class="clip"
+        viewBox="0 0 34 78"
+        aria-hidden="true"
+      >
+        <path
+          d="M9 70V18a8 8 0 0 1 16 0v44a5 5 0 0 1-10 0V24"
+          fill="none"
+          stroke="var(--metal)"
+          stroke-width="3.5"
+          stroke-linecap="round"
+        />
       </svg>
       <div class="pulse-usage">
         <div>
@@ -25,7 +41,7 @@
           <b v-if="view.hasUsage" class="pulse-left">{{ view.left }} left</b>
         </div>
         <svg v-if="view.hasUsage" class="pulse-cat" viewBox="0 0 116 72" aria-hidden="true"
-          :data-mood="view.full ? 'full' : view.usedPercent >= 80 ? 'alert' : 'calm'"
+          :data-mood="view.full ? 'full' : view.over || view.usedPercent >= 80 ? 'alert' : 'calm'"
           fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round">
           <g class="pulse-head">
             <use href="#atlas-cat" />
@@ -71,22 +87,70 @@
               <line class="grid" :x1="tick.x" :x2="tick.x" y1="16" y2="210"/>
               <text :x="tick.x" y="226" text-anchor="middle">{{ tick.label }}</text>
             </g>
-            <path class="axis" d="M46 206H452"/>
-            <path d="M46 16H452" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="2 4"/>
-            <path :d="chart.fill" fill="var(--accent)" fill-opacity=".25"/>
-            <g class="pencil" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
-              <path class="pulse-trace" pathLength="1" :d="chart.path"/>
-              <path :d="chart.continuation" stroke-dasharray="8 7"
-                :stroke="view.crossing ? 'var(--warn)' : 'var(--ink)'"/>
+            <path class="axis" d="M46 206H452" />
+            <path
+              d="M46 16H452"
+              stroke="var(--warn)"
+              stroke-width="1.5"
+              stroke-dasharray="2 4"
+            />
+            <path :d="chart.fill" fill="var(--accent)" fill-opacity=".25" />
+            <g
+              class="pencil"
+              fill="none"
+              stroke="var(--accent)"
+              stroke-width="3"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            >
+              <path class="pulse-trace" pathLength="1" :d="chart.path" />
+              <path
+                :d="chart.continuation"
+                stroke-dasharray="8 7"
+                :stroke="view.over ? 'var(--warn)' : 'var(--ink)'"
+              />
             </g>
-            <circle :cx="chart.last.x" :cy="chart.last.y" r="6" fill="var(--accent)" :data-tip="chart.last.tip"/>
-            <circle :cx="chart.end.x" :cy="chart.end.y" r="5"
-              :fill="view.crossing ? 'var(--warn)' : 'var(--ink)'" :data-tip="chart.end.tip"/>
-            <g v-for="dot in (pulse.cursor?.id === view.id ? [chart.points[pulse.pointIndex(view.id, chart)]] : [])"
-              class="pulse-cursor" stroke="var(--accent)">
-              <line :x1="dot.x" :x2="dot.x" y1="16" y2="206" stroke-dasharray="6 4" stroke-width="2"/>
-              <circle :cx="dot.x" :cy="dot.y" r="15" fill="var(--accent)" opacity=".2"/>
-              <circle :cx="dot.x" :cy="dot.y" r="8" fill="var(--leaf)" stroke-width="4"/>
+            <circle
+              :cx="chart.last.x"
+              :cy="chart.last.y"
+              r="6"
+              fill="var(--accent)"
+              :data-tip="chart.last.tip"
+            />
+            <circle
+              :cx="chart.end.x"
+              :cy="chart.end.y"
+              r="5"
+              :fill="view.over ? 'var(--warn)' : 'var(--ink)'"
+              :data-tip="chart.end.tip"
+            />
+            <g
+              v-for="dot in (pulse.cursor?.id === view.id ? [chart.points[pulse.pointIndex(view.id, chart)]] : [])"
+              class="pulse-cursor"
+              stroke="var(--accent)"
+            >
+              <line
+                :x1="dot.x"
+                :x2="dot.x"
+                y1="16"
+                y2="206"
+                stroke-dasharray="6 4"
+                stroke-width="2"
+              />
+              <circle
+                :cx="dot.x"
+                :cy="dot.y"
+                r="15"
+                fill="var(--accent)"
+                opacity=".2"
+              />
+              <circle
+                :cx="dot.x"
+                :cy="dot.y"
+                r="8"
+                fill="var(--leaf)"
+                stroke-width="4"
+              />
             </g>
           </svg>
           <span v-show="pulse.cursor?.id === view.id" class="pulse-reading num" aria-hidden="true">
@@ -98,7 +162,7 @@
       <dl class="pulse-outlook">
         <div>
           <dt>{{ view.stale ? 'Last estimate' : 'Est. at reset' }}</dt>
-          <dd :class="{ warn: view.crossing }">
+          <dd :class="{ warn: view.over }">
             {{ view.projected }}
             <span v-if="view.crossing && !view.full">out {{ view.crossing }}</span>
           </dd>
@@ -118,6 +182,33 @@
       <div><dt>Tokens</dt><dd>{{ pulse.today.tokens }}</dd></div>
       <div><dt>Sessions</dt><dd>{{ pulse.today.sessions }}</dd></div>
     </dl>
+    <div
+      v-if="pulse.todayHosts.length"
+      class="pulse-share"
+      role="img"
+      :aria-label="'Cost share today: ' + pulse.todayHosts.map(host => host.name + ' ' + pulse.formatPercent(host.share)).join(', ')"
+    >
+      <i
+        v-for="host in pulse.todayHosts"
+        :key="host.id"
+        :style="{ width: host.share + '%', background: host.color }"
+        :data-tip="host.name + ' · ' + pulse.formatPercent(host.share) + ' of cost'"
+      ></i>
+    </div>
+    <ul
+      v-if="pulse.todayHosts.length"
+      class="pulse-hosts"
+      aria-label="Today by host"
+    >
+      <li v-for="host in pulse.todayHosts" :key="host.id">
+        <span
+          ><i class="sw" :style="{ background: host.color }"></i>{{ host.name
+          }}</span
+        >
+        <span class="num">{{ host.cost }}</span>
+        <span class="num">{{ host.tokens }}</span>
+      </li>
+    </ul>
   </section>
 
   <section class="leaf pulse-activity c8">

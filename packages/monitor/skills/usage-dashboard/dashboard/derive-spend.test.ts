@@ -47,26 +47,84 @@ test("budget projects through leap day and leaves percentages unclamped", () => 
     .toMatchObject({ configured: false, error: "bad" });
 });
 
-test("model series preserve slot order and fold by the selected metric", () => {
-  expect(trendSeries([], "cost", ["a"])).toEqual({ keys: [], columns: [] });
-  expect(trendSeries([row], "cost", ["b", "unused", "a"])).toEqual({
-    keys: ["b", "a", "other"],
-    columns: [{ label: date, tMs: +new Date(2024, 1, 10), total: 8,
-      parts: [{ key: "b", value: 1 }, { key: "a", value: 6 }, { key: "other", value: 1 }] }],
+test("model series rank by the selected metric", () => {
+  expect(trendSeries([], "cost")).toEqual({ keys: [], columns: [] });
+  expect(trendSeries([row], "cost")).toEqual({
+    keys: ["a", "b", "c"],
+    columns: [
+      {
+        label: date,
+        tMs: +new Date(2024, 1, 10),
+        total: 8,
+        parts: [
+          { key: "a", value: 6 },
+          { key: "b", value: 1 },
+          { key: "c", value: 1 },
+        ],
+      },
+    ],
   });
-  const hourly = trendSeries([{ ...row, timestampMs: now }], "tokens", ["a"]);
-  expect(hourly.columns[0]).toMatchObject({ tMs: now, total: 400,
-    parts: [{ key: "a", value: 100 }, { key: "other", value: 300 }] });
+  const hourly = trendSeries([{ ...row, timestampMs: now }], "tokens");
+  expect(hourly.columns[0]).toMatchObject({
+    tMs: now,
+    total: 400,
+    parts: [
+      { key: "b", value: 250 },
+      { key: "a", value: 100 },
+      { key: "c", value: 50 },
+    ],
+  });
 });
 
-test("host series keep six hosts and fill gaps", () => {
-  const hosts = [..."abcdefgh"].map(id => ({ id }));
-  const series = hostSeries({ [date]: { a: 2, g: 3, h: 4 } }, hosts, [date, "2024-02-11"]);
-  expect(series.keys).toEqual([..."abcdef", "other"]);
-  expect(series.columns[0].parts.at(-1)).toEqual({ key: "other", value: 7 });
-  expect(series.columns[0].total).toBe(9);
-  expect(series.columns[1].parts).toEqual(series.keys.map((key: string) => ({ key, value: 0 })));
-  expect(hostSeries({}, [], [])).toEqual({ keys: [], columns: [] });
+test("every active model is its own series, grouped by family and then by size", () => {
+  const usageByModel = {
+    "opencode:glm-5.3": { costUSD: 9 },
+    "codex:gpt-6": { costUSD: 1 },
+    "claude:gpt-5.6": { costUSD: 2 },
+    "claude:claude-haiku-5": { costUSD: 1 },
+    "claude:claude-opus-5": { costUSD: 4 },
+    "claude:qwen3.7": { costUSD: 1 },
+    "claude:claude-sonnet-5": { costUSD: 0 },
+  };
+  expect(trendSeries([{ date, usageByModel }], "cost").keys).toEqual([
+    "claude:claude-opus-5",
+    "claude:claude-haiku-5",
+    "claude:gpt-5.6",
+    "codex:gpt-6",
+    "opencode:glm-5.3",
+    "claude:qwen3.7",
+  ]);
+});
+
+test("host series group models under up to six active hosts", () => {
+  const hosts = [..."abcdefgh"].map((id) => ({ id, name: id }));
+  const totals = { [date]: { a: { x: 2, y: 5 }, g: { x: 3 }, h: { x: 4 } } };
+  const series = hostSeries(totals, hosts, [{ date }, { date: "2024-02-11" }]);
+  expect(series.keys).toEqual(["x", "y"]);
+  expect(series.hosts).toEqual([
+    hosts[0],
+    { id: "other", name: "2 more hosts" },
+  ]);
+  const [first, empty] = series.columns;
+  expect(first.total).toBe(14);
+  expect(first.groups.map((group: { total: number }) => group.total)).toEqual([
+    7, 7,
+  ]);
+  expect(first.groups[0].parts).toEqual([
+    { key: "x", value: 2 },
+    { key: "y", value: 5 },
+  ]);
+  expect(empty.groups.map((group: { total: number }) => group.total)).toEqual([
+    0, 0,
+  ]);
+  expect(hostSeries({}, [], [])).toEqual({ keys: [], hosts: [], columns: [] });
+  expect(
+    hostSeries(
+      { [now]: { a: { x: 5 } } },
+      [hosts[0]],
+      [{ date: "12:00", timestampMs: now }],
+    ).columns[0],
+  ).toMatchObject({ label: "12:00", tMs: now, total: 5 });
 });
 
 test("anomalies require five active days and both absolute and relative thresholds", () => {
@@ -109,7 +167,7 @@ test("hidden panel evaluates every binding before start", () => {
   expect(panel.change).toEqual({ cost: null, tokens: null, sessions: null });
 });
 
-test("only unfiltered daily cost uses hosts", () => {
+test("only unfiltered usage can split by host, and only when picked", () => {
   const store = newStore();
   store.rangeKey = "7d";
   store.stats = { daily: [row], byModel: [{ model: "a" }] };
@@ -118,11 +176,21 @@ test("only unfiltered daily cost uses hosts", () => {
   store.stats.hosts = [{ id: "h", name: "Home" }];
   store.hosts = store.stats.hosts;
   expect(panel.byHost).toBe(false);
-  store.stats.dailyByHost = { [date]: { h: 8 } };
+  store.stats.dailyByHost = { [date]: { h: { a: 6, b: 2 } } };
+  expect(panel.byHost).toBe(false);
+  expect(panel.title).toBe("Daily cost by model");
+  panel.split = "host";
   expect(panel.byHost).toBe(true);
   expect(panel.trend.columns[0].total).toBe(8);
-  expect(panel.trend.bars[0]).toMatchObject({ color: "var(--s1)", tip: date + " · Home · $8.00" });
-  expect(panel.legend[0]).toMatchObject({ label: "Home", color: "var(--s1)" });
+  expect(panel.trend.bars[0]).toMatchObject({
+    host: "host-0",
+    tip: date + " · Home · Claude · a · $6.00",
+  });
+  expect(panel.legendGroups[0].items[0]).toMatchObject({
+    label: "Home",
+    color: "var(--s1)",
+    value: "$8.00",
+  });
   expect(panel.figure.length).toBeLessThanOrEqual(4);
   store.hostKey = "h";
   expect(panel.byHost).toBe(false);
@@ -132,13 +200,41 @@ test("only unfiltered daily cost uses hosts", () => {
   store.providerKey = "all";
   panel.mode = "tokens";
   expect(panel.byHost).toBe(false);
-  expect(panel.legend[1].label).toBe("2 more");
+  store.stats.dailyTokensByHost = { [date]: { h: { a: 400 } } };
+  expect(panel.byHost).toBe(true);
+  expect(panel.title).toBe("Daily tokens by host");
+  expect(panel.legendGroups[0].items[0]).toMatchObject({
+    label: "Home",
+    value: "400",
+  });
+  panel.setSplit("model");
+  expect(panel.legend.map((item: { value: string }) => item.value)).toEqual([
+    "250",
+    "100",
+    "50",
+  ]);
   const [bottom, top] = panel.trend.bars;
   expect(bottom.y - (top.y + top.height)).toBeCloseTo(2);
   panel.mode = "cost";
   store.rangeKey = "24h";
   store.stats.hourlyUsage = [{ ...row, timestampMs: now - 3600000 }];
+  panel.setSplit("host");
   expect(panel.byHost).toBe(false);
+  store.stats.hourlyByHost = { [now - 3600000]: { h: { a: 8 } } };
+  store.stats.hourlyTokensByHost = { [now - 3600000]: { h: { a: 400 } } };
+  expect(panel.title).toBe("Hourly cost by host");
+  expect(panel.trend.columns).toHaveLength(24);
+  expect(panel.trend.bars).toHaveLength(1);
+  expect(panel.trend.bars[0].tip).toBe(
+    date + " 11:00 · Home · Claude · a · $8.00",
+  );
+  panel.mode = "tokens";
+  expect(panel.legendGroups[0].items[0]).toMatchObject({
+    label: "Home",
+    value: "400",
+  });
+  panel.mode = "cost";
+  panel.setSplit("model");
   expect(panel.summary.costUSD).toBe(8);
   expect(panel.title).toBe("Hourly cost by model");
   expect(panel.trend.columns).toHaveLength(24);
@@ -148,9 +244,14 @@ test("only unfiltered daily cost uses hosts", () => {
 
 test("previous totals share the chart scale and sessions compare independently", () => {
   const panel = SpendPanel({
-    window: { isHourly: false }, daily: [row, row], modelSlots: new Map(),
-    seriesColor: () => "var(--s-other)", summary: { sessions: 2 },
-    previous: { daily: [row, row], summary: { cost: 16, tokens: 800, sessions: 4 } },
+    window: { isHourly: false },
+    daily: [row, row],
+    modelColor: () => "",
+    summary: { sessions: 2 },
+    previous: {
+      daily: [row, row],
+      summary: { cost: 16, tokens: 800, sessions: 4 },
+    },
   });
   expect(panel.change.sessions).toEqual({ sign: "down", pct: 50 });
   expect(panel.change.cost.sign).toBe("flat");
@@ -170,7 +271,7 @@ test("an anomaly reports only a metric that passed its own threshold", () => {
   ]);
 });
 
-test("host series follow the picker's local-first order, so keys and colours agree", () => {
+test("host bars sit side by side in the picker's local-first order, stacked by model", () => {
   const local = { id: "l", name: "Local", local: true };
   const remote = { id: "r", name: "Remote", local: false };
   const hostOptions = [{ id: "all", name: "All" }, local, remote];
@@ -179,16 +280,80 @@ test("host series follow the picker's local-first order, so keys and colours agr
     providerKey: "all",
     window: { isHourly: false },
     daily: [{ date }],
-    stats: { hosts: [remote, local], dailyByHost: { [date]: { r: 2, l: 5 } } },
+    previous: { daily: [{ costUSD: 90 }] },
+    stats: {
+      hosts: [remote, local],
+      dailyByHost: {
+        [date]: {
+          r: { "claude:claude-opus-5": 2 },
+          l: { "claude:claude-opus-5": 4, "codex:gpt-6": 1 },
+        },
+      },
+    },
     hostOptions,
     hostSlot: (id: string) => hostOptions.findIndex((host) => host.id === id),
     seriesColor: (slot: number) => "s" + slot,
+    modelColor: (key: string) => key,
   });
-  expect(panel.series.keys).toEqual(["l", "r"]);
-  expect(panel.legend).toEqual([
-    { color: "s1", label: "Local" },
-    { color: "s2", label: "Remote" },
+  panel.split = "host";
+  expect(panel.legendGroups).toEqual([
+    {
+      name: "Hosts",
+      items: [
+        { index: "host-0", color: "s1", label: "Local", value: "$5.00" },
+        { index: "host-1", color: "s2", label: "Remote", value: "$2.00" },
+      ],
+    },
+    {
+      name: "Claude",
+      items: [
+        {
+          index: 0,
+          color: "claude:claude-opus-5",
+          label: "Claude · opus-5",
+          value: "$6.00",
+        },
+      ],
+    },
+    {
+      name: "OpenAI",
+      items: [
+        {
+          index: 1,
+          color: "codex:gpt-6",
+          label: "Codex · gpt-6",
+          value: "$1.00",
+        },
+      ],
+    },
   ]);
+  const [opus, gpt, remoteOpus] = panel.trend.bars;
+  expect(opus).toMatchObject({
+    series: 0,
+    host: "host-0",
+    color: "claude:claude-opus-5",
+    tip: date + " · Local · Claude · opus-5 · $4.00",
+  });
+  expect(gpt.x).toBe(opus.x);
+  expect(remoteOpus.x).toBeGreaterThanOrEqual(opus.x + opus.width);
+  expect(remoteOpus.y + remoteOpus.height).toBeCloseTo(panel.trend.baseline);
+  expect(
+    panel.trend.marks.map((mark: { color: string }) => mark.color),
+  ).toEqual(["s1", "s2"]);
+  const [frame] = panel.trend.frames;
+  expect(panel.trend.frames).toHaveLength(1);
+  expect(frame.y).toBeLessThan(gpt.y);
+  expect(gpt.y - frame.y).toBeLessThanOrEqual(4);
+  expect(frame.x).toBeLessThan(opus.x);
+  expect(frame.x + frame.width).toBeGreaterThan(
+    remoteOpus.x + remoteOpus.width,
+  );
+  expect(frame.y + frame.height).toBeGreaterThan(panel.trend.marks[0].y + 4);
+  panel.setSplit("model");
+  expect(panel.trend.frames).toEqual([]);
+  panel.setSplit("host");
+  expect(panel.previousLine).toMatch(/^M[\d.]+,8$/);
+  expect(panel.previousLabel).toBe("previous period, all hosts");
 });
 
 test("peak hours use the whole period for shares and follow the trend metric", () => {
@@ -196,7 +361,7 @@ test("peak hours use the whole period for shares and follow the trend metric", (
     timestampMs: now + i * 3600000, costUSD, tokens: i * 100,
   }));
   const panel = SpendPanel({ window: { isHourly: true }, hourly });
-  expect(panel.peaks).toHaveLength(3);
+  expect(panel.peaks).toHaveLength(4);
   expect(panel.peaks[0]).toEqual({ key: now, label: "02-10 12:00", cost: "$5.00", tokens: "0", share: 50 });
   panel.mode = "tokens";
   expect(panel.peaks[0]).toEqual({ key: now + 10800000, label: "02-10 15:00", cost: "$2.00", tokens: "300", share: 50 });
@@ -212,7 +377,9 @@ test("peak days exclude empty rows and keep calendar dates", () => {
 test("preview a different column, restore the pinned day and reset on metric change", () => {
   const daily = [row, { ...row, date: "2024-02-11", costUSD: 3, usageByModel: { a: { costUSD: 3 } } }];
   const panel = SpendPanel({
-    window: { isHourly: false }, daily, modelSlots: new Map(), seriesColor: () => "var(--s-other)",
+    window: { isHourly: false },
+    daily,
+    modelColor: () => "",
   });
   expect(panel.markers[0].label).toBe("Peak · $8.00");
   panel.togglePeak(daily[1].date);
@@ -228,4 +395,56 @@ test("preview a different column, restore the pinned day and reset on metric cha
   expect(panel.markers[0].label).toBe("Peak · 400");
   daily.length = 0;
   expect(panel.markers).toEqual([]);
+});
+
+test("legend groups families and the chart follows its measured width", () => {
+  const usageByModel = {
+    "claude:claude-opus-5": { costUSD: 4 },
+    "codex:gpt-6": { costUSD: 1 },
+  };
+  const daily = [
+    { date, costUSD: 5, usageByModel },
+    {
+      date: "2024-02-11",
+      costUSD: 4,
+      usageByModel: { "claude:claude-opus-5": { costUSD: 4 } },
+    },
+  ];
+  const panel = SpendPanel({
+    window: { isHourly: false },
+    daily,
+    modelColor: (key: string) => key,
+  });
+  expect(panel.legendGroups).toEqual([
+    {
+      name: "Claude",
+      items: [
+        {
+          index: 0,
+          color: "claude:claude-opus-5",
+          label: "Claude · opus-5",
+          value: "$8.00",
+        },
+      ],
+    },
+    {
+      name: "OpenAI",
+      items: [
+        {
+          index: 1,
+          color: "codex:gpt-6",
+          label: "Codex · gpt-6",
+          value: "$1.00",
+        },
+      ],
+    },
+  ]);
+  expect(panel.trend.bars).toHaveLength(3);
+  panel.width = 360;
+  const right = Math.max(
+    ...panel.trend.bars.map(
+      (bar: { x: number; width: number }) => bar.x + bar.width,
+    ),
+  );
+  expect(right).toBeLessThanOrEqual(360);
 });

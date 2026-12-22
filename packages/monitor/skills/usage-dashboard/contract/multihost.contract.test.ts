@@ -263,6 +263,9 @@ describe("/api/stats with an imported host", () => {
   test("the single-host baseline carries neither hosts nor dailyByHost", () => {
     expect(baseline.hosts).toBeUndefined();
     expect(baseline.dailyByHost).toBeUndefined();
+    expect(baseline.dailyTokensByHost).toBeUndefined();
+    expect(baseline.hourlyByHost).toBeUndefined();
+    expect(baseline.hourlyTokensByHost).toBeUndefined();
   });
 
   test("hosts lists local, the remote by id, then the pseudo-host", async () => {
@@ -333,21 +336,44 @@ describe("/api/stats with an imported host", () => {
       );
   });
 
-  test("dailyByHost covers both hosts, ignores the filter, and sums to daily", async () => {
+  test("per-host usage sums to every merged row and model, and ignores the filter", async () => {
     const all = await stats();
-    const days = all.dailyByHost as Record<string, Record<string, number>>;
-    const ids = new Set(Object.values(days).flatMap((d) => Object.keys(d)));
-    expect(ids.has(LOCAL_ID)).toBe(true);
-    expect(ids.has(REMOTE_ID)).toBe(true);
-    for (const day of all.daily) {
-      const byHost = Object.values(days[day.date] ?? {}).reduce(
-        (a, b) => a + b,
-        0,
-      );
-      expect(byHost).toBeCloseTo(day.costUSD, 9);
-    }
     const filtered = await stats(`?host=${REMOTE_ID}`);
-    expect(filtered.dailyByHost).toEqual(all.dailyByHost);
+    const cost = (row: Stats) =>
+      Object.fromEntries(
+        Object.entries(row.usageByModel as Record<string, Stats>).map(
+          ([model, usage]) => [model, usage.costUSD],
+        ),
+      );
+    const tokens = (row: Stats) => row.tokensByModel;
+    const series: [string, string, Stats[], string, (row: Stats) => Stats][] = [
+      ["dailyByHost", "date", all.daily, "costUSD", cost],
+      ["dailyTokensByHost", "date", all.daily, "tokens", tokens],
+      ["hourlyByHost", "timestampMs", all.hourlyUsage, "costUSD", cost],
+      ["hourlyTokensByHost", "timestampMs", all.hourlyUsage, "tokens", tokens],
+    ];
+    for (const [field, key, rows, metric, byModel] of series) {
+      const periods = all[field] as Record<
+        string,
+        Record<string, Record<string, number>>
+      >;
+      const ids = new Set(
+        Object.values(periods).flatMap((p) => Object.keys(p)),
+      );
+      expect(ids).toEqual(new Set([LOCAL_ID, REMOTE_ID, PSEUDO_ID]));
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) {
+        const sums: Record<string, number> = {};
+        for (const models of Object.values(periods[row[key]] ?? {}))
+          for (const [model, value] of Object.entries(models))
+            sums[model] = (sums[model] ?? 0) + value;
+        const total = Object.values(sums).reduce((a, b) => a + b, 0);
+        expect(total).toBeCloseTo(row[metric], 9);
+        for (const [model, value] of Object.entries(byModel(row)))
+          expect(sums[model] ?? 0).toBeCloseTo(value as number, 9);
+      }
+      expect(filtered[field]).toEqual(periods);
+    }
     expect(filtered.hosts).toEqual(all.hosts);
   });
 

@@ -1,4 +1,15 @@
-import { formatFigure, formatPercent, formatUSD } from "./format.js";
+import {
+  formatFigure,
+  formatPercent,
+  formatUSD,
+  modelFamily,
+} from "./format.js";
+
+export const FAMILIES = [
+  ["claude", "Claude"],
+  ["openai", "OpenAI"],
+  ["open", "OpenCode & others"],
+];
 
 const MIN_RATIO = 2;
 const MIN_COST = 1;
@@ -61,36 +72,67 @@ function column(row, keys, values) {
   };
 }
 
-export function trendSeries(rows, mode, slotKeys) {
-  const slots = new Set(slotKeys);
-  const active = new Set();
-  const values = rows.map(row => {
-    const sums = new Map();
-    for (const [model, value] of modelValues(row, mode)) {
-      if (!(value > 0)) continue;
-      const key = slots.has(model) ? model : "other";
-      active.add(key);
-      sums.set(key, (sums.get(key) ?? 0) + value);
-    }
-    return sums;
-  });
-  const keys = [...slots, "other"].filter(key => active.has(key));
+function modelOrder(totals) {
+  const order = FAMILIES.map(([id]) => id);
+  const family = (key) => order.indexOf(modelFamily(key));
+  return [...totals.keys()].sort(
+    (a, b) => family(a) - family(b) || totals.get(b) - totals.get(a),
+  );
+}
+
+function activeModels(entries, totals) {
+  const active = new Map();
+  for (const [model, value] of entries) {
+    if (!(value > 0)) continue;
+    active.set(model, (active.get(model) ?? 0) + value);
+    totals.set(model, (totals.get(model) ?? 0) + value);
+  }
+  return active;
+}
+
+export function trendSeries(rows, mode) {
+  const totals = new Map();
+  const values = rows.map((row) =>
+    activeModels(modelValues(row, mode), totals),
+  );
+  const keys = modelOrder(totals);
   return { keys, columns: rows.map((row, i) => column(row, keys, values[i])) };
 }
 
-export function hostSeries(dailyByHost, hosts, days) {
-  const keys = hosts.slice(0, 6).map(host => host.id);
-  if (hosts.length > 6) keys.push("other");
-  const columns = days.map(date => {
-    const costs = dailyByHost[date] ?? {};
-    const values = new Map();
-    hosts.forEach(({ id }, i) => {
-      const key = i < 6 ? id : "other";
-      values.set(key, (values.get(key) ?? 0) + (costs[id] ?? 0));
+export function hostSeries(periods, hosts, rows) {
+  const slots = hosts.slice(0, 6).map((host) => ({ host, members: [host] }));
+  if (hosts.length > 6) {
+    const members = hosts.slice(6);
+    slots.push({
+      host: { id: "other", name: members.length + " more hosts" },
+      members,
     });
-    return column({ date }, keys, values);
+  }
+  const totals = new Map();
+  const values = rows.map((row) => {
+    const byHost = periods[row.timestampMs ?? row.date] ?? {};
+    return slots.map(({ members }) =>
+      activeModels(
+        members.flatMap(({ id }) => Object.entries(byHost[id] ?? {})),
+        totals,
+      ),
+    );
   });
-  return { keys, columns };
+  const keys = modelOrder(totals);
+  const active = slots
+    .map((_, slot) => slot)
+    .filter((slot) => values.some((row) => row[slot].size));
+  const columns = rows.map((row, i) => {
+    const groups = active.map((slot) => column(row, keys, values[i][slot]));
+    const merged = new Map(
+      keys.map((key, k) => [
+        key,
+        groups.reduce((sum, group) => sum + group.parts[k].value, 0),
+      ]),
+    );
+    return { ...column(row, keys, merged), groups };
+  });
+  return { keys, hosts: active.map((slot) => slots[slot].host), columns };
 }
 
 function median(values) {

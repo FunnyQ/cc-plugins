@@ -19,7 +19,7 @@
   --accent: var(--s1);
 }
 
-.pulse-window.full {
+.pulse-window:is(.over, .full) {
   --accent: var(--warn);
 }
 
@@ -232,6 +232,40 @@ svg.pulse-chart text {
 
 .pulse-today dl > div + div {
   margin-top: 4px;
+}
+
+.pulse-share {
+  display: flex;
+  height: 10px;
+  margin-top: 12px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--rule);
+}
+
+.pulse-share i + i {
+  border-left: 1px solid var(--leaf);
+}
+
+.pulse-hosts {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 4px 12px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.pulse-hosts li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+}
+
+.pulse-hosts .num {
+  text-align: right;
 }
 
 .pulse-list {

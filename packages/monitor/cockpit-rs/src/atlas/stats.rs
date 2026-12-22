@@ -150,44 +150,64 @@ fn host_entries(hosts: &[HostUsage]) -> Vec<HostEntry> {
         .collect()
 }
 
-fn daily_by_host(
-    hosts: &[HostUsage],
-    table: &PricingTable,
-) -> BTreeMap<String, IndexMap<String, f64>> {
-    let mut days: BTreeMap<String, IndexMap<String, f64>> = BTreeMap::new();
-    for host in hosts {
-        let namespaced = [
-            &host.codex.usage.daily_model_usage,
-            &host.opencode.daily_model_usage,
-        ];
-        let costs = host
-            .claude
-            .daily_model_usage
-            .iter()
-            .flat_map(|(date, by_model)| {
-                by_model
-                    .iter()
-                    .map(move |(model, usage)| (date, usage_cost(usage, model, table)))
+type HostModels<K, V> = BTreeMap<K, IndexMap<String, IndexMap<String, V>>>;
+
+fn daily_usage(host: &HostUsage) -> Vec<(String, String, &ModelUsage)> {
+    let claude = host
+        .claude
+        .daily_model_usage
+        .iter()
+        .flat_map(|(date, by_model)| {
+            by_model.iter().map(move |(model, usage)| {
+                (date.clone(), model_key(Provider::Claude, model), usage)
             })
-            .chain(
-                namespaced
-                    .into_iter()
-                    .flatten()
-                    .flat_map(|(date, by_model)| {
-                        by_model.iter().map(move |(model, usage)| {
-                            (date, usage_cost(usage, raw_model_from_key(model), table))
-                        })
-                    }),
-            );
-        for (date, cost) in costs {
-            *days
-                .entry(date.clone())
+        });
+    let namespaced = [
+        &host.codex.usage.daily_model_usage,
+        &host.opencode.daily_model_usage,
+    ]
+    .into_iter()
+    .flatten()
+    .flat_map(|(date, by_model)| {
+        by_model
+            .iter()
+            .map(move |(model, usage)| (date.clone(), model.clone(), usage))
+    });
+    claude.chain(namespaced).collect()
+}
+
+fn hourly_usage(host: &HostUsage) -> Vec<(i64, String, &ModelUsage)> {
+    [&host.claude, &host.codex.usage, &host.opencode]
+        .into_iter()
+        .flat_map(|source| source.hourly_usage.values())
+        .flat_map(|bucket| {
+            bucket
+                .usage_by_model
+                .iter()
+                .map(|(model, usage)| (bucket.timestamp_ms, model.clone(), usage))
+        })
+        .collect()
+}
+
+fn by_host<K: Ord, V: Default + std::ops::AddAssign>(
+    hosts: &[HostUsage],
+    usage: impl Fn(&HostUsage) -> Vec<(K, String, &ModelUsage)>,
+    measure: impl Fn(&str, &ModelUsage) -> V,
+) -> HostModels<K, V> {
+    let mut periods: HostModels<K, V> = BTreeMap::new();
+    for host in hosts {
+        for (period, model, used) in usage(host) {
+            let value = measure(&model, used);
+            *periods
+                .entry(period)
                 .or_default()
                 .entry(host.id.clone())
-                .or_insert(0.0) += cost;
+                .or_default()
+                .entry(model)
+                .or_default() += value;
         }
     }
-    days
+    periods
 }
 
 fn build_merged(
@@ -253,8 +273,15 @@ fn build_merged(
     loaded.projects_from_usage = true;
     let mut payload = assemble(loaded, pricing_load, codex_usage_limits);
     payload["hosts"] = serde_json::to_value(host_entries(&merged.hosts))?;
-    payload["dailyByHost"] =
-        serde_json::to_value(daily_by_host(&merged.hosts, &pricing_load.table))?;
+    let hosts = &merged.hosts;
+    let cost = |model: &str, usage: &ModelUsage| {
+        usage_cost(usage, raw_model_from_key(model), &pricing_load.table)
+    };
+    let tokens = |_: &str, usage: &ModelUsage| model_usage_total(usage);
+    payload["dailyByHost"] = serde_json::to_value(by_host(hosts, daily_usage, cost))?;
+    payload["dailyTokensByHost"] = serde_json::to_value(by_host(hosts, daily_usage, tokens))?;
+    payload["hourlyByHost"] = serde_json::to_value(by_host(hosts, hourly_usage, cost))?;
+    payload["hourlyTokensByHost"] = serde_json::to_value(by_host(hosts, hourly_usage, tokens))?;
     Ok(payload)
 }
 

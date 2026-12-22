@@ -1,5 +1,22 @@
-import { anomalies, budgetView, delta, headline, hostSeries, summarize, trendSeries } from "./derive-spend.js";
-import { clampPercent, formatDate, formatPercent, formatTokens, formatUSD, modelLabel } from "./format.js";
+import {
+  FAMILIES,
+  anomalies,
+  budgetView,
+  delta,
+  headline,
+  hostSeries,
+  summarize,
+  trendSeries,
+} from "./derive-spend.js";
+import {
+  clampPercent,
+  formatDate,
+  formatPercent,
+  formatTokens,
+  formatUSD,
+  modelFamily,
+  modelLabel,
+} from "./format.js";
 import { band, linear } from "./chart-scale.js";
 import { line, stack } from "./chart-path.js";
 import { niceTicks } from "./chart-axis.js";
@@ -12,50 +29,145 @@ function periodKey(row, hourly) {
   return hourly ? row.timestampMs : row.date;
 }
 
-function geometry(series, legend, previous, hourly, format) {
+function geometry(series, models, hosts, previous, hourly, format, width) {
   const { columns, keys } = series;
   const indices = columns.map((_, i) => i);
-  const left = 58, right = 468, baseline = 184, gap = 2;
-  const x = band(indices, [left, right], Math.min(0.6, gap * columns.length / (right - left)));
+  const slots = Math.max(1, hosts.length);
+  const left = 58,
+    right = width - 8,
+    baseline = width < 600 ? 190 : 270,
+    gap = 2,
+    widest = slots > 1 ? 40 * slots : 64,
+    spacing = slots > 1 ? 0.2 : 0;
+  const step = (right - left) / Math.max(1, columns.length);
+  const x = band(
+    indices,
+    [left, right],
+    Math.max(spacing, Math.min(0.25, gap / step), 1 - widest / step),
+  );
+  const slotStep = x.bandwidth / slots;
+  const barWidth = slotStep - (slots > 1 ? Math.min(1, slotStep * 0.15) : 0);
+  const seam = step < 8 ? 0.5 : gap;
   const center = i => x(i) + x.bandwidth / 2;
-  const max = Math.max(1, ...previous, ...columns.map(column => column.total));
+  const stacks = columns.flatMap((column, i) =>
+    (column.groups ?? [column]).map((group, slot) => ({
+      ...group,
+      i,
+      slot,
+      x: x(i) + slot * slotStep,
+    })),
+  );
+  const max = Math.max(
+    1,
+    ...previous,
+    ...stacks.map((stacked) => stacked.total),
+  );
   const y = linear([0, max], [baseline, 8]);
-  const ticks = niceTicks(0, max, 4).map(value => ({ y: y(value), label: format(value) }));
-  const layers = stack(columns.map(column =>
-    Object.fromEntries(column.parts.map(part => [part.key, part.value]))), keys);
-  const labels = [];
+  const ticks = niceTicks(0, max, 4).map((value) => ({
+    y: y(value),
+    label: format(value),
+  }));
+  const layers = stack(
+    stacks.map(({ parts }) =>
+      Object.fromEntries(parts.map((part) => [part.key, part.value])),
+    ),
+    keys,
+  );
+  const stride = Math.ceil(
+    columns.length / Math.max(4, Math.floor((right - left) / 90)),
+  );
+  const labels = columns.flatMap(({ label, tMs }, i) =>
+    i % stride
+      ? []
+      : [{ x: center(i), label: hourly ? hourLabel(tMs) : label.slice(5) }],
+  );
+  const pad = Math.min(3, (step - x.bandwidth) * 0.3);
+  const frames = columns.flatMap(({ groups, total }, i) => {
+    if (!groups || !total) return [];
+    const top = y(Math.max(...groups.map((group) => group.total))) - pad;
+    return [
+      {
+        x: x(i) - pad,
+        y: top,
+        width: x.bandwidth + pad * 2,
+        height: baseline + 9 - top,
+      },
+    ];
+  });
   const bars = [];
-  const stride = Math.ceil(columns.length / 6);
-  columns.forEach(({ label, tMs, parts }, i) => {
-    const hour = hourly ? hourLabel(tMs) : "";
-    const date = hourly ? formatDate(tMs) + " " + hour : label;
-    const start = x(i);
-    if (i % stride === 0) {
-      labels.push({ x: center(i), label: hourly ? hour : label.slice(5) });
+  const marks = [];
+  stacks.forEach(({ label, tMs, parts, total, slot, x: start }, n) => {
+    const host = hosts[slot];
+    const date = hourly ? formatDate(tMs) + " " + hourLabel(tMs) : label;
+    const prefix = date + " · " + (host ? host.label + " · " : "");
+    const key = hourly ? tMs : label;
+    if (host && total) {
+      marks.push({
+        host: host.index,
+        key,
+        x: start,
+        y: baseline + 2,
+        width: barWidth,
+        color: host.color,
+      });
     }
-    parts.forEach(({ key, value }, j) => {
-      const { y0, y1 } = layers[key][i];
+    parts.forEach(({ key: model, value }, j) => {
+      if (!value) return;
+      const { y0, y1 } = layers[model][n];
       const height = y(y0) - y(y1);
-      const inset = y0 ? Math.min(gap, height / 2) : 0;
+      const inset = y0 ? Math.min(seam, height / 2) : 0;
       bars.push({
-        series: j, key: hourly ? tMs : label, x: start, y: y(y1), width: x.bandwidth, height: height - inset,
-        color: legend[j].color, tip: date + " · " + legend[j].label + " · " + format(value),
+        series: j,
+        host: host?.index,
+        key,
+        x: start,
+        y: y(y1),
+        width: barWidth,
+        height: height - inset,
+        color: models[j].color,
+        tip: prefix + models[j].label + " · " + format(value),
       });
     });
   });
-  const previousLine = line(previous.map((value, i) => ({ x: center(i), y: y(value) })));
-  return { ...series, ticks, labels, bars, previousLine, center, bandwidth: x.bandwidth };
+  const previousLine = line(
+    previous.map((value, i) => ({ x: center(i), y: y(value) })),
+  );
+  return {
+    ...series,
+    ticks,
+    labels,
+    bars,
+    marks,
+    frames,
+    previousLine,
+    center,
+    bandwidth: x.bandwidth,
+    left,
+    right,
+    baseline,
+  };
 }
 
 export function SpendPanel(store) {
   return {
     mode: "cost",
+    split: "model",
+    width: 1040,
     spotlight: null,
     preview: null,
     pinned: null,
     setMode(mode) {
       this.mode = mode;
       this.spotlight = this.pinned = this.preview = null;
+    },
+    setSplit(split) {
+      this.split = split;
+      this.spotlight = null;
+    },
+    measure(el) {
+      new ResizeObserver(([{ contentRect }]) => {
+        if (contentRect.width) this.width = Math.round(contentRect.width);
+      }).observe(el);
     },
     togglePeak(key) {
       this.pinned = this.pinned === key ? null : key;
@@ -71,10 +183,24 @@ export function SpendPanel(store) {
       const key = this.preview ?? (picked ? this.pinned : null);
       const column = trend.columns.find(col => (hourly ? col.tMs : col.label) === key) || peak;
       const x = trend.center(trend.columns.indexOf(column));
-      const value = this.mode === "cost" ? formatUSD(column.total) : formatTokens(column.total);
-      const label = column === peak && key === null ? "Peak" : hourly ? hourLabel(column.tMs) : column.label.slice(5);
-      return [{ x, width: Math.max(6, trend.bandwidth + 3), direction: x > 260 ? -1 : 1,
-        label: label + " · " + value }];
+      const value =
+        this.mode === "cost"
+          ? formatUSD(column.total)
+          : formatTokens(column.total);
+      const label =
+        column === peak && key === null
+          ? "Peak"
+          : hourly
+            ? hourLabel(column.tMs)
+            : column.label.slice(5);
+      return [
+        {
+          x,
+          width: Math.max(6, trend.bandwidth + 3),
+          direction: x > this.width / 2 ? -1 : 1,
+          label: label + " · " + value,
+        },
+      ];
     },
     clampPercent, formatUSD, formatPercent, modelLabel,
 
@@ -102,46 +228,70 @@ export function SpendPanel(store) {
         { name: "Sessions", value: store.summary.sessions, change: change.sessions },
       ];
     },
+    get hostTotals() {
+      const field =
+        (store.window.isHourly ? "hourly" : "daily") +
+        (this.mode === "cost" ? "ByHost" : "TokensByHost");
+      return store.stats?.[field];
+    },
+    get canSplit() {
+      return (
+        store.hostKey === "all" &&
+        store.providerKey === "all" &&
+        !!store.stats?.hosts?.length &&
+        !!this.hostTotals
+      );
+    },
     get byHost() {
-      return store.hostKey === "all" && store.providerKey === "all" &&
-        this.mode === "cost" && !store.window.isHourly &&
-        !!store.stats?.hosts?.length && !!store.stats?.dailyByHost;
+      return this.split === "host" && this.canSplit;
     },
     get series() {
       const rows = this.rows;
       return this.byHost
-        ? hostSeries(
-            store.stats?.dailyByHost ?? {},
-            store.hostOptions.slice(1),
-            rows.map((row) => row.date),
-          )
-        : trendSeries(rows, this.mode, store.modelSlots.keys());
+        ? hostSeries(this.hostTotals, store.hostOptions.slice(1), rows)
+        : trendSeries(rows, this.mode);
     },
     get legend() {
-      return this.legendFor(this.series.keys);
+      return this.legendFor(this.series);
     },
-    legendFor(keys) {
-      const byHost = this.byHost;
-      const hosts = byHost ? store.hostOptions.slice(1) : [];
-      return keys.map(key => {
-        if (key === "other") {
-          if (byHost) return { color: store.seriesColor(0), label: (hosts.length - 6) + " more hosts" };
-          const slots = store.modelSlots;
-          const extra = new Set();
-          for (const row of this.rows) {
-            const values = this.mode === "cost" ? row.usageByModel : row.tokensByModel;
-            for (const [model, usage] of Object.entries(values ?? {})) {
-              const value = this.mode === "cost" ? usage.costUSD : usage;
-              if (!slots.has(model) && value > 0) extra.add(model);
-            }
-          }
-          return { color: store.seriesColor(0), label: extra.size + " more" };
-        }
-        return {
-          color: store.seriesColor(byHost ? store.hostSlot(key) : store.slotOf(key)),
-          label: byHost ? hosts.find(host => host.id === key).name : modelLabel(key),
-        };
-      });
+    get legendGroups() {
+      const series = this.series;
+      const legend = this.legendFor(series);
+      const families = FAMILIES.map(([id, name]) => ({
+        name,
+        items: legend.filter((_, i) => modelFamily(series.keys[i]) === id),
+      }));
+      return [
+        { name: "Hosts", items: this.hostLegend(series) },
+        ...families,
+      ].filter((group) => group.items.length);
+    },
+    legendFor({ keys, columns }) {
+      const format = this.mode === "cost" ? formatUSD : formatTokens;
+      return keys.map((key, index) => ({
+        index,
+        color: store.modelColor(key),
+        label: modelLabel(key),
+        value: format(
+          columns.reduce((sum, column) => sum + column.parts[index].value, 0),
+        ),
+      }));
+    },
+    hostLegend({ hosts = [], columns }) {
+      const format = this.mode === "cost" ? formatUSD : formatTokens;
+      return hosts.map(({ id, name }, slot) => ({
+        index: "host-" + slot,
+        color: store.seriesColor(store.hostSlot(id)),
+        label: name,
+        value: format(
+          columns.reduce((sum, column) => sum + column.groups[slot].total, 0),
+        ),
+      }));
+    },
+    isMuted({ series, host, key }) {
+      return this.spotlight !== null
+        ? this.spotlight !== series && this.spotlight !== host
+        : this.preview !== null && this.preview !== key;
     },
     get trend() {
       return this.drawTrend(store.previous);
@@ -149,10 +299,22 @@ export function SpendPanel(store) {
     drawTrend(previous) {
       const hourly = store.window.isHourly;
       const rows = (hourly ? previous?.hourly : previous?.daily) ?? [];
-      const totals = rows.map(row => this.mode === "cost" ? row.costUSD : row.tokens);
+      const totals = rows.map((row) =>
+        this.mode === "cost" ? row.costUSD : row.tokens,
+      );
       const series = this.series;
-      return geometry(series, this.legendFor(series.keys), totals, hourly,
-        this.mode === "cost" ? formatUSD : formatTokens);
+      return geometry(
+        series,
+        this.legendFor(series),
+        this.hostLegend(series),
+        totals,
+        hourly,
+        this.mode === "cost" ? formatUSD : formatTokens,
+        this.width,
+      );
+    },
+    get previousLabel() {
+      return "previous period" + (this.byHost ? ", all hosts" : "");
     },
     get previousLine() {
       return this.trend.previousLine;
@@ -176,7 +338,7 @@ export function SpendPanel(store) {
       return summary.rows
         .filter(row => Number.isFinite(row[metric]) && row[metric] > 0)
         .sort((a, b) => b[metric] - a[metric])
-        .slice(0, 3)
+        .slice(0, 5)
         .map(row => ({
           key: periodKey(row, store.window.isHourly),
           label: store.window.isHourly
