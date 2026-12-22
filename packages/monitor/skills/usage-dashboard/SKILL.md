@@ -21,26 +21,27 @@ Run the precheck in the **foreground**. Its exit code is the gate.
 bun <plugin-root>/skills/install/scripts/install.ts
 ```
 
-If it exits 0, launch the server in the **background**.
+If it exits 0, launch the server **detached**, in a foreground shell call.
 
 ```bash
-<plugin-root>/skills/cockpit/bin/cockpit atlas serve
+mkdir -p /tmp/q-lab/monitor/usage-dashboard
+nohup <plugin-root>/skills/cockpit/bin/cockpit atlas serve >/tmp/q-lab/monitor/usage-dashboard/atlas.log 2>&1 &
 ```
 
 `skills/cockpit/bin/cockpit` is the plugin's shim: it runs the `cockpit` binary
 for this plugin version, downloading it on first use. Call it directly, not
 through `bun`.
 
-The server holds the process open and never returns on its own. A foreground
-launch blocks until the tool times out, then reports a failure for a dashboard
-that is actually running fine. Under Claude Code, pass `run_in_background: true`
-to the Bash tool. Under a harness with no background flag, detach it (`… &`).
-Never chain the two commands with `&&` — that puts the precheck in the
-background too and throws away the gate.
+The server must outlive this session, because other machines pull usage from it.
+Keep the `nohup … &`, even where the harness prefers its own background tasks.
+Do not pass `run_in_background: true`: Claude Code stops its background tasks
+when the session ends, and the server stops with them.
+Never chain the precheck and the launch with `&&` — that puts the precheck in
+the background too and throws away the gate.
 
-The server opens the browser itself. After launching, check the background output
-once, then report the URL and stop. Do not poll the port and do not tail the
-output — the process stays open by design.
+The server opens the browser itself. After launching, read `atlas.log` once,
+then report the URL and stop. Do not poll the port and do not tail the log — the
+process stays open by design.
 
 One failure survives the precheck: a foreign process already holding the port.
 The server prints `atlas: port <n> is in use by another process` and exits 1.

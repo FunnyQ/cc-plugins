@@ -18,13 +18,6 @@ missing, the cause is the database, not a missing integration.
 
 ## Background launch
 
-OpenCode's bash tool has no background-run parameter — none exists to pass.
-Detach at the shell instead:
-
-```bash
-~/.config/opencode/skills/cockpit/bin/cockpit atlas serve … &
-```
-
-This is the same `… &` fallback the "Run" section of `SKILL.md` already gives
-for any harness with no background flag; OpenCode is that harness. A foreground
-call blocks the session for as long as the server runs.
+Use the detached launch from the "Run" section of `SKILL.md`, with this shim path:
+`~/.config/opencode/skills/cockpit/bin/cockpit`. A foreground call blocks the
+session for as long as the server runs.
