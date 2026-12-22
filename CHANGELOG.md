@@ -1,5 +1,13 @@
 # Changelog
 
+## [monitor 9.1.1] - 2026-12-23
+
+_tracks tag `monitor-v9.1.1`_
+
+### Fixed
+
+- The usage-dashboard server is now launched detached, so it is no longer stopped when the Claude Code session ends and other machines can keep pulling usage from this host instead of getting `cannot reach`. The OpenCode reference now points to the same launch method.
+
 ## [monitor 9.1.0] - 2026-12-22
 
 _tracks tag `monitor-v9.1.0`_
