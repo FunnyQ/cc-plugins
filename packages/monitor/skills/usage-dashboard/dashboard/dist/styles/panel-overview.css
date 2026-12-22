@@ -43,7 +43,7 @@ body[data-panel="overview"] .board {
   --accent: var(--good);
 }
 .ov-quota[data-provider="codex"] { --accent: var(--s1); }
-.ov-quota[data-full="true"] { --accent: var(--warn); }
+.ov-quota:is([data-over="true"], [data-full="true"]) { --accent: var(--warn); }
 .ov-quota > button {
   display: flex;
   flex-direction: column;

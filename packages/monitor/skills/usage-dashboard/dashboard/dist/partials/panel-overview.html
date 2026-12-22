@@ -1,7 +1,7 @@
 <section class="panel panel-overview" v-if="store.panel === 'overview' && ready">
   <div class="ov-quotas" v-if="pulse.views.length">
     <article class="leaf ov-quota" v-for="view in pulse.views" :key="view.id"
-      :data-provider="view.provider" :data-full="view.full">
+      :data-provider="view.provider" :data-over="view.over" :data-full="view.full">
       <button :aria-expanded="overview.quota === view.id" @click="overview.quota = overview.quota === view.id ? null : view.id">
         <span class="ov-row"><b>{{ view.label }}</b><span :class="view.stale ? 'ov-stale' : 'sub'">{{ view.stale ? 'Stale · ' : '' }}{{ view.age }}</span></span>
         <span class="ov-amount">
@@ -10,7 +10,7 @@
           <svg v-if="view.hasUsage" viewBox="0 0 116 72" fill="none" aria-hidden="true" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round">
             <use href="#atlas-cat"/>
             <path v-if="view.full" d="m31 34 9 9m0-9-9 9m35-9 9 9m0-9-9 9M46 49q3-5 7 0t7 0"/>
-            <path v-else-if="view.usedPercent >= 80" d="m31 32 9-3m26 0 9 3m-40 6v3m36-3v3m-21 9q3-3 7 0"/>
+            <path v-else-if="view.over || view.usedPercent >= 80" d="m31 32 9-3m26 0 9 3m-40 6v3m36-3v3m-21 9q3-3 7 0"/>
             <path v-else d="M31 40q5-8 10 0m24 0q5-8 10 0M45 47q4 6 8-2 4 8 8 2"/>
             <use href="#atlas-paws"/>
           </svg>
@@ -26,7 +26,7 @@
   <article class="leaf ov-forecast" v-for="view in pulse.views.filter(v => v.id === overview.quota)">
     <div>
       <h2>{{ view.label }} · {{ view.stale ? 'Last estimate' : 'Forecast' }}</h2>
-      <b>{{ view.projected === 'n/a' ? 'No estimate available' : view.projected + ' at reset' }}</b>
+      <b :class="{ warn: view.over }">{{ view.projected === 'n/a' ? 'No estimate available' : view.projected + ' at reset' }}</b>
       <span class="warn" v-if="view.crossing && !view.full"> · Out {{ view.crossing }}</span>
       <p class="sub">Reset · {{ view.reset }}</p>
     </div>
@@ -38,7 +38,7 @@
       <text v-for="tick in curve.hours" :x="tick.x" y="226" text-anchor="middle">{{ tick.label }}</text>
       <path :d="curve.fill" fill="var(--s3)" fill-opacity=".18"/>
       <path :d="curve.path" stroke="var(--s3)" stroke-width="3" fill="none"/>
-      <path :d="curve.continuation" stroke="var(--ink)" stroke-width="3" stroke-dasharray="6 6"/>
+      <path :d="curve.continuation" :stroke="view.over ? 'var(--warn)' : 'var(--ink)'" stroke-width="3" stroke-dasharray="6 6"/>
       <circle :cx="curve.last.x" :cy="curve.last.y" r="6" fill="var(--s3)"/>
     </svg>
     <button class="ov-link" @click="store.setPanel('pulse')">View Pulse ↗</button>
