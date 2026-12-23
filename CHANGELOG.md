@@ -1,5 +1,17 @@
 # Changelog
 
+## [monitor 9.3.0] - 2026-12-23
+
+_tracks tag `monitor-v9.3.0`_
+
+### Added
+
+- With `listen` configured, `ensure-daemon` now starts a missing or older atlas server on its last port, so you no longer need to start it by hand after a reboot. A running server that macOS is blocking still needs a manual restart.
+
+### Fixed
+
+- Atlas sync errors now show the underlying cause, so a macOS Local Network privacy block is easier to tell apart from a network fault.
+
 ## [monitor 9.2.0] - 2026-12-23
 
 _tracks tag `monitor-v9.2.0`_
