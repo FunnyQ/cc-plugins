@@ -223,6 +223,13 @@ fn spawn_pulls(state: &State, due: &[Remote]) -> Vec<Pull> {
         .collect()
 }
 
+fn with_causes(error: &dyn std::error::Error) -> String {
+    std::iter::successors(Some(error), |error| error.source())
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(": ")
+}
+
 async fn fetch(
     client: &reqwest::Client,
     remote: &Remote,
@@ -241,7 +248,7 @@ async fn fetch(
     let response = request
         .send()
         .await
-        .map_err(|error| format!("cannot reach {url}: {}", error.without_url()))?;
+        .map_err(|error| format!("cannot reach {url}: {}", with_causes(&error.without_url())))?;
     let status = response.status();
     if status.is_redirection() {
         return Err(format!(
@@ -1201,12 +1208,9 @@ mod tests {
         assert_eq!(fs::read(host_db_path(X)).unwrap(), before);
         let state = entry(X);
         assert_eq!(state.last_success_ms, Some(T0));
-        assert!(
-            state
-                .last_error
-                .unwrap()
-                .starts_with(&format!("cannot reach {dead_url}"))
-        );
+        let error = state.last_error.unwrap();
+        assert!(error.starts_with(&format!("cannot reach {dead_url}")));
+        assert!(error.contains("os error"), "{error}");
     }
 
     #[test]
