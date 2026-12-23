@@ -28,6 +28,7 @@ fn ensure_server(my_root: &str) -> bool {
 }
 
 pub fn run() -> ExitCode {
+    crate::atlas::server::ensure_export_server();
     match ensure() {
         Ok(coords) => {
             println!(

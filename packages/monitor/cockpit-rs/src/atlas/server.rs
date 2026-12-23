@@ -1,7 +1,7 @@
 use super::model::{Ctx, now_ms};
 use super::{export, host, live, measure, pricing, remote, rollup_db, stats};
 use crate::server::{json_error, json_response, static_files};
-use crate::{paths, process_alive};
+use crate::{daemon_info, paths, process_alive};
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{Query, Request, State};
@@ -445,11 +445,43 @@ fn install_root(plugin_root: &Path) -> String {
         .into_owned()
 }
 
+fn read_atlas_info() -> Option<AtlasInfo> {
+    parse_atlas_info(&std::fs::read_to_string(paths::cockpit_home().join("atlas.json")).ok()?)
+}
+
+pub fn ensure_export_server() {
+    if listen_addr(&host::load_config(), |_| {}).is_none() {
+        return;
+    }
+    let Ok(plugin_root) = paths::plugin_root() else {
+        return;
+    };
+    let my_root = install_root(&plugin_root);
+    let info = read_atlas_info();
+    if info.as_ref().is_some_and(|info| {
+        signal_pid(&info.pid).is_some_and(process_alive::is_alive)
+            && !daemon_info::should_supersede_daemon(Some(&info.root), &my_root)
+    }) {
+        return;
+    }
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let port = info.map_or_else(|| DEFAULT_PORT.to_string(), |info| info.port.to_string());
+    let mut command = Command::new(exe);
+    command
+        .args(["atlas", "serve", "--no-open", "--port", &port])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    process_alive::detach(&mut command);
+    if let Ok(child) = command.spawn() {
+        process_alive::reap_in_background(child);
+    }
+}
+
 fn decide_and_supersede(my_root: &str, no_open: bool) -> ControlFlow<ExitCode> {
-    let info = std::fs::read_to_string(paths::cockpit_home().join("atlas.json"))
-        .ok()
-        .and_then(|raw| parse_atlas_info(&raw));
-    match decide_startup(info, my_root, process_alive::is_alive) {
+    match decide_startup(read_atlas_info(), my_root, process_alive::is_alive) {
         Startup::Reuse(info) => {
             println!(
                 "Claude Stats Dashboard already running → http://localhost:{} (pid {})",
