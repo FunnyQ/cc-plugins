@@ -34,6 +34,10 @@ The dashboard can merge usage from several machines. Every command below runs th
 3. On the viewing machine, run `<plugin root>/skills/cockpit/bin/cockpit atlas host add http://<addr> <token>`.
 4. `<plugin root>/skills/cockpit/bin/cockpit atlas host list` shows each host and its last sync or error. `<plugin root>/skills/cockpit/bin/cockpit atlas host remove <id|url>` drops a remote and keeps its imported DB, renamed.
 
+After a reboot or a plugin update, the next Claude Code session on a sharing machine starts the server again. Install the service sample only when the machine must share usage before that.
+
+When a macOS viewer reports `cannot reach … No route to host` while `curl` from the same machine gets an answer, macOS Local Network privacy is blocking the server process. Stop that server and start it again from the terminal app you use now, because the permission belongs to the app that launched it.
+
 Bind `listen.addr` only to a VPN or Tailscale interface address, because the bearer token travels over plain HTTP.
 
 Only token counts, hours, home-relative projects, model ids and session ids leave a machine. No prompt, title, rollout path or message text is exported. Export stays off until `listen` is set. The viewing machine pulls each remote on a dashboard load, at most once every 5 minutes.

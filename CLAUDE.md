@@ -270,7 +270,7 @@ Do not infer intent from visibility. `document.hidden` stays false when another 
 
 **Every mod long-poll must re-poll, because `$.http.fetch` aborts at 30s.** Park each poll under that limit and loop. A throw after ~29s is the abort, not a failure; only an earlier throw counts as an error.
 
-**The daemon is started by `cockpit ensure-daemon`, not by a channel.** It supersedes a stale daemon, then prints `{"port":N,"token":"T"}`; the mod spawns it and reads the port and token from that line. The daemon-side names (`mark_channel_seen`, the `channel` presence field) stay.
+**The daemon is started by `cockpit ensure-daemon`, not by a channel.** When `listen` is configured it also starts a missing or older atlas server, on its last port, because a reboot otherwise leaves the other machines' pulls failing. It supersedes a stale daemon, then prints `{"port":N,"token":"T"}`; the mod spawns it and reads the port and token from that line. The daemon-side names (`mark_channel_seen`, the `channel` presence field) stay.
 
 ## Harness constraints
 
