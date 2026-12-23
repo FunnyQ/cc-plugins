@@ -342,8 +342,7 @@ test("host bars sit side by side in the picker's local-first order, stacked by m
   ).toEqual(["s1", "s2"]);
   const [frame] = panel.trend.frames;
   expect(panel.trend.frames).toHaveLength(1);
-  expect(frame.y).toBeLessThan(gpt.y);
-  expect(gpt.y - frame.y).toBeLessThanOrEqual(4);
+  expect(frame.tip).toBe(date + " · $7.00\nLocal · $5.00\nRemote · $2.00");
   expect(frame.x).toBeLessThan(opus.x);
   expect(frame.x + frame.width).toBeGreaterThan(
     remoteOpus.x + remoteOpus.width,
@@ -351,9 +350,54 @@ test("host bars sit side by side in the picker's local-first order, stacked by m
   expect(frame.y + frame.height).toBeGreaterThan(panel.trend.marks[0].y + 4);
   panel.setSplit("model");
   expect(panel.trend.frames).toEqual([]);
+  expect(
+    panel.trend.bars.every(
+      (bar: { stacked: object }) => !Object.keys(bar.stacked).length,
+    ),
+  ).toBe(true);
   panel.setSplit("host");
   expect(panel.previousLine).toMatch(/^M[\d.]+,8$/);
   expect(panel.previousLabel).toBe("previous period, all hosts");
+});
+
+test("a host frame is as tall as its members' sum and their stack fills it", () => {
+  const hosts = ["a", "b", "c"].map((id) => ({ id, name: id }));
+  const panel = SpendPanel({
+    hostKey: "all",
+    providerKey: "all",
+    window: { isHourly: false },
+    daily: [{ date }, { date: "2024-02-11" }],
+    stats: {
+      hosts,
+      dailyByHost: {
+        [date]: { a: { x: 30, y: 10 }, b: { x: 20 }, c: { x: 40 } },
+        "2024-02-11": { b: { x: 50 } },
+      },
+    },
+    hostOptions: [{ id: "all", name: "All" }, ...hosts],
+    hostSlot: () => 0,
+    seriesColor: () => "",
+    modelColor: () => "",
+  });
+  panel.split = "host";
+  const { frames, bars, marks, baseline } = panel.trend;
+  const [sum, lone] = frames;
+  expect(sum.y).toBeCloseTo(8);
+  expect(baseline - lone.y).toBeCloseTo(((baseline - 8) * 50) / 100);
+  expect(lone.tip).toBe("2024-02-11 · b · $50.0");
+
+  type Box = { key: string; stacked: Record<string, string> };
+  const edges = ({ stacked }: Box) => {
+    const top = parseFloat(stacked["--y"]);
+    return { top, bottom: top + parseFloat(stacked["--h"]) };
+  };
+  for (const boxes of [bars, marks]) {
+    const column = boxes.filter((box: Box) => box.key === date).map(edges);
+    expect(column[0].bottom).toBeCloseTo(baseline);
+    expect(column.at(-1).top).toBeCloseTo(sum.y);
+    for (let i = 1; i < column.length; i++)
+      expect(column[i - 1].top - column[i].bottom).toBeCloseTo(2);
+  }
 });
 
 test("peak hours use the whole period for shares and follow the trend metric", () => {

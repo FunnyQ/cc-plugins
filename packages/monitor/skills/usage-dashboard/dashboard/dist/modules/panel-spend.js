@@ -49,19 +49,15 @@ function geometry(series, models, hosts, previous, hourly, format, width) {
   const barWidth = slotStep - (slots > 1 ? Math.min(1, slotStep * 0.15) : 0);
   const seam = step < 8 ? 0.5 : gap;
   const center = i => x(i) + x.bandwidth / 2;
-  const stacks = columns.flatMap((column, i) =>
-    (column.groups ?? [column]).map((group, slot) => ({
-      ...group,
-      i,
-      slot,
-      x: x(i) + slot * slotStep,
-    })),
-  );
-  const max = Math.max(
-    1,
-    ...previous,
-    ...stacks.map((stacked) => stacked.total),
-  );
+  const stacks = columns.flatMap((column, i) => {
+    let base = 0;
+    return (column.groups ?? [column]).map((group, slot) => {
+      const start = base;
+      base += group.total;
+      return { ...group, i, slot, base: start, x: x(i) + slot * slotStep };
+    });
+  });
+  const max = Math.max(1, ...previous, ...columns.map(({ total }) => total));
   const y = linear([0, max], [baseline, 8]);
   const ticks = niceTicks(0, max, 4).map((value) => ({
     y: y(value),
@@ -82,26 +78,55 @@ function geometry(series, models, hosts, previous, hourly, format, width) {
       : [{ x: center(i), label: hourly ? hourLabel(tMs) : label.slice(5) }],
   );
   const pad = Math.min(3, (step - x.bandwidth) * 0.3);
-  const frames = columns.flatMap(({ groups, total }, i) => {
+  const spine = Math.min(4, x.bandwidth * 0.2);
+  const dateOf = ({ label, tMs }) =>
+    hourly ? formatDate(tMs) + " " + hourLabel(tMs) : label;
+  const frames = columns.flatMap((column, i) => {
+    const { groups, total, label, tMs } = column;
     if (!groups || !total) return [];
-    const top = y(Math.max(...groups.map((group) => group.total))) - pad;
+    const top = y(total);
+    const reach = Math.min(top, baseline - 24);
+    const members = groups.flatMap((group, slot) =>
+      group.total ? [hosts[slot].label + " · " + format(group.total)] : [],
+    );
+    const heading = dateOf(column) + " · ";
     return [
       {
+        key: hourly ? tMs : label,
         x: x(i) - pad,
         y: top,
         width: x.bandwidth + pad * 2,
         height: baseline + 9 - top,
+        hit: {
+          x: center(i) - step / 2,
+          y: reach,
+          width: step,
+          height: baseline + 9 - reach,
+        },
+        tip:
+          members.length > 1
+            ? [heading + format(total), ...members].join("\n")
+            : heading + members[0],
       },
     ];
   });
+  const restack = (slot, left, width, top, height) => ({
+    "--slot": slot,
+    "--x": left + "px",
+    "--y": top + "px",
+    "--w": width + "px",
+    "--h": height + "px",
+  });
   const bars = [];
   const marks = [];
-  stacks.forEach(({ label, tMs, parts, total, slot, x: start }, n) => {
+  stacks.forEach((stacked, n) => {
+    const { label, tMs, parts, total, i, slot, base, x: start } = stacked;
     const host = hosts[slot];
-    const date = hourly ? formatDate(tMs) + " " + hourLabel(tMs) : label;
-    const prefix = date + " · " + (host ? host.label + " · " : "");
+    const prefix = dateOf(stacked) + " · " + (host ? host.label + " · " : "");
     const key = hourly ? tMs : label;
     if (host && total) {
+      const top = y(base + total);
+      const height = y(base) - top;
       marks.push({
         host: host.index,
         key,
@@ -109,13 +134,20 @@ function geometry(series, models, hosts, previous, hourly, format, width) {
         y: baseline + 2,
         width: barWidth,
         color: host.color,
+        stacked: restack(
+          slot,
+          x(i),
+          spine,
+          top,
+          height - (base ? Math.min(seam, height / 2) : 0),
+        ),
       });
     }
     parts.forEach(({ key: model, value }, j) => {
       if (!value) return;
       const { y0, y1 } = layers[model][n];
       const height = y(y0) - y(y1);
-      const inset = y0 ? Math.min(seam, height / 2) : 0;
+      const cut = Math.min(seam, height / 2);
       bars.push({
         series: j,
         host: host?.index,
@@ -123,8 +155,17 @@ function geometry(series, models, hosts, previous, hourly, format, width) {
         x: start,
         y: y(y1),
         width: barWidth,
-        height: height - inset,
+        height: height - (y0 ? cut : 0),
         color: models[j].color,
+        stacked: host
+          ? restack(
+              slot,
+              x(i) + spine + 1,
+              x.bandwidth - spine - 1,
+              y(base + y1),
+              height - (base || y0 ? cut : 0),
+            )
+          : {},
         tip: prefix + models[j].label + " · " + format(value),
       });
     });

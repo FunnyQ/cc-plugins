@@ -26,29 +26,28 @@
           <g
             v-for="mark in spend.markers"
             class="spend-marker"
+            :style="{ transform: 'translateX(' + mark.x + 'px)' }"
             pointer-events="none"
           >
             <rect
-              :x="mark.x - mark.width / 2"
+              :x="-mark.width / 2"
               :width="mark.width"
               y="3"
               :height="spend.trend.baseline - 3"
               rx="3"
             />
-            <g :transform="'translate(' + mark.x + ' 0)'">
-              <path
-                :transform="'scale(' + mark.direction + ' 1)'"
-                class="pencil"
-                d="M33-18Q7-22 0 0M-3-8 0 0 8-5"
-              />
-              <text
-                :x="39 * mark.direction"
-                :text-anchor="mark.direction > 0 ? 'start' : 'end'"
-                y="-14"
-              >
-                {{ mark.label }}
-              </text>
-            </g>
+            <path
+              :transform="'scale(' + mark.direction + ' 1)'"
+              class="pencil"
+              d="M33-18Q7-22 0 0M-3-8 0 0 8-5"
+            />
+            <text
+              :x="39 * mark.direction"
+              :text-anchor="mark.direction > 0 ? 'start' : 'end'"
+              y="-14"
+            >
+              {{ mark.label }}
+            </text>
           </g>
           <g v-for="tick in spend.trend.ticks">
             <line
@@ -62,22 +61,39 @@
               {{ tick.label }}
             </text>
           </g>
-          <rect
+          <g
             v-for="frame in spend.trend.frames"
             class="spend-frame"
-            :x="frame.x"
-            :y="frame.y"
-            :width="frame.width"
-            :height="frame.height"
-            rx="3"
-            pointer-events="none"
-          />
+            @pointerenter="spend.preview = frame.key"
+            @pointerleave="spend.preview = null"
+            :data-active="spend.preview === frame.key"
+            :data-muted="spend.isMuted(frame)"
+            :data-tip="frame.tip"
+          >
+            <rect
+              :x="frame.hit.x"
+              :y="frame.hit.y"
+              :width="frame.hit.width"
+              :height="frame.hit.height"
+              fill="transparent"
+            />
+            <rect
+              class="spend-tray"
+              :x="frame.x"
+              :y="frame.y"
+              :width="frame.width"
+              :height="frame.height"
+            />
+            <path :d="'M' + frame.x + ' ' + frame.y + 'h' + frame.width" />
+          </g>
           <rect
             v-for="bar in spend.trend.bars"
             class="spend-bar"
             @pointerenter="spend.preview = bar.key"
             @pointerleave="spend.preview = null"
             :data-muted="spend.isMuted(bar)"
+            :data-stacked="!!bar.host && spend.preview === bar.key"
+            :style="bar.stacked"
             :x="bar.x"
             :y="bar.y"
             :width="bar.width"
@@ -90,6 +106,8 @@
             v-for="mark in spend.trend.marks"
             class="spend-host"
             :data-muted="spend.isMuted(mark)"
+            :data-stacked="spend.preview === mark.key"
+            :style="mark.stacked"
             :x="mark.x"
             :y="mark.y"
             :width="mark.width"

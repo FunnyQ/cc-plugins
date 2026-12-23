@@ -428,11 +428,31 @@ svg.chart .spend-marker text {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.spend-frame {
-  fill: color-mix(in oklab, var(--ink) 18%, transparent);
+.spend-tray {
+  fill: color-mix(in oklab, var(--ink) 9%, transparent);
+}
+.spend-frame path {
+  stroke: var(--ink-2);
+  stroke-width: 1.5;
+}
+.spend-frame[data-active="true"] .spend-tray {
+  fill: color-mix(in oklab, var(--ink) 16%, transparent);
+}
+.spend-frame[data-active="true"] path {
+  stroke: var(--ink);
+  stroke-width: 2.5;
 }
 :is(.spend-bar, .spend-host)[data-muted="true"] {
   opacity: .32;
+}
+.spend-frame[data-muted="true"] {
+  opacity: 0.5;
+}
+:is(.spend-bar, .spend-host)[data-stacked="true"] {
+  x: var(--x, 0);
+  y: var(--y, 0);
+  width: var(--w, 0);
+  height: var(--h, 0);
 }
 .spend-peaks tr.highlighted {
   background: color-mix(in oklab, var(--caution) 17%, transparent);
@@ -441,7 +461,30 @@ svg.chart .spend-marker text {
   .spend-bar {
     transform-origin: center var(--baseline, 270px);
     animation: spend-rise .4s ease-out;
-    transition: opacity .14s;
+  }
+  .spend-bar,
+  .spend-host {
+    --settle: .26s cubic-bezier(.2, .8, .2, 1);
+    transition:
+      opacity 0.14s,
+      x var(--settle),
+      y var(--settle),
+      width var(--settle),
+      height var(--settle);
+  }
+  :is(.spend-bar, .spend-host)[data-stacked="true"] {
+    transition-delay: calc(var(--slot, 0) * 45ms);
+  }
+  .spend-frame,
+  .spend-frame :is(.spend-tray, path) {
+    transition:
+      opacity 0.14s,
+      fill 0.14s,
+      stroke 0.14s,
+      stroke-width 0.14s;
+  }
+  .spend-marker {
+    transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   @keyframes spend-rise {
     from { transform: scaleY(0); }

@@ -221,6 +221,7 @@ A window projected to reach 100% before reset turns `--warn`, on stale readings 
 A 22 × 48px paper clip marks a projected quota crossing and a small tilted stamp marks zero remaining quota.
 Pulse charts support pointer inspection and arrow keys. Distinguish reconstructed token-bucket estimates from the latest quota reading and forecast.
 Spend gives its trend chart the full width and draws it at one unit per pixel. The legend names every model with its period total, one row per family. A receipt holds the totals in the row below. Hover a series to isolate it, or select a peak time to keep its column marked while inspecting other bars.
+The host split sets each period's hosts side by side in a tray whose top line marks their sum. Hover a tray to slide its hosts into one stack that fills it, with each host's swatch standing beside its share.
 Respect reduced motion for the curve, columns and ink illustrations.
 A stale reading shows its age in the heading and the curve ends at the captured value.
 A rough rubber stamp rotates −7° for a budget overrun, newer rollup or failed request.
