@@ -1,5 +1,13 @@
 # Changelog
 
+## [monitor 9.3.1] - 2026-12-23
+
+_tracks tag `monitor-v9.3.1`_
+
+### Added
+
+- The Spend host split now shows the combined total of all hosts: a line at the top of each period's tray marks the sum, and the y-axis scales to it so you can compare it directly with the previous-period line. Hovering slides the host bars into a single stack that fills the tray.
+
 ## [monitor 9.3.0] - 2026-12-23
 
 _tracks tag `monitor-v9.3.0`_
