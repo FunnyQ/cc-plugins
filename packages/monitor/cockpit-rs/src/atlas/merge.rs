@@ -178,34 +178,35 @@ fn request_row(request: &HostRequest, tokens: Tokens) -> HourlyRow {
 
 fn attribute_requests(hosts: &[HostRows], owned: &mut BTreeMap<String, Vec<HourlyRow>>) {
     let marks = Marks::new(hosts);
-    let mut copies: BTreeMap<&str, BTreeMap<&str, &HostRequest>> = BTreeMap::new();
-    for host in hosts {
-        for request in &host.requests {
-            copies
-                .entry(request.key.as_str())
-                .or_default()
-                .insert(host.id.as_str(), request);
-        }
-    }
-    for by_host in copies.values() {
-        let Some((_, &base)) = by_host.first_key_value() else {
-            continue;
-        };
+    let mut copies: Vec<(&str, &str, &HostRequest)> = hosts
+        .iter()
+        .flat_map(|host| {
+            host.requests
+                .iter()
+                .rev()
+                .map(|request| (request.key.as_str(), host.id.as_str(), request))
+        })
+        .collect();
+    copies.sort_by_key(|&(key, host, _)| (key, host));
+    copies.dedup_by_key(|&mut (key, host, _)| (key, host));
+    for by_host in copies.chunk_by(|a, b| a.0 == b.0) {
+        let (_, only, base) = by_host[0];
         let owner = marks
             .owner(&base.session_key, base.ts_ms)
             .map(str::to_owned)
             .unwrap_or_else(|| match by_host.len() {
-                1 => by_host
-                    .keys()
-                    .next()
-                    .map(|id| id.to_string())
-                    .unwrap_or_default(),
-                _ => pseudo_host(by_host.keys().copied()),
+                1 => only.to_owned(),
+                _ => pseudo_host(by_host.iter().map(|&(_, host, _)| host)),
             });
-        let source = by_host.get(owner.as_str()).copied().unwrap_or(base);
+        let source = by_host
+            .iter()
+            .find(|&&(_, host, _)| host == owner)
+            .map_or(base, |&(_, _, request)| request);
         let tokens = by_host
-            .values()
-            .fold(Tokens::default(), |max, request| max.max(request.tokens));
+            .iter()
+            .fold(Tokens::default(), |max, (_, _, request)| {
+                max.max(request.tokens)
+            });
         owned
             .entry(owner)
             .or_default()
@@ -569,14 +570,12 @@ fn load_remote(id: &str) -> anyhow::Result<Remote> {
         rows: Vec::new(),
         threads: IndexMap::new(),
     };
-    let records = db
-        .prepare("SELECT thread_id, record FROM codex_threads ORDER BY thread_id")?
-        .query_map([], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    for (thread_id, record) in records {
-        let record = serde_json::from_str(&record)?;
+    let mut records =
+        db.prepare("SELECT thread_id, record FROM codex_threads ORDER BY thread_id")?;
+    let mut records = records.query([])?;
+    while let Some(row) = records.next()? {
+        let thread_id: String = row.get(0)?;
+        let record = serde_json::from_str(&row.get::<_, String>(1)?)?;
         let (row, thread) = codex::thread_from_record(&thread_id, &record);
         codex.rows.push(row);
         codex.threads.insert(thread_id, thread);

@@ -438,11 +438,10 @@ fn build_body(query: &ExportQuery, gzip: bool) -> anyhow::Result<Built> {
         prompts: export_prompts(claude::read_prompts(), &home),
         daily_activity: claude::read_daily_activity(),
     };
-    let json = serde_json::to_vec(&payload)?;
     Ok(Built::Body(if gzip {
-        static_files::gzip6(&json)?
+        static_files::gzip6_json(&payload)?
     } else {
-        json
+        serde_json::to_vec(&payload)?
     }))
 }
 

@@ -5,8 +5,11 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use axum::body::Bytes;
 use rusqlite::{Connection, OpenFlags, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use serde_json::value::RawValue;
 
 use super::claude::StatsCacheDailyActivity;
 use super::codex;
@@ -96,7 +99,7 @@ pub enum Outcome {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Export {
+struct Export<'a> {
     host: String,
     name: String,
     generation: String,
@@ -104,11 +107,12 @@ struct Export {
     full: bool,
     requests: Vec<ExportRequest>,
     marks: Vec<ExportMark>,
-    codex_threads: Vec<ExportThread>,
+    #[serde(borrow)]
+    codex_threads: Vec<ExportThread<'a>>,
     opencode_hourly: Vec<ExportOpenCodeHour>,
     opencode_projects: Vec<ExportOpenCodeProject>,
     legacy: Vec<ExportLegacy>,
-    rate_limits: Option<serde_json::Value>,
+    rate_limits: Option<Value>,
     ledger: Option<Vec<InternalLedgerRow>>,
     #[serde(default)]
     prompts: Vec<ExportPrompts>,
@@ -118,9 +122,10 @@ struct Export {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ExportThread {
+struct ExportThread<'a> {
     id: String,
-    record: serde_json::Value,
+    #[serde(borrow)]
+    record: &'a RawValue,
     input: i64,
     cached_input: i64,
     output: i64,
@@ -203,7 +208,7 @@ pub async fn refresh_now(ctx: &Ctx) -> RefreshReport {
     report
 }
 
-type Pull = tokio::task::JoinHandle<(Option<Cursor>, Result<Vec<u8>, String>)>;
+type Pull = tokio::task::JoinHandle<(Option<Cursor>, Result<Bytes, String>)>;
 
 fn spawn_pulls(state: &State, due: &[Remote]) -> Vec<Pull> {
     if due.is_empty() {
@@ -248,7 +253,7 @@ async fn fetch(
     client: &reqwest::Client,
     remote: &Remote,
     sent: Option<&Cursor>,
-) -> Result<Vec<u8>, String> {
+) -> Result<Bytes, String> {
     let url = &remote.url;
     let mut request = client
         .get(format!("{url}/api/export"))
@@ -275,7 +280,6 @@ async fn fetch(
     response
         .bytes()
         .await
-        .map(|body| body.to_vec())
         .map_err(|error| format!("cannot read the export from {url}: {}", error.without_url()))
 }
 
@@ -305,12 +309,15 @@ fn import(url: &str, body: &[u8], sent: Option<&Cursor>, state: &State, now: i64
 }
 
 fn record_matches_columns(thread: &ExportThread) -> bool {
-    let usage = codex::thread_from_record(&thread.id, &thread.record)
+    let Ok(record) = serde_json::from_str::<Value>(thread.record.get()) else {
+        return false;
+    };
+    let usage = codex::thread_from_record(&thread.id, &record)
         .1
         .session
         .and_then(|summary| summary.token_usage)
         .unwrap_or_default();
-    thread.record.is_object()
+    record.is_object()
         && [
             usage.input_tokens,
             usage.cached_input_tokens,
@@ -469,7 +476,7 @@ fn insert_rows(tx: &rusqlite::Transaction, export: &Export) -> rusqlite::Result<
     for t in &export.codex_threads {
         thread.execute(params![
             t.id,
-            t.record.to_string(),
+            t.record.get(),
             t.input,
             t.cached_input,
             t.output,

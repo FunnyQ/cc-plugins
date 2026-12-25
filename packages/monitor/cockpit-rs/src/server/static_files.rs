@@ -3,7 +3,8 @@ use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use flate2::{Compression, write::GzEncoder};
-use std::io::Write;
+use serde::Serialize;
+use std::io::{BufWriter, IntoInnerError, Write};
 use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -158,6 +159,15 @@ pub(crate) fn gzip6(bytes: &[u8]) -> std::io::Result<Vec<u8>> {
     let mut encoder = GzEncoder::new(Vec::new(), Compression::new(6));
     encoder.write_all(bytes)?;
     encoder.finish()
+}
+
+pub(crate) fn gzip6_json(value: &impl Serialize) -> anyhow::Result<Vec<u8>> {
+    let mut encoder = BufWriter::new(GzEncoder::new(Vec::new(), Compression::new(6)));
+    serde_json::to_writer(&mut encoder, value)?;
+    Ok(encoder
+        .into_inner()
+        .map_err(IntoInnerError::into_error)?
+        .finish()?)
 }
 
 #[cfg(test)]
