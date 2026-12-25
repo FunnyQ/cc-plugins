@@ -8,12 +8,14 @@ use std::time::Duration;
 use rusqlite::{Connection, OpenFlags, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 
+use super::claude::StatsCacheDailyActivity;
 use super::codex;
 use super::export::{
-    ExportLegacy, ExportMark, ExportOpenCodeHour, ExportOpenCodeProject, ExportRequest,
+    ExportLegacy, ExportMark, ExportOpenCodeHour, ExportOpenCodeProject, ExportPrompts,
+    ExportRequest,
 };
 use super::host::{self, Config, Remote};
-use super::model::Ctx;
+use super::model::{Ctx, InternalLedgerRow};
 use super::paths::{host_db_path, hosts_dir};
 use super::rollup_db::open_sqlite_file;
 
@@ -22,13 +24,16 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const TOTAL_TIMEOUT: Duration = Duration::from_secs(60);
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
-const TABLES: [&str; 7] = [
+const TABLES: [&str; 10] = [
     "usage_requests",
     "session_origin",
     "codex_threads",
     "opencode_hourly",
     "opencode_projects",
     "legacy",
+    "ledger",
+    "prompts",
+    "daily_activity",
     "meta",
 ];
 
@@ -55,6 +60,10 @@ CREATE TABLE IF NOT EXISTS legacy (hour_ms INTEGER NOT NULL, project TEXT NOT NU
   input_tokens INTEGER NOT NULL, output_tokens INTEGER NOT NULL, cache_read INTEGER NOT NULL,
   cache_creation INTEGER NOT NULL, reasoning INTEGER NOT NULL, message_count INTEGER NOT NULL,
   PRIMARY KEY (hour_ms, project, model));
+CREATE TABLE IF NOT EXISTS ledger (id TEXT PRIMARY KEY, record TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS prompts (session_id TEXT NOT NULL, project TEXT NOT NULL, ts_ms INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS daily_activity (date TEXT PRIMARY KEY, message_count INTEGER NOT NULL,
+  session_count INTEGER NOT NULL, tool_call_count INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 ";
 
@@ -100,6 +109,11 @@ struct Export {
     opencode_projects: Vec<ExportOpenCodeProject>,
     legacy: Vec<ExportLegacy>,
     rate_limits: Option<serde_json::Value>,
+    ledger: Option<Vec<InternalLedgerRow>>,
+    #[serde(default)]
+    prompts: Vec<ExportPrompts>,
+    #[serde(default)]
+    daily_activity: Vec<StatsCacheDailyActivity>,
 }
 
 #[derive(Deserialize)]
@@ -365,6 +379,8 @@ fn write_host_db(
     {
         return Ok(false);
     }
+    // An older version's host DB lacks the newer tables, and a delta never recreates the file.
+    tx.execute_batch(SCHEMA)?;
     insert_rows(&tx, export)?;
     for (key, value) in [
         ("host_id", export.host.clone()),
@@ -385,6 +401,14 @@ fn write_host_db(
         )?,
         None => tx.execute("DELETE FROM meta WHERE key = 'rate_limits'", [])?,
     };
+    if export.ledger.is_some() {
+        tx.execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES ('shares_ledger', '1')",
+            [],
+        )?;
+    } else {
+        tx.execute("DELETE FROM meta WHERE key = 'shares_ledger'", [])?;
+    }
     tx.commit()?;
     if let Some(old) = replaced {
         retire(old, now)?;
@@ -427,6 +451,9 @@ fn insert_rows(tx: &rusqlite::Transaction, export: &Export) -> rusqlite::Result<
         "opencode_hourly",
         "opencode_projects",
         "legacy",
+        "ledger",
+        "prompts",
+        "daily_activity",
     ] {
         tx.execute(&format!("DELETE FROM {table}"), [])?;
     }
@@ -494,6 +521,29 @@ fn insert_rows(tx: &rusqlite::Transaction, export: &Export) -> rusqlite::Result<
             l.cache_creation,
             l.reasoning,
             l.messages
+        ])?;
+    }
+    let mut ledger = tx.prepare("INSERT OR REPLACE INTO ledger (id, record) VALUES (?1, ?2)")?;
+    for row in export.ledger.iter().flatten() {
+        ledger.execute(params![row.id, serde_json::json!(row).to_string()])?;
+    }
+    let mut prompt =
+        tx.prepare("INSERT INTO prompts (session_id, project, ts_ms) VALUES (?1, ?2, ?3)")?;
+    for p in &export.prompts {
+        for ts in &p.ts {
+            prompt.execute(params![p.session, p.project, ts])?;
+        }
+    }
+    let mut day = tx.prepare(
+        "INSERT OR REPLACE INTO daily_activity (date, message_count, session_count, tool_call_count)
+         VALUES (?1, ?2, ?3, ?4)",
+    )?;
+    for d in &export.daily_activity {
+        day.execute(params![
+            d.date,
+            d.message_count,
+            d.session_count,
+            d.tool_call_count
         ])?;
     }
     Ok(())
@@ -793,7 +843,12 @@ mod tests {
             "opencodeProjects": [{"project": "~/oc", "model": "opencode:m", "input": 1, "output": 2,
                                   "cacheRead": 3, "cacheCreation": 4, "reasoning": 5}],
             "legacy": [{"hour": 3600000, "project": "~/old", "model": "claude:m", "input": 1,
-                        "output": 2, "cacheRead": 3, "cacheCreation": 4, "reasoning": 5, "messages": 6}]
+                        "output": 2, "cacheRead": 3, "cacheCreation": 4, "reasoning": 5, "messages": 6}],
+            "ledger": [{"id": "claude:s1", "provider": "claude", "timestampMs": 9, "date": "1970-01-01",
+                        "projectPath": "~/p", "projectName": "p", "model": "claude:m", "interactions": 2,
+                        "toolCalls": 3, "tokens": 4, "costBasis": "usage", "usageByModel": {}}],
+            "prompts": [{"session": "s1", "project": "~/p", "ts": [7, 8]}],
+            "dailyActivity": [{"date": "1970-01-01", "messageCount": 1, "sessionCount": 2, "toolCallCount": 3}]
         })
     }
 
@@ -973,6 +1028,45 @@ mod tests {
                 last_error: None,
             }
         );
+    }
+
+    #[test]
+    fn a_delta_adds_the_activity_tables_an_older_version_never_wrote() {
+        let (_env, rt, server) = setup();
+        let strip = |mut payload: Value| {
+            for key in ["ledger", "prompts", "dailyActivity"] {
+                payload.as_object_mut().unwrap().remove(key);
+            }
+            payload
+        };
+        let shares = || {
+            let conn = Connection::open(host_db_path(X)).unwrap();
+            super::super::rollup_db::get_meta(&conn, "shares_ledger").unwrap()
+        };
+        server.export(&strip(first_export(X)));
+        pull(&rt, T0);
+        assert_eq!(shares(), None);
+        Connection::open(host_db_path(X))
+            .unwrap()
+            .execute_batch("DROP TABLE ledger; DROP TABLE prompts; DROP TABLE daily_activity;")
+            .unwrap();
+
+        server.export(&export(X, false, 3, vec![]));
+        pull(&rt, T0 + PULL_INTERVAL_MS);
+        assert_eq!(shares().as_deref(), Some("1"));
+        assert_eq!(rows(X, "ledger").len(), 1);
+        assert_eq!(
+            rows(X, "prompts"),
+            [
+                "Text(\"s1\")|Text(\"~/p\")|Integer(7)",
+                "Text(\"s1\")|Text(\"~/p\")|Integer(8)"
+            ]
+        );
+
+        server.export(&strip(export(X, false, 4, vec![])));
+        pull(&rt, T0 + 2 * PULL_INTERVAL_MS);
+        assert_eq!(shares(), None);
+        assert!(rows(X, "ledger").is_empty());
     }
 
     #[test]

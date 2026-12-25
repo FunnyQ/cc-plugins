@@ -1,6 +1,7 @@
+use super::claude::StatsCacheDailyActivity;
 use super::codex::{self, CodexTokenUsage, Thread};
 use super::host::{self, Config};
-use super::model::{Ctx, ProviderUsage, now_ms};
+use super::model::{Ctx, InternalLedgerRow, ProviderUsage, ledger_project_name, now_ms};
 use super::rollup_db::{self, HourlyRow, REQUESTS_BACKFILL_PENDING, get_meta, open_rollup_db};
 use super::{claude, opencode, paths};
 use crate::process_alive;
@@ -99,6 +100,13 @@ pub(super) struct ExportOpenCodeProject {
     pub(super) reasoning: i64,
 }
 
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub(super) struct ExportPrompts {
+    pub(super) session: String,
+    pub(super) project: String,
+    pub(super) ts: Vec<i64>,
+}
+
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct EventRecord<'a> {
@@ -157,6 +165,9 @@ struct ExportPayload<'a> {
     opencode_projects: Vec<ExportOpenCodeProject>,
     legacy: Vec<ExportLegacy>,
     rate_limits: Option<serde_json::Value>,
+    ledger: Vec<InternalLedgerRow>,
+    prompts: Vec<ExportPrompts>,
+    daily_activity: Vec<StatsCacheDailyActivity>,
 }
 
 struct RollupPart {
@@ -354,6 +365,38 @@ fn opencode_rows(
     (hourly, projects)
 }
 
+fn export_ledger(
+    rows: impl IntoIterator<Item = InternalLedgerRow>,
+    home: &str,
+) -> Vec<InternalLedgerRow> {
+    rows.into_iter()
+        .map(|mut row| {
+            row.project_path = host::home_relative(&row.project_path, home);
+            row.project_name = ledger_project_name(&row.project_path);
+            row
+        })
+        .collect()
+}
+
+fn export_prompts(prompts: Vec<claude::Prompt>, home: &str) -> Vec<ExportPrompts> {
+    let mut grouped: IndexMap<(String, String), Vec<i64>> = IndexMap::new();
+    for prompt in prompts {
+        let project = host::home_relative(&prompt.project, home);
+        grouped
+            .entry((prompt.session, project))
+            .or_default()
+            .push(prompt.ts_ms);
+    }
+    grouped
+        .into_iter()
+        .map(|((session, project), ts)| ExportPrompts {
+            session,
+            project,
+            ts,
+        })
+        .collect()
+}
+
 enum Built {
     BackfillPending,
     Body(Vec<u8>),
@@ -369,9 +412,13 @@ fn build_body(ctx: &Ctx, query: &ExportQuery, gzip: bool) -> anyhow::Result<Buil
     let home = super::merge::local_home();
     let rollup = rollup_part(&conn, query, &host_id, &home)?;
     let (_, threads, _) = codex::load_threads(Some(&mut conn), now_ms());
-    let (opencode_hourly, opencode_projects) = opencode::load(ctx)
-        .map(|source| opencode_rows(&source.usage, &home))
+    let (opencode_usage, opencode_ledger) = opencode::load(ctx)
+        .map(|source| (source.usage, source.ledger))
         .unwrap_or_default();
+    let (opencode_hourly, opencode_projects) = opencode_rows(&opencode_usage, &home);
+    let ledger = claude::read_rollup_ledger(&conn)?
+        .into_iter()
+        .chain(opencode_ledger);
     let payload = ExportPayload {
         version: 1,
         host: &host_id,
@@ -387,6 +434,9 @@ fn build_body(ctx: &Ctx, query: &ExportQuery, gzip: bool) -> anyhow::Result<Buil
         opencode_projects,
         legacy: rollup.legacy,
         rate_limits: claude::exportable_rate_limits(),
+        ledger: export_ledger(ledger, &home),
+        prompts: export_prompts(claude::read_prompts(), &home),
+        daily_activity: claude::read_daily_activity(),
     };
     let json = serde_json::to_vec(&payload)?;
     Ok(Built::Body(if gzip {

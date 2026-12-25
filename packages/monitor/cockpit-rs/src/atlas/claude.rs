@@ -114,24 +114,57 @@ fn parse_stats_cache() -> anyhow::Result<StatsCache> {
         .ok_or_else(|| anyhow::anyhow!("Missing or unreadable: {}", path.display()))
 }
 
-fn parse_history(now: i64) -> History {
-    let mut history = History::default();
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Prompt {
+    pub session: String,
+    pub ts_ms: i64,
+    pub project: String,
+}
+
+pub(super) fn read_prompts() -> Vec<Prompt> {
     let path = paths::history();
     if !path.exists() {
-        return history;
+        return Vec::new();
     }
+    jsonl::read_jsonl_lines(&path, Default::default())
+        .into_iter()
+        .filter_map(|line| serde_json::from_str::<Value>(&line).ok())
+        .map(|entry| {
+            let text = |key: &str| {
+                entry
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned()
+            };
+            Prompt {
+                session: text("sessionId"),
+                ts_ms: entry
+                    .get("timestamp")
+                    .and_then(|v| v.as_i64().or_else(|| v.as_f64().map(|f| f as i64)))
+                    .unwrap_or(0),
+                project: text("project"),
+            }
+        })
+        .collect()
+}
+
+pub(super) fn read_daily_activity() -> Vec<StatsCacheDailyActivity> {
+    parse_stats_cache()
+        .ok()
+        .and_then(|cache| cache.daily_activity)
+        .unwrap_or_default()
+}
+
+fn parse_history(now: i64) -> History {
+    history_from(&read_prompts(), now)
+}
+
+pub(crate) fn history_from(prompts: &[Prompt], now: i64) -> History {
+    let mut history = History::default();
     let tz = TimeZone::system();
-    for line in jsonl::read_jsonl_lines(&path, Default::default()) {
-        if line.trim().is_empty() {
-            continue;
-        }
-        let Ok(entry) = serde_json::from_str::<Value>(&line) else {
-            continue;
-        };
-        let ts = entry
-            .get("timestamp")
-            .and_then(|v| v.as_i64().or_else(|| v.as_f64().map(|f| f as i64)))
-            .unwrap_or(0);
+    for prompt in prompts {
+        let ts = prompt.ts_ms;
         if ts != 0
             && let Ok(stamp) = Timestamp::from_millisecond(ts)
         {
@@ -142,22 +175,15 @@ fn parse_history(now: i64) -> History {
             let date = fmt_date(ts);
             let daily = history.daily_history.entry(date.clone()).or_default();
             daily.message_count += 1;
-            if let Some(session_id) = entry
-                .get("sessionId")
-                .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
-            {
-                daily.session_ids.insert(session_id.to_owned());
+            if !prompt.session.is_empty() {
+                daily.session_ids.insert(prompt.session.clone());
             }
             history.daily_hour_counts.entry(date).or_insert([0; 24])[hour] += 1;
         }
-        let Some(project) = entry
-            .get("project")
-            .and_then(Value::as_str)
-            .filter(|p| !p.is_empty())
-        else {
+        let project = &prompt.project;
+        if project.is_empty() {
             continue;
-        };
+        }
         match history.by_project.get_mut(project) {
             Some(cur) => {
                 cur.message_count += 1;
@@ -229,7 +255,15 @@ pub(crate) fn aggregate_hourly_rows<'a>(
     out
 }
 
-fn read_rollup_ledger(db: &Connection) -> rusqlite::Result<Vec<InternalLedgerRow>> {
+pub(crate) fn ledger_model(usage_by_model: &IndexMap<String, ModelUsage>) -> Option<String> {
+    match usage_by_model.len() {
+        0 => None,
+        1 => usage_by_model.keys().next().cloned(),
+        _ => Some("mixed".into()),
+    }
+}
+
+pub(super) fn read_rollup_ledger(db: &Connection) -> rusqlite::Result<Vec<InternalLedgerRow>> {
     let mut by_session: IndexMap<String, InternalLedgerRow> = IndexMap::new();
     for r in rollup_db::all_ledger_rows(db)? {
         let row = by_session
@@ -279,15 +313,8 @@ fn read_rollup_ledger(db: &Connection) -> rusqlite::Result<Vec<InternalLedgerRow
     Ok(by_session
         .into_values()
         .map(|mut row| {
-            if row.usage_by_model.len() == 1 {
-                row.model = row
-                    .usage_by_model
-                    .keys()
-                    .next()
-                    .cloned()
-                    .unwrap_or_default();
-            } else if row.usage_by_model.len() > 1 {
-                row.model = "mixed".into();
+            if let Some(model) = ledger_model(&row.usage_by_model) {
+                row.model = model;
             }
             row
         })

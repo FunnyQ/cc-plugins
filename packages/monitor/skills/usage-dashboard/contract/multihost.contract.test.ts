@@ -278,6 +278,7 @@ describe("/api/stats with an imported host", () => {
     const [local, remote, pseudo] = body.hosts;
     expect(local).toMatchObject({
       local: true,
+      sharesLedger: true,
       lastSuccessMs: null,
       error: null,
     });
@@ -286,6 +287,7 @@ describe("/api/stats with an imported host", () => {
       id: REMOTE_ID,
       name: REMOTE_NAME,
       local: false,
+      sharesLedger: false,
       lastSuccessMs: LAST_SUCCESS_MS,
       error: LAST_ERROR,
     });
@@ -293,6 +295,7 @@ describe("/api/stats with an imported host", () => {
       id: PSEUDO_ID,
       name: `Unattributed (${REMOTE_NAME}, ${local.name})`,
       local: false,
+      sharesLedger: false,
       lastSuccessMs: null,
       error: null,
     });

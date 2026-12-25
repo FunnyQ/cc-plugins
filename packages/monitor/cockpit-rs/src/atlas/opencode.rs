@@ -48,6 +48,51 @@ pub struct OpenCodeDailyActivity {
     pub tool_call_count: i64,
 }
 
+impl OpenCodeSource {
+    pub(super) fn add_activity(&mut self, row: &InternalLedgerRow, first_seen: i64) {
+        self.total_sessions += 1;
+        self.total_interactions += row.interactions;
+        self.total_tool_calls += row.tool_calls;
+        let date = fmt_date(row.timestamp_ms);
+        let daily = self.daily_activity.entry(date.clone()).or_default();
+        daily.session_count += 1;
+        daily.interaction_count += row.interactions;
+        daily.tool_call_count += row.tool_calls;
+        if let Ok(ts) = Timestamp::from_millisecond(row.timestamp_ms) {
+            let local = ts.to_zoned(TimeZone::system());
+            let hour = local.hour() as usize;
+            let day = local.weekday().to_sunday_zero_offset() as usize;
+            self.week_hour_matrix[day][hour] += row.interactions;
+            self.daily_hour_counts.entry(date).or_insert([0; 24])[hour] += row.interactions;
+        }
+        if row.project_path.is_empty() {
+            return;
+        }
+        match self.project_activity.get_mut(&row.project_path) {
+            Some(current) => {
+                current.session_count += 1;
+                current.interaction_count += row.interactions;
+                current.tool_call_count += row.tool_calls;
+                current.first_seen = current.first_seen.min(first_seen);
+                current.last_seen = current.last_seen.max(row.timestamp_ms);
+            }
+            None => {
+                self.project_activity.insert(
+                    row.project_path.clone(),
+                    OpenCodeProjectActivity {
+                        session_count: 1,
+                        interaction_count: row.interactions,
+                        tool_call_count: row.tool_calls,
+                        first_seen,
+                        last_seen: row.timestamp_ms,
+                        path: row.project_path.clone(),
+                    },
+                );
+            }
+        }
+    }
+}
+
 fn open_code_timestamp_ms(value: f64) -> i64 {
     if !value.is_finite() || value <= 0.0 {
         return 0;
@@ -445,14 +490,21 @@ pub fn load(_ctx: &Ctx) -> anyhow::Result<OpenCodeSource> {
         }
     }
 
-    let mut project_activity: IndexMap<String, OpenCodeProjectActivity> = IndexMap::new();
-    let mut daily_activity: IndexMap<String, OpenCodeDailyActivity> = IndexMap::new();
-    let mut week_hour_matrix = [[0i64; 24]; 7];
-    let mut daily_hour_counts: IndexMap<String, [i64; 24]> = IndexMap::new();
-    let mut total_interactions = 0;
-    let mut total_tool_calls = 0;
-    let mut ledger = Vec::new();
-    let tz = TimeZone::system();
+    let mut source = OpenCodeSource {
+        usage: ingest.usage,
+        project_activity: IndexMap::new(),
+        daily_activity: IndexMap::new(),
+        week_hour_matrix: [[0; 24]; 7],
+        daily_hour_counts: IndexMap::new(),
+        total_sessions: 0,
+        total_interactions: 0,
+        total_tool_calls: 0,
+        ledger: Vec::new(),
+        open_code_session_file_count: session_files.len(),
+        open_code_message_file_count: message_files.len(),
+        open_code_session_row_count: session_rows,
+        open_code_message_row_count: message_rows,
+    };
     for state in ingest.ledger_by_session.into_values() {
         let row = state.row;
         if row.timestamp_ms <= 0
@@ -460,62 +512,10 @@ pub fn load(_ctx: &Ctx) -> anyhow::Result<OpenCodeSource> {
         {
             continue;
         }
-        total_interactions += row.interactions;
-        total_tool_calls += row.tool_calls;
-        let date = fmt_date(row.timestamp_ms);
-        let daily = daily_activity.entry(date.clone()).or_default();
-        daily.session_count += 1;
-        daily.interaction_count += row.interactions;
-        daily.tool_call_count += row.tool_calls;
-        if let Ok(ts) = Timestamp::from_millisecond(row.timestamp_ms) {
-            let local = ts.to_zoned(tz.clone());
-            let hour = local.hour() as usize;
-            let day = local.weekday().to_sunday_zero_offset() as usize;
-            week_hour_matrix[day][hour] += row.interactions;
-            daily_hour_counts.entry(date).or_insert([0; 24])[hour] += row.interactions;
-        }
-        if !row.project_path.is_empty() {
-            match project_activity.get_mut(&row.project_path) {
-                Some(current) => {
-                    current.session_count += 1;
-                    current.interaction_count += row.interactions;
-                    current.tool_call_count += row.tool_calls;
-                    current.first_seen = current.first_seen.min(state.project_first_seen);
-                    current.last_seen = current.last_seen.max(row.timestamp_ms);
-                }
-                None => {
-                    project_activity.insert(
-                        row.project_path.clone(),
-                        OpenCodeProjectActivity {
-                            session_count: 1,
-                            interaction_count: row.interactions,
-                            tool_call_count: row.tool_calls,
-                            first_seen: state.project_first_seen,
-                            last_seen: row.timestamp_ms,
-                            path: row.project_path.clone(),
-                        },
-                    );
-                }
-            }
-        }
-        ledger.push(row);
+        source.add_activity(&row, state.project_first_seen);
+        source.ledger.push(row);
     }
-
-    Ok(OpenCodeSource {
-        usage: ingest.usage,
-        project_activity,
-        daily_activity,
-        week_hour_matrix,
-        daily_hour_counts,
-        total_sessions: ledger.len() as i64,
-        total_interactions,
-        total_tool_calls,
-        ledger,
-        open_code_session_file_count: session_files.len(),
-        open_code_message_file_count: message_files.len(),
-        open_code_session_row_count: session_rows,
-        open_code_message_row_count: message_rows,
-    })
+    Ok(source)
 }
 
 pub fn source_json(src: &OpenCodeSource) -> serde_json::Value {

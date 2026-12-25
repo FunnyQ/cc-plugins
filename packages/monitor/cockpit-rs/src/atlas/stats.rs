@@ -1,8 +1,8 @@
 use super::claude::{
-    ClaudeSource, History, HistoryDay, NewerRollupSchema, StatsCache, StatsCacheDailyActivity,
+    ClaudeSource, HistoryDay, NewerRollupSchema, StatsCache, StatsCacheDailyActivity,
 };
 use super::codex::CodexSource;
-use super::merge::{self, HostUsage};
+use super::merge::{self, HostActivity, HostUsage};
 use super::model::{
     Ctx, HourlyUsageBucket, InternalLedgerRow, LedgerCostBasis, ModelUsage, Provider,
     ProviderUsage, UsageLimits, add_hourly_usage, display_path, fmt_date, iso_ms, model_key,
@@ -16,7 +16,7 @@ use indexmap::{IndexMap, IndexSet};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, SystemTime};
@@ -72,6 +72,7 @@ struct Loaded {
     usage_limits: UsageLimits,
     data_health: DataHealth,
     projects_from_usage: bool,
+    ledger_hosts: Option<HashMap<String, Vec<String>>>,
 }
 
 fn load_sources(ctx: &Ctx) -> anyhow::Result<Loaded> {
@@ -120,6 +121,7 @@ fn loaded(
         usage_limits,
         data_health,
         projects_from_usage: false,
+        ledger_hosts: None,
     }
 }
 
@@ -129,6 +131,7 @@ struct HostEntry {
     id: String,
     name: String,
     local: bool,
+    shares_ledger: bool,
     last_success_ms: Option<i64>,
     error: Option<String>,
 }
@@ -143,6 +146,7 @@ fn host_entries(hosts: &[HostUsage]) -> Vec<HostEntry> {
                 id: host.id.clone(),
                 name: host.name.clone(),
                 local: host.local,
+                shares_ledger: host.activity.is_some(),
                 last_success_ms: synced.and_then(|s| s.last_success_ms),
                 error: synced.and_then(|s| s.last_error.clone()),
             }
@@ -218,7 +222,18 @@ fn build_merged(
 ) -> anyhow::Result<Value> {
     let local_id = host::host_id()?;
     let mut claude = claude::load(ctx)?;
-    let merged = merge::merge_hosts(ctx, &local_id)?;
+    let mut merged = merge::merge_hosts(ctx, &local_id)?;
+    let mut local_ledger = std::mem::take(&mut claude.ledger);
+    local_ledger.append(&mut merged.local_codex_as_loaded.ledger);
+    local_ledger.append(&mut merged.local_opencode_without_usage.ledger);
+    let local_activity = HostActivity {
+        ledger: local_ledger,
+        prompts: claude::read_prompts(),
+        daily: claude.stats_cache.daily_activity.take().unwrap_or_default(),
+    };
+    if let Some(local) = merged.hosts.iter_mut().find(|candidate| candidate.local) {
+        local.activity = Some(local_activity);
+    }
     let selected: Vec<&HostUsage> = merged
         .hosts
         .iter()
@@ -234,19 +249,19 @@ fn build_merged(
         merge::add_usage(&mut claude.usage, &candidate.claude);
     }
     if with_local {
-        merge::rekey_history(&mut claude.history);
         claude.stats_cache.model_usage = None;
         claude.stats_cache.daily_model_tokens = None;
     } else {
-        claude.history = History::default();
         claude.stats_cache = StatsCache {
             version: claude.stats_cache.version,
             last_computed_date: claude.stats_cache.last_computed_date.take(),
             ..StatsCache::default()
         };
     }
+    claude.history = claude::history_from(&merge::merge_prompts(&selected), ctx.now_ms);
+    claude.stats_cache.daily_activity = Some(merged_daily_activity(&selected, ctx.now_ms));
 
-    let codex = merge::selected_codex(&selected, merged.local_codex_as_loaded);
+    let mut codex = merge::selected_codex(&selected, merged.local_codex_as_loaded);
 
     let mut opencode = merged.local_opencode_without_usage;
     if !with_local {
@@ -262,6 +277,20 @@ fn build_merged(
         merge::add_usage(&mut opencode.usage, &candidate.opencode);
     }
 
+    let (ledger, holders) = merge::merge_ledgers(&selected, &merged.shared_sessions);
+    for row in ledger {
+        match row.provider {
+            Provider::Claude => claude.ledger.push(row),
+            Provider::Codex => codex.ledger.push(row),
+            Provider::Opencode => {
+                if !holders[&row.id].contains(&local_id) {
+                    opencode.add_activity(&row, row.timestamp_ms);
+                }
+                opencode.ledger.push(row);
+            }
+        }
+    }
+
     let mut loaded = loaded(
         claude,
         codex,
@@ -271,6 +300,7 @@ fn build_merged(
         claude::read_usage_limits(ctx),
     );
     loaded.projects_from_usage = true;
+    loaded.ledger_hosts = Some(holders);
     let mut payload = assemble(loaded, pricing_load, codex_usage_limits);
     payload["hosts"] = serde_json::to_value(host_entries(&merged.hosts))?;
     let hosts = &merged.hosts;
@@ -651,9 +681,15 @@ struct LedgerRow {
     cost_usd: Option<f64>,
     cost_basis: LedgerCostBasis,
     usage_by_model: IndexMap<String, SerializedModelUsage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hosts: Option<Vec<String>>,
 }
 
-fn serialize_ledger_rows(rows: Vec<InternalLedgerRow>, table: &PricingTable) -> Vec<LedgerRow> {
+fn serialize_ledger_rows(
+    rows: Vec<InternalLedgerRow>,
+    table: &PricingTable,
+    hosts: Option<&HashMap<String, Vec<String>>>,
+) -> Vec<LedgerRow> {
     let mut out: Vec<LedgerRow> = rows
         .into_iter()
         .map(|row| {
@@ -666,6 +702,7 @@ fn serialize_ledger_rows(rows: Vec<InternalLedgerRow>, table: &PricingTable) -> 
                         .fold(0.0, |sum, usage| sum + usage.cost_usd)
                 });
             LedgerRow {
+                hosts: hosts.and_then(|hosts| hosts.get(&row.id)).cloned(),
                 usage_by_model,
                 id: row.id,
                 provider: row.provider,
@@ -732,6 +769,55 @@ struct ProjectCosts {
     project_cost: IndexMap<String, f64>,
     claude_project_cost: IndexMap<String, f64>,
     codex_project_cost: IndexMap<String, f64>,
+}
+
+fn merged_daily_activity(selected: &[&HostUsage], now_ms: i64) -> Vec<StatsCacheDailyActivity> {
+    let mut groups: BTreeMap<usize, BTreeMap<String, DayActivity>> = BTreeMap::new();
+    let mut members: BTreeMap<usize, Vec<&HostUsage>> = BTreeMap::new();
+    let mut raise = |sync_group: usize, by_date: Vec<(String, DayActivity)>| {
+        let group = groups.entry(sync_group).or_default();
+        for (date, day) in by_date {
+            group
+                .entry(date)
+                .and_modify(|current| {
+                    current.message_count = current.message_count.max(day.message_count);
+                    current.session_count = current.session_count.max(day.session_count);
+                    current.tool_call_count = current.tool_call_count.max(day.tool_call_count);
+                })
+                .or_insert(day);
+        }
+    };
+    for host in selected {
+        let Some(activity) = &host.activity else {
+            continue;
+        };
+        let history = claude::history_from(&activity.prompts, now_ms);
+        let last_cached = activity.daily.iter().map(|d| d.date.as_str()).max();
+        let (by_date, _) =
+            merge_daily_activity(&activity.daily, &history.daily_history, last_cached);
+        raise(host.sync_group, by_date.into_iter().collect());
+        members.entry(host.sync_group).or_default().push(host);
+    }
+    for (sync_group, hosts) in members {
+        let history = claude::history_from(&merge::merge_prompts(&hosts), now_ms);
+        let (by_date, _) = merge_daily_activity(&[], &history.daily_history, None);
+        raise(sync_group, by_date.into_iter().collect());
+    }
+    let mut totals: BTreeMap<String, StatsCacheDailyActivity> = BTreeMap::new();
+    for (date, day) in groups.into_values().flatten() {
+        let total = totals
+            .entry(date.clone())
+            .or_insert_with(|| StatsCacheDailyActivity {
+                date,
+                message_count: 0,
+                session_count: 0,
+                tool_call_count: 0,
+            });
+        total.message_count += day.message_count;
+        total.session_count += day.session_count;
+        total.tool_call_count += day.tool_call_count;
+    }
+    totals.into_values().collect()
 }
 
 fn aggregate_project_costs(
@@ -1286,6 +1372,7 @@ fn assemble(loaded: Loaded, pricing_load: &PricingLoad, codex_usage_limits: Usag
             .cloned()
             .collect(),
         table,
+        loaded.ledger_hosts.as_ref(),
     );
     let mut hourly_usage = IndexMap::new();
     for source in [
@@ -1639,6 +1726,38 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_synced_group_counts_the_prompts_each_host_alone_holds() {
+        let ts = 1_798_000_000_000;
+        let host = |id: &str, local, sync_group, prompts: &[(&str, i64)]| HostUsage {
+            id: id.into(),
+            name: id.into(),
+            local,
+            sync_group,
+            activity: Some(HostActivity {
+                prompts: prompts
+                    .iter()
+                    .map(|(session, offset)| claude::Prompt {
+                        session: (*session).into(),
+                        ts_ms: ts + offset,
+                        project: "~/p".into(),
+                    })
+                    .collect(),
+                ..HostActivity::default()
+            }),
+            claude: ProviderUsage::default(),
+            codex: codex::source_from_threads(&[], 0),
+            codex_threads: Default::default(),
+            opencode: ProviderUsage::default(),
+        };
+        let a = host("a", true, 0, &[("both", 0), ("one", 1), ("one", 2)]);
+        let b = host("b", false, 0, &[("both", 0), ("two", 3)]);
+        let c = host("c", false, 1, &[("three", 4)]);
+        let days = merged_daily_activity(&[&a, &b, &c], ts);
+        assert_eq!(days.len(), 1);
+        assert_eq!((days[0].message_count, days[0].session_count), (5, 4));
+    }
+
     fn loaded(stats_cache: StatsCache) -> Loaded {
         Loaded {
             claude: ClaudeSource {
@@ -1649,6 +1768,7 @@ mod tests {
                 history: History::default(),
                 rollup_schema_newer: None,
             },
+            ledger_hosts: None,
             codex: CodexSource {
                 usage: ProviderUsage::default(),
                 project_activity: IndexMap::new(),
@@ -1851,7 +1971,7 @@ mod tests {
             cost_basis: LedgerCostBasis::Usage,
             usage_by_model: small_small_big(),
         };
-        let rows = serialize_ledger_rows(vec![row], &table);
+        let rows = serialize_ledger_rows(vec![row], &table, None);
         let expected = (SMALL + SMALL) + BIG;
         assert_eq!(rows[0].cost_usd.unwrap().to_bits(), expected.to_bits());
     }

@@ -26,6 +26,9 @@ const KEYS = [
   "opencodeProjects",
   "rateLimits",
   "legacy",
+  "ledger",
+  "prompts",
+  "dailyActivity",
 ];
 
 function get(

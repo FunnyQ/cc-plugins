@@ -1,9 +1,10 @@
-use super::claude::{History, HistoryProject, aggregate_hourly_rows};
+use super::claude::{Prompt, StatsCacheDailyActivity, aggregate_hourly_rows, ledger_model};
 use super::codex::{self, CodexSource, CodexThreadRow, Thread};
 use super::host;
 use super::model::{
-    Ctx, ModelUsage, ProviderUsage, add_hourly_usage, add_model_usage, add_nested_model_usage,
-    empty_model_usage, fmt_date, model_usage_total,
+    Ctx, InternalLedgerRow, LedgerCostBasis, ModelUsage, Provider, ProviderUsage, add_hourly_usage,
+    add_model_usage, add_nested_model_usage, empty_model_usage, fmt_date, model_key,
+    model_usage_total,
 };
 use super::opencode::{self, OpenCodeProjectActivity, OpenCodeSource};
 use super::paths;
@@ -11,7 +12,7 @@ use super::remote;
 use super::rollup_db::{self, HourlyRow};
 use indexmap::IndexMap;
 use rusqlite::{Connection, OpenFlags};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 pub(crate) const UNATTRIBUTED: &str = "unattributed:";
 
@@ -63,10 +64,21 @@ pub(crate) struct HostRows {
     pub legacy: Vec<HourlyRow>,
 }
 
+#[derive(Default)]
+pub(crate) struct HostActivity {
+    pub ledger: Vec<InternalLedgerRow>,
+    pub prompts: Vec<Prompt>,
+    pub daily: Vec<StatsCacheDailyActivity>,
+}
+
+type SessionUsage = HashMap<String, IndexMap<String, ModelUsage>>;
+
 pub(crate) struct HostUsage {
     pub id: String,
     pub name: String,
     pub local: bool,
+    pub sync_group: usize,
+    pub activity: Option<HostActivity>,
     pub claude: ProviderUsage,
     pub codex: CodexSource,
     pub codex_threads: CodexThreads,
@@ -77,6 +89,7 @@ pub(crate) struct Merged {
     pub hosts: Vec<HostUsage>,
     pub local_codex_as_loaded: CodexSource,
     pub local_opencode_without_usage: OpenCodeSource,
+    pub shared_sessions: SessionUsage,
 }
 
 pub(crate) fn local_home() -> String {
@@ -226,6 +239,120 @@ fn sync_groups(hosts: &[HostRows]) -> Vec<Vec<usize>> {
     groups.into_values().collect()
 }
 
+fn shared_session_usage(hosts: &[HostRows]) -> SessionUsage {
+    let mut holders: HashMap<&str, BTreeSet<usize>> = HashMap::new();
+    for (i, host) in hosts.iter().enumerate() {
+        for request in host.requests.iter().filter(|r| !r.session_key.is_empty()) {
+            holders.entry(&request.session_key).or_default().insert(i);
+        }
+    }
+    let mut requests: BTreeMap<String, (&HostRequest, Tokens)> = BTreeMap::new();
+    for host in hosts {
+        for request in &host.requests {
+            if holders
+                .get(request.session_key.as_str())
+                .is_none_or(|holders| holders.len() < 2)
+            {
+                continue;
+            }
+            requests
+                .entry(host::home_relative(&request.key, &host.home))
+                .and_modify(|(_, tokens)| *tokens = tokens.max(request.tokens))
+                .or_insert((request, request.tokens));
+        }
+    }
+    let mut sessions = SessionUsage::new();
+    for (request, tokens) in requests.into_values() {
+        let usage = sessions
+            .entry(request.session_key.clone())
+            .or_default()
+            .entry(model_key(Provider::Claude, &request.model))
+            .or_insert_with(empty_model_usage);
+        usage.input_tokens += tokens.input;
+        usage.output_tokens += tokens.output;
+        usage.cache_read_input_tokens += tokens.cache_read;
+        usage.cache_creation_input_tokens += tokens.cache_creation;
+    }
+    sessions
+}
+
+fn combine_session(target: &mut InternalLedgerRow, other: InternalLedgerRow) {
+    if other.timestamp_ms > target.timestamp_ms {
+        target.timestamp_ms = other.timestamp_ms;
+        target.date = other.date;
+    }
+    target.interactions = target.interactions.max(other.interactions);
+    target.tool_calls = target.tool_calls.max(other.tool_calls);
+    if other.tokens > target.tokens {
+        target.tokens = other.tokens;
+        target.model = other.model;
+        target.cost_basis = other.cost_basis;
+        target.usage_by_model = other.usage_by_model;
+    }
+}
+
+fn local_first<'a>(selected: &[&'a HostUsage]) -> Vec<&'a HostUsage> {
+    let mut hosts = selected.to_vec();
+    hosts.sort_by_key(|host| !host.local);
+    hosts
+}
+
+pub(crate) fn merge_ledgers(
+    selected: &[&HostUsage],
+    shared_sessions: &SessionUsage,
+) -> (Vec<InternalLedgerRow>, HashMap<String, Vec<String>>) {
+    let mut rows: IndexMap<String, InternalLedgerRow> = IndexMap::new();
+    let mut holders: HashMap<String, Vec<String>> = HashMap::new();
+    for host in local_first(selected) {
+        for row in host.activity.iter().flat_map(|a| &a.ledger) {
+            holders
+                .entry(row.id.clone())
+                .or_default()
+                .push(host.id.clone());
+            match rows.get_mut(&row.id) {
+                Some(current) => combine_session(current, row.clone()),
+                None => {
+                    rows.insert(row.id.clone(), row.clone());
+                }
+            }
+        }
+    }
+    for (id, row) in &mut rows {
+        if holders[id].len() < 2 || row.provider != Provider::Claude {
+            continue;
+        }
+        let session = id.strip_prefix("claude:").unwrap_or(id);
+        if let Some(usage) = shared_sessions.get(session) {
+            row.tokens = usage.values().map(model_usage_total).sum();
+            row.model = ledger_model(usage).unwrap_or_default();
+            row.cost_basis = LedgerCostBasis::Usage;
+            row.usage_by_model = usage.clone();
+        }
+    }
+    (rows.into_values().collect(), holders)
+}
+
+pub(crate) fn merge_prompts(selected: &[&HostUsage]) -> Vec<Prompt> {
+    let home = local_home();
+    let mut seen: HashSet<(String, i64)> = HashSet::new();
+    let mut merged = Vec::new();
+    for host in local_first(selected) {
+        let own: Vec<Prompt> = host
+            .activity
+            .iter()
+            .flat_map(|a| &a.prompts)
+            .filter(|p| !seen.contains(&(p.session.clone(), p.ts_ms)))
+            .map(|p| Prompt {
+                project: project_key(&p.project, if host.local { &home } else { "" }),
+                ..p.clone()
+            })
+            .collect();
+        seen.extend(own.iter().map(|p| (p.session.clone(), p.ts_ms)));
+        merged.extend(own);
+    }
+    merged
+}
+
 type BucketKey = (i64, String, String);
 
 fn add_legacy(target: &mut HourlyRow, row: &HourlyRow, combine: fn(i64, i64) -> i64) {
@@ -334,6 +461,52 @@ struct Remote {
     name: Option<String>,
     codex: CodexThreads,
     opencode: ProviderUsage,
+    activity: Option<HostActivity>,
+}
+
+fn load_activity(db: &Connection) -> anyhow::Result<Option<HostActivity>> {
+    if rollup_db::get_meta(db, "shares_ledger")?.is_none() {
+        return Ok(None);
+    }
+    let ledger = db
+        .prepare("SELECT record FROM ledger ORDER BY id")?
+        .query_map([], |row| row.get::<_, String>(0))?
+        .map(|record| {
+            let mut row: InternalLedgerRow = serde_json::from_str(&record?)?;
+            row.project_path = project_key(&row.project_path, "");
+            row.date = fmt_date(row.timestamp_ms);
+            Ok(row)
+        })
+        .collect::<anyhow::Result<_>>()?;
+    let prompts = db
+        .prepare("SELECT session_id, project, ts_ms FROM prompts ORDER BY rowid")?
+        .query_map([], |row| {
+            Ok(Prompt {
+                session: row.get(0)?,
+                project: row.get(1)?,
+                ts_ms: row.get(2)?,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    let daily = db
+        .prepare(
+            "SELECT date, message_count, session_count, tool_call_count FROM daily_activity
+              ORDER BY date",
+        )?
+        .query_map([], |row| {
+            Ok(StatsCacheDailyActivity {
+                date: row.get(0)?,
+                message_count: row.get(1)?,
+                session_count: row.get(2)?,
+                tool_call_count: row.get(3)?,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(Some(HostActivity {
+        ledger,
+        prompts,
+        daily,
+    }))
 }
 
 fn remote_tokens(row: &rusqlite::Row, first: usize) -> rusqlite::Result<ModelUsage> {
@@ -457,6 +630,16 @@ fn load_remote(id: &str) -> anyhow::Result<Remote> {
         add_nested_model_usage(&mut opencode.project_model_usage, &project, &model, &usage);
     }
     let name = rollup_db::get_meta(&db, "name")?;
+    let mut activity = load_activity(&db)?;
+    if let Some(activity) = &mut activity {
+        let codex = codex::source_from_threads(&[(&codex.rows, &codex.threads)], 0);
+        activity
+            .ledger
+            .extend(codex.ledger.into_iter().map(|mut row| {
+                row.project_path = project_key(&row.project_path, "");
+                row
+            }));
+    }
     Ok(Remote {
         rows: HostRows {
             id: id.to_owned(),
@@ -468,6 +651,7 @@ fn load_remote(id: &str) -> anyhow::Result<Remote> {
         name,
         codex,
         opencode,
+        activity,
     })
 }
 
@@ -534,25 +718,6 @@ fn rekey_usage(usage: &mut ProviderUsage, home: &str) {
     }
 }
 
-pub(crate) fn rekey_history(history: &mut History) {
-    let home = local_home();
-    for (project, activity) in std::mem::take(&mut history.by_project) {
-        let key = project_key(&project, &home);
-        history
-            .by_project
-            .entry(key.clone())
-            .and_modify(|current| {
-                current.message_count += activity.message_count;
-                current.first_seen = current.first_seen.min(activity.first_seen);
-                current.last_seen = current.last_seen.max(activity.last_seen);
-            })
-            .or_insert(HistoryProject {
-                path: key,
-                ..activity
-            });
-    }
-}
-
 fn rekey_opencode_activity(source: &mut OpenCodeSource, home: &str) {
     for (project, activity) in std::mem::take(&mut source.project_activity) {
         let key = project_key(&project, home);
@@ -586,6 +751,7 @@ pub(crate) fn merge_hosts(ctx: &Ctx, local_id: &str) -> anyhow::Result<Merged> {
         codex::source_from_threads(&[(&local_threads.rows, &local_threads.threads)], walked);
     let mut codex_by_host = vec![(local_id.to_owned(), local_threads, home.clone())];
     let mut opencode_by_host = Vec::new();
+    let mut activity_by_id = HashMap::new();
     for id in host::known_host_ids()
         .into_iter()
         .filter(|id| id != local_id)
@@ -599,6 +765,7 @@ pub(crate) fn merge_hosts(ctx: &Ctx, local_id: &str) -> anyhow::Result<Merged> {
                 names.push((id.clone(), remote.name.unwrap_or(fallback)));
                 rows.push(remote.rows);
                 codex_by_host.push((id.clone(), remote.codex, String::new()));
+                activity_by_id.insert(id.clone(), remote.activity);
                 opencode_by_host.push((id, remote.opencode));
             }
             Err(error) => {
@@ -636,6 +803,13 @@ pub(crate) fn merge_hosts(ctx: &Ctx, local_id: &str) -> anyhow::Result<Merged> {
         opencode_by_host.into_iter().collect();
     opencode_usage.insert(local_id.to_owned(), local_opencode_usage);
 
+    let sync_group_of: HashMap<String, usize> = sync_groups(&rows)
+        .into_iter()
+        .enumerate()
+        .flat_map(|(group, members)| members.into_iter().map(move |i| (i, group)))
+        .map(|(i, group)| (rows[i].id.clone(), group))
+        .collect();
+    let shared_sessions = shared_session_usage(&rows);
     let mut claude = attribute(rows);
     let name_of: BTreeMap<&str, &str> = names
         .iter()
@@ -656,6 +830,8 @@ pub(crate) fn merge_hosts(ctx: &Ctx, local_id: &str) -> anyhow::Result<Merged> {
                 id: id.clone(),
                 name: name.clone(),
                 local: id == local_id,
+                sync_group: sync_group_of.get(id).copied().unwrap_or_default(),
+                activity: activity_by_id.remove(id).flatten(),
                 claude: claude
                     .remove(id)
                     .map(|rows| aggregate_hourly_rows(&rows))
@@ -674,6 +850,8 @@ pub(crate) fn merge_hosts(ctx: &Ctx, local_id: &str) -> anyhow::Result<Merged> {
         hosts.push(HostUsage {
             name: format!("Unattributed ({})", members.join(", ")),
             local: false,
+            sync_group: 0,
+            activity: None,
             claude: claude
                 .remove(&id)
                 .map(|rows| aggregate_hourly_rows(&rows))
@@ -688,6 +866,7 @@ pub(crate) fn merge_hosts(ctx: &Ctx, local_id: &str) -> anyhow::Result<Merged> {
         hosts,
         local_codex_as_loaded: local_codex_source,
         local_opencode_without_usage: local_opencode,
+        shared_sessions,
     })
 }
 
@@ -807,6 +986,117 @@ mod tests {
         format!("unattributed:{}", ids.join(","))
     }
 
+    fn usage_host(id: &str, local: bool, group: usize, activity: HostActivity) -> HostUsage {
+        HostUsage {
+            id: id.into(),
+            name: id.into(),
+            local,
+            sync_group: group,
+            activity: Some(activity),
+            claude: ProviderUsage::default(),
+            codex: empty_codex(),
+            codex_threads: CodexThreads::default(),
+            opencode: ProviderUsage::default(),
+        }
+    }
+
+    fn session(id: &str, timestamp_ms: i64, counts: (i64, i64), tokens: i64) -> InternalLedgerRow {
+        InternalLedgerRow {
+            id: format!("claude:{id}"),
+            provider: Provider::Claude,
+            timestamp_ms,
+            date: fmt_date(timestamp_ms),
+            project_path: "/p".into(),
+            project_name: "p".into(),
+            model: "claude:m".into(),
+            interactions: counts.0,
+            tool_calls: counts.1,
+            tokens,
+            cost_basis: LedgerCostBasis::Usage,
+            usage_by_model: IndexMap::new(),
+        }
+    }
+
+    #[test]
+    fn a_session_resumed_on_two_hosts_is_one_row_with_every_request_once() {
+        let shared = shared_session_usage(&[
+            host(A, vec![req("k1", "s", 1, 10), req("k2", "s", 2, 5)]),
+            host(B, vec![req("k1", "s", 1, 12), req("k3", "s", 3, 7)]),
+            host(C, vec![req("k4", "alone", 3, 7)]),
+        ]);
+        assert_eq!(shared.keys().collect::<Vec<_>>(), ["s"]);
+        let remote = HostActivity {
+            ledger: vec![session("s", 30, (2, 9), 19)],
+            ..HostActivity::default()
+        };
+        let local = HostActivity {
+            ledger: vec![session("s", 20, (4, 1), 15)],
+            ..HostActivity::default()
+        };
+        let (a, b) = (
+            usage_host(A, false, 0, remote),
+            usage_host(B, true, 0, local),
+        );
+        let (rows, holders) = merge_ledgers(&[&a, &b], &shared);
+        assert_eq!(rows.len(), 1);
+        let row = &rows[0];
+        assert_eq!(
+            (
+                row.timestamp_ms,
+                row.interactions,
+                row.tool_calls,
+                row.tokens
+            ),
+            (30, 4, 9, 24)
+        );
+        assert_eq!(holders["claude:s"], [B, A], "the local holder comes first");
+    }
+
+    #[test]
+    fn sessions_only_one_host_holds_all_stay() {
+        let with = |id| HostActivity {
+            ledger: vec![session(id, 1, (1, 1), 1)],
+            ..HostActivity::default()
+        };
+        let a = usage_host(A, false, 0, with("remote"));
+        let b = usage_host(B, true, 1, with("local"));
+        let (rows, holders) = merge_ledgers(&[&a, &b], &SessionUsage::default());
+        assert_eq!(
+            rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
+            ["claude:local", "claude:remote"]
+        );
+        assert_eq!(holders["claude:local"], [B]);
+        assert_eq!(holders["claude:remote"], [A]);
+    }
+
+    #[test]
+    fn a_prompt_on_two_hosts_counts_once_but_repeats_on_one_host_stay() {
+        let prompt = |session: &str, ts_ms| Prompt {
+            session: session.into(),
+            ts_ms,
+            project: "~/p".into(),
+        };
+        let with = |prompts| HostActivity {
+            prompts,
+            ..HostActivity::default()
+        };
+        let a = usage_host(A, true, 0, with(vec![prompt("s", 1), prompt("s", 1)]));
+        let b = usage_host(
+            B,
+            false,
+            0,
+            with(vec![prompt("s", 1), prompt("s", 2), prompt("", 1)]),
+        );
+        let merged = merge_prompts(&[&b, &a]);
+        assert_eq!(
+            merged
+                .iter()
+                .map(|p| (p.session.as_str(), p.ts_ms))
+                .collect::<Vec<_>>(),
+            [("s", 1), ("s", 1), ("s", 2), ("", 1)]
+        );
+    }
+
     #[test]
     fn one_host_owns_its_requests_and_legacy() {
         let mut only = host(A, vec![req("k1", "s1", 10, 5), req("k2", "s1", 20, 7)]);
@@ -817,7 +1107,10 @@ mod tests {
 
     #[test]
     fn a_local_fallback_key_matches_its_home_relative_import() {
-        let mut local = host(A, vec![req("/home/q/.claude/projects/p/s.jsonl:42", "s1", 10, 5)]);
+        let mut local = host(
+            A,
+            vec![req("/home/q/.claude/projects/p/s.jsonl:42", "s1", 10, 5)],
+        );
         local.home = "/home/q".into();
         let remote = host(B, vec![req("~/.claude/projects/p/s.jsonl:42", "s1", 10, 5)]);
         let owned = attribute(vec![local, remote]);

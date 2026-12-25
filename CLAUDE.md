@@ -218,6 +218,10 @@ Remote usage flows `GET /api/export` on the remote → `remote.rs` on the viewer
 - Let only `full: true` create a host DB, and clear every table first in the same transaction.
 - Keep `cursor` and `generation` only in the host DB's `meta`, committed with the rows.
 - Parse the whole response before the one write transaction opens, so a failed pull leaves the host DB untouched.
+- Export each host's activity whole on every pull: `ledger` (Claude and OpenCode session rows), `prompts` (session, project and time of each `history.jsonl` line, never its text) and `dailyActivity` (from `stats-cache.json`). Codex sessions come from `codexThreads`.
+- A remote that sends no `ledger` runs an older version. Clear `meta.shares_ledger` for it, so the dashboard names it as missing instead of showing zero sessions.
+- Hosts that sync `~/.claude` hold the same sessions, so never add activity across hosts blindly. `merge_ledgers` keeps one row per session: the larger interaction and tool-call counts, and each request's tokens once. `merge_prompts` counts a session and timestamp once. `merged_daily_activity` takes the maximum inside a sync group, the group's merged prompts included, and adds across groups.
+- A session that continued on two unsynced hosts reports the larger count, not the sum, because the exported counts cannot be told apart. Its tokens and cost stay exact.
 - Never delete a host DB. Rename a replaced or removed one to `.replaced-<ms>` or `.removed-<ms>` with its sidecars.
 - `hosts/state.json` has one writer, the refresh coordinator in `remote.rs`. It writes the file once per refresh, after every host DB commit, and only when the content changed, because its mtime feeds the stats fingerprint.
 - Export the Claude rate-limit cache only when `measure.rs` stamped its `account` (`accountUuid:organizationUuid` from `~/.claude.json`). Store it in the host DB's `meta.rate_limits`, replaced or deleted on every import. `claude::read_usage_limits` shows the newest capture whose account matches the local login, so another account's quota never appears. Codex needs none of this: each machine asks its API directly.
