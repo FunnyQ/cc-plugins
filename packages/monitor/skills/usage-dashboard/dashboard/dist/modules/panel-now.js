@@ -170,9 +170,7 @@ function quotaView(entry, readTick, clock, sessions) {
         : hasUsage
           ? "Reset time unknown"
           : "Window has reset",
-    burning:
-      sessions.some((s) => s.provider === provider && isBusy(s.status)) ||
-      entry.buckets.some((row) => row.tokens > 0 && row.tMs + HOUR > clock),
+    burning: sessions.some((s) => s.provider === provider && isBusy(s.status)),
   };
   view.pace = paceLabel(view, usedPercent - elapsed);
   if (stale && hasUsage) view.pace += ", read " + view.age;

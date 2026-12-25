@@ -419,13 +419,14 @@ test("quota errors and an unreadable budget are named", () => {
   expect(panel.month.budget).toBe("Unavailable");
 });
 
-test("usage from any host in this hour burns a quota without a local session", () => {
-  const used = (tMs: number, tokens: number) =>
-    panelFor([quota({}, { buckets: [{ tMs, tokens }] })], now + 60000).views[0]
-      .burning;
-  expect(used(now, 5)).toBe(true);
-  expect(used(now, 0)).toBe(false);
-  expect(used(now - hour, 5)).toBe(false);
+test("only a busy session, on any host, burns a quota", () => {
+  const used = quota({}, { buckets: [{ tMs: now, tokens: 5 }] });
+  const burning = (sessions: object[]) =>
+    panelFor([used], now + 60000, sessions).views[0].burning;
+  const remote = { provider: "claude", id: "s1", host: "h2", status: "busy" };
+  expect(burning([remote])).toBe(true);
+  expect(burning([{ ...remote, status: "idle" }])).toBe(false);
+  expect(burning([])).toBe(false);
 });
 
 test("a quota name near the floor stays clear of the axis labels", () => {
