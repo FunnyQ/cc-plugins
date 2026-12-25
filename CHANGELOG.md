@@ -1,5 +1,15 @@
 # Changelog
 
+## [monitor 9.4.0] - 2026-12-25
+
+_tracks tag `monitor-v9.4.0`_
+
+### Changed
+
+- The token-atlas dashboard is redesigned around whether each quota will last until its reset, with Overview and Pulse merged into a single Now panel.
+- All dashboard panels use the new low-chroma Pace design with live micro-interactions, replacing the paper-and-stamp look.
+- Allocation now shows spend as ranked bars instead of a project by model heatmap, making amounts easier to see.
+
 ## [monitor 9.3.1] - 2026-12-23
 
 _tracks tag `monitor-v9.3.1`_
