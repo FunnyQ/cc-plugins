@@ -1,5 +1,15 @@
 # Changelog
 
+## [monitor 9.6.1] - 2026-12-25
+
+_tracks tag `monitor-v9.6.1`_
+
+### Changed
+
+- Checking whether a resumed Codex thread is ready now reads only the turn status, instead of parsing and copying the whole conversation each time.
+- Multi-host usage sync uses less memory: imports check and store records one at a time, and exports are compressed as they are written.
+- The usage dashboard uses less memory when loading Codex summaries and OpenCode messages.
+
 ## [monitor 9.6.0] - 2026-12-25
 
 _tracks tag `monitor-v9.6.0`_
