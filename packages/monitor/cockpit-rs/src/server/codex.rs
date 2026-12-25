@@ -2,6 +2,7 @@ use super::{AppState, json_error, json_response};
 use axum::{
     Router, body::Bytes, extract::Query, http::StatusCode, response::Response, routing::any,
 };
+use serde::{Deserialize, de::IgnoredAny};
 use serde_json::{Value, json};
 use std::{collections::HashMap, time::Duration};
 use tokio::process::Command;
@@ -18,6 +19,26 @@ struct Report {
     turn_id: Option<String>,
     warnings: Vec<String>,
     errors: Vec<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Resumed {
+    thread: ResumedThread,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct ResumedThread {
+    status: Value,
+    turns: Vec<ResumedTurn>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct ResumedTurn {
+    id: Value,
+    status: Value,
 }
 
 pub fn router() -> Router<AppState> {
@@ -104,28 +125,25 @@ async fn execute_probe_requests(
     text: Option<&str>,
     report: &mut Report,
 ) -> Result<(), String> {
-    transport.request("initialize", json!({"clientInfo":{"name":"cockpit-codex-control-probe","title":"Cockpit Codex Control Probe","version":"0.0.1"},"capabilities":{"experimentalApi":true,"requestAttestation":false,"optOutNotificationMethods":[]}})).await?;
-    let resumed = transport
+    transport.request::<IgnoredAny>("initialize", json!({"clientInfo":{"name":"cockpit-codex-control-probe","title":"Cockpit Codex Control Probe","version":"0.0.1"},"capabilities":{"experimentalApi":true,"requestAttestation":false,"optOutNotificationMethods":[]}})).await?;
+    let Resumed { thread: resumed } = transport
         .request("thread/resume", json!({"threadId":thread}))
         .await?;
     report.resumed = true;
     if let Some(text) = text {
-        let active = if resumed["thread"]["status"]["type"] == "active" {
-            resumed["thread"]["turns"]
-                .as_array()
-                .and_then(|turns| {
-                    turns
-                        .iter()
-                        .rev()
-                        .find(|turn| turn["status"] == "inProgress")
-                })
-                .and_then(|turn| turn["id"].as_str())
+        let active = if resumed.status["type"] == "active" {
+            resumed
+                .turns
+                .iter()
+                .rev()
+                .find(|turn| turn.status == "inProgress")
+                .and_then(|turn| turn.id.as_str())
         } else {
             None
         };
         let input = json!([{"type":"text","text":text,"text_elements":[]}]);
         if let Some(active) = active {
-            let result = transport
+            let result: Value = transport
                 .request(
                     "turn/steer",
                     json!({"threadId":thread,"input":input,"expectedTurnId":active}),
@@ -139,7 +157,7 @@ async fn execute_probe_requests(
                     .to_owned(),
             );
         } else {
-            let result = transport
+            let result: Value = transport
                 .request("turn/start", json!({"threadId":thread,"input":input}))
                 .await?;
             report.turn_id = result["turn"]["id"]

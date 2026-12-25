@@ -8,6 +8,7 @@ use std::{
     time::Duration,
 };
 
+use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use tokio::{
     io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader, Lines, ReadBuf},
@@ -23,6 +24,17 @@ const SOCKET_CLOSED: &str = "Codex remote-control socket closed";
 pub enum Transport {
     Socket(SocketTransport),
     Stdio(StdioTransport),
+}
+
+// Generic over the result: a thread/resume reply carries the whole thread, and a Value of it is
+// several times its text.
+#[derive(Deserialize)]
+struct Reply<R> {
+    id: Option<Value>,
+    error: Option<Value>,
+    result: Option<R>,
+    method: Option<Value>,
+    params: Option<Value>,
 }
 
 pub struct SocketTransport {
@@ -172,7 +184,7 @@ impl SocketTransport {
         self.flush().await
     }
 
-    async fn receive(&mut self) -> Result<Value, String> {
+    async fn receive<T: DeserializeOwned>(&mut self) -> Result<T, String> {
         loop {
             match self.websocket.read() {
                 Ok(Message::Text(text)) => {
@@ -274,7 +286,7 @@ impl Transport {
         }
     }
 
-    async fn receive(&mut self) -> Result<Value, String> {
+    async fn receive<T: DeserializeOwned>(&mut self) -> Result<T, String> {
         match self {
             Self::Socket(socket) => socket.receive().await,
             Self::Stdio(stdio) => loop {
@@ -298,13 +310,21 @@ impl Transport {
         }
     }
 
-    pub async fn request(&mut self, method: &str, params: Value) -> Result<Value, String> {
+    pub async fn request<R: DeserializeOwned + Default>(
+        &mut self,
+        method: &str,
+        params: Value,
+    ) -> Result<R, String> {
         tokio::time::timeout(REQUEST_TIMEOUT, self.request_inner(method, params))
             .await
             .map_err(|_| format!("{method} timed out"))?
     }
 
-    async fn request_inner(&mut self, method: &str, params: Value) -> Result<Value, String> {
+    async fn request_inner<R: DeserializeOwned + Default>(
+        &mut self,
+        method: &str,
+        params: Value,
+    ) -> Result<R, String> {
         let next_id = match self {
             Self::Socket(socket) => &mut socket.next_id,
             Self::Stdio(stdio) => &mut stdio.next_id,
@@ -332,11 +352,14 @@ impl Transport {
             }
         }
         loop {
-            let message = self.receive().await?;
-            if message.get("id").is_none() {
-                self.notifications().push_back(message);
-            } else if message.get("id").and_then(Value::as_u64) == Some(id) {
-                if let Some(error) = message.get("error").filter(|error| !error.is_null()) {
+            let reply: Reply<R> = self.receive().await?;
+            let Some(reply_id) = reply.id else {
+                self.notifications()
+                    .push_back(json!({"method": reply.method, "params": reply.params}));
+                continue;
+            };
+            if reply_id.as_u64() == Some(id) {
+                if let Some(error) = reply.error {
                     return Err(error
                         .get("message")
                         .and_then(Value::as_str)
@@ -344,7 +367,7 @@ impl Transport {
                         .unwrap_or("JSON-RPC error")
                         .to_owned());
                 }
-                return Ok(message.get("result").cloned().unwrap_or(Value::Null));
+                return Ok(reply.result.unwrap_or_default());
             }
         }
     }
@@ -361,7 +384,7 @@ impl Transport {
                 }
             }
             loop {
-                let message = self.receive().await?;
+                let message: Value = self.receive().await?;
                 if message.get("id").is_none() && pred(&message) {
                     return Ok(message);
                 }
@@ -380,6 +403,7 @@ impl Transport {
 mod tests {
     use super::super::{Report, attempt_failed, execute_probe_requests};
     use super::*;
+    use serde::de::IgnoredAny;
 
     const CHILD_SCRIPT: &str = r#"
 import json, sys
@@ -480,7 +504,7 @@ for line in sys.stdin:
                     let result = match request["method"].as_str().unwrap() {
                         "initialize" => json!({}),
                         "thread/resume" => {
-                            json!({"thread": {"status": {"type": if active { "active" } else { "idle" }}, "turns": if active { json!([{ "id": "live-turn", "status": "inProgress" }]) } else { json!([]) }}})
+                            json!({"thread": {"status": {"type": if active { "active" } else { "idle" }}, "turns": if active { json!([{ "id": "live-turn", "status": "inProgress", "items": [{ "type": "agentMessage" }] }]) } else { json!([]) }}})
                         }
                         method => {
                             assert_eq!(method, if active { "turn/steer" } else { "turn/start" });
@@ -519,7 +543,7 @@ for line in sys.stdin:
         let mut transport = Transport::stdio_command(&mut command).await.unwrap();
         assert_eq!(
             transport
-                .request("initialize", json!({}))
+                .request::<IgnoredAny>("initialize", json!({}))
                 .await
                 .unwrap_err(),
             "codex app-server proxy closed (7)"
@@ -530,7 +554,7 @@ for line in sys.stdin:
         let mut transport = Transport::stdio_command(&mut command).await.unwrap();
         assert_eq!(
             transport
-                .request("initialize", json!({}))
+                .request::<IgnoredAny>("initialize", json!({}))
                 .await
                 .unwrap_err(),
             "denied"
