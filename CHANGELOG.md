@@ -1,5 +1,19 @@
 # Changelog
 
+## [monitor 9.5.0] - 2026-12-25
+
+_tracks tag `monitor-v9.5.0`_
+
+### Added
+
+- **Upgrade:** Update monitor on every sharing machine to see its running sessions on the Now page. A machine with `listen` set then also shares its running sessions' status, home-relative path, model and session id with token holders. Remote data is polled in the background, so a sleeping host does not delay the page. Remote rows cannot open cockpit yet.
+
+### Fixed
+
+- Quota animation now runs only while a session is busy on any host, instead of continuing for up to an hour after work stops.
+- Fixed two dashboard template errors from 9.4.0, including a broken Allocation expression.
+- Quota names near the bottom of the chart no longer cover the axis labels.
+
 ## [monitor 9.4.0] - 2026-12-25
 
 _tracks tag `monitor-v9.4.0`_
