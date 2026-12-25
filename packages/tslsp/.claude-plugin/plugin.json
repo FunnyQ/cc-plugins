@@ -1,6 +1,6 @@
 {
   "name": "tslsp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "TypeScript LSP for Claude Code that picks the server matching the project: the project's own TypeScript when it has one, the TypeScript 7 native server otherwise. Claude Code only.",
   "author": { "name": "Q" },
   "license": "MIT",

@@ -1,5 +1,13 @@
 # Changelog
 
+## [tslsp 0.1.1] - 2026-12-25
+
+_tracks tag `tslsp-v0.1.1`_
+
+### Fixed
+
+- A `SIGTERM` sent to the tslsp launcher just after it started the language server now reaches the server, instead of killing only the launcher.
+
 ## [monitor 9.5.0] - 2026-12-25
 
 _tracks tag `monitor-v9.5.0`_
