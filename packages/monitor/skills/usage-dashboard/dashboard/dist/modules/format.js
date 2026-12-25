@@ -1,3 +1,14 @@
+export const tokenFields = [
+  "inputTokens",
+  "outputTokens",
+  "cacheReadTokens",
+  "cacheCreationTokens",
+  "reasoningTokens",
+];
+
+export const tokenTotal = (usage) =>
+  tokenFields.reduce((sum, key) => sum + (usage[key] ?? 0), 0);
+
 export function formatUSD(n) {
   if (n == null || n === 0) return "$0";
   if (n >= 1000)

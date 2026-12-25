@@ -9,6 +9,7 @@ import {
   priceCoverage,
   sourceGroup,
 } from "./derive-system.js";
+import { formatDate } from "./format.js";
 
 export function SystemPanel(store) {
   function summary() {
@@ -45,9 +46,7 @@ export function SystemPanel(store) {
       if (!value) return "—";
       const date = new Date(value);
       if (!Number.isFinite(date.getTime())) return value;
-      const pad = n => String(n).padStart(2, "0");
-      return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate())
-        + " " + pad(date.getHours()) + ":" + pad(date.getMinutes());
+      return formatDate(date) + " " + date.toTimeString().slice(0, 5);
     },
     get figure() {
       return summary().figure;

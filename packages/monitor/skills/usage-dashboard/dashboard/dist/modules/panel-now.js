@@ -12,6 +12,7 @@ import {
   formatUSD,
   modelLabel,
   providerLabel,
+  tokenTotal,
 } from "./format.js";
 
 const HOUR = 3600000,
@@ -21,19 +22,10 @@ const pad = (n) => String(n).padStart(2, "0");
 const clockOf = (ms) => new Date(ms).toTimeString().slice(0, 5);
 const weekday = (ms, style = "long") =>
   new Date(ms).toLocaleDateString("en", { weekday: style });
-const tokenFields = [
-  "inputTokens",
-  "outputTokens",
-  "cacheReadTokens",
-  "cacheCreationTokens",
-  "reasoningTokens",
-];
-const tokensOf = (u) =>
-  tokenFields.reduce((sum, key) => sum + (u[key] ?? 0), 0);
 
 const METRICS = {
   cost: { label: "Spend", of: (u) => u.costUSD ?? 0, format: formatUSD },
-  tokens: { label: "Tokens", of: tokensOf, format: formatTokens },
+  tokens: { label: "Tokens", of: tokenTotal, format: formatTokens },
   rate: { label: "Cache hit", format: (n) => n.toFixed(1) + "%" },
   saved: {
     label: "Saved by cache",
@@ -751,7 +743,7 @@ export function NowPanel(store) {
             label: modelLabel(row.model),
             color: store.modelColor(row.model),
             cost: formatUSD(row.costUSD),
-            tokens: formatTokens(tokensOf(row)),
+            tokens: formatTokens(tokenTotal(row)),
             rate: rate == null ? "–" : rate.toFixed(1) + "%",
             share: total ? (row.costUSD / total) * 100 : 0,
           };

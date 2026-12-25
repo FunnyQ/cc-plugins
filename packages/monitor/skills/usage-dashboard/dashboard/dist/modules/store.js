@@ -1,4 +1,11 @@
-import { formatDate, isTempPath, modelLabel, providerOf } from "./format.js";
+import {
+  formatDate,
+  isTempPath,
+  modelLabel,
+  providerOf,
+  tokenFields,
+  tokenTotal,
+} from "./format.js";
 import { modelColors } from "./model-color.js";
 import { PANELS } from "./shell.js";
 
@@ -12,17 +19,8 @@ const hourLabel = new Intl.DateTimeFormat(undefined, {
   hour: "2-digit",
   minute: "2-digit",
 });
-const tokenFields = [
-  "inputTokens",
-  "outputTokens",
-  "cacheReadTokens",
-  "cacheCreationTokens",
-  "reasoningTokens",
-];
 const usageFields = [...tokenFields, "costUSD", "cacheSavingsUSD"];
 const byCost = (a, b) => (b.costUSD ?? 0) - (a.costUSD ?? 0);
-const tokenTotal = (usage) =>
-  tokenFields.reduce((sum, key) => sum + (usage[key] ?? 0), 0);
 const matches = (provider, key) => key === "all" || provider === key;
 const inWindow = (row, bounds) =>
   row.timestampMs >= bounds.fromMs && row.timestampMs < bounds.toMs;
@@ -272,6 +270,7 @@ export function createStore(deps) {
   const prefs = read(storage, PREFS) ?? {};
   const theme = read(storage, THEME);
   const pending = new Set();
+  let colors = {};
   let generation = 0;
   let run = 0;
   let outstanding = false;
@@ -644,7 +643,12 @@ export function createStore(deps) {
     },
 
     get modelColors() {
-      return Object.preventExtensions(modelColors(this.stats));
+      if (colors.stats !== this.stats)
+        colors = {
+          stats: this.stats,
+          byModel: Object.preventExtensions(modelColors(this.stats)),
+        };
+      return colors.byModel;
     },
 
     modelColor(key) {

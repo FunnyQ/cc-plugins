@@ -205,11 +205,6 @@ export function SpendPanel(store) {
       this.split = split;
       this.spotlight = null;
     },
-    measure(el) {
-      new ResizeObserver(([{ contentRect }]) => {
-        if (contentRect.width) this.width = Math.round(contentRect.width);
-      }).observe(el);
-    },
     togglePeak(key) {
       this.pinned = this.pinned === key ? null : key;
     },

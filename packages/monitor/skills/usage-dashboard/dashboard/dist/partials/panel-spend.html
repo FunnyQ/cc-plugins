@@ -21,7 +21,7 @@
         <button :aria-pressed="spend.mode === 'tokens'" @click="spend.setMode('tokens')">Tokens</button>
       </div>
     </div>
-    <div class="spend-plot" @vue:mounted="spend.measure($el)">
+    <div class="spend-plot" v-size="(width) => spend.width = width">
       <svg
         class="chart"
         :style="{ '--baseline': spend.trend.baseline + 'px', height: spend.trend.baseline + 54 + 'px' }"
