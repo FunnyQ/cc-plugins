@@ -27,27 +27,37 @@ pub(super) struct ArchivedThread {
     pub(super) session: CodexSessionSummary,
 }
 
-pub(super) fn read_archive(db: &Connection) -> anyhow::Result<IndexMap<String, ArchivedThread>> {
+fn each_archived(
+    db: &Connection,
+    mut visit: impl FnMut(String, ArchivedThread),
+) -> anyhow::Result<()> {
     let present: bool = db.query_row(
         "SELECT count(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = 'codex_thread_archive'",
         [],
         |row| row.get(0),
     )?;
     if !present {
-        return Ok(IndexMap::new());
+        return Ok(());
     }
     let mut stmt =
         db.prepare("SELECT thread_id, record FROM codex_thread_archive ORDER BY thread_id")?;
     let rows = stmt.query_map([], |row| {
         Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
     })?;
-    let mut out = IndexMap::new();
     for row in rows {
         let (id, record) = row?;
         let record: ArchivedThread = serde_json::from_str(&record)
             .with_context(|| format!("codex archive row {id} is not a usage record"))?;
-        out.insert(id, record);
+        visit(id, record);
     }
+    Ok(())
+}
+
+pub(super) fn read_archive(db: &Connection) -> anyhow::Result<IndexMap<String, ArchivedThread>> {
+    let mut out = IndexMap::new();
+    each_archived(db, |id, record| {
+        out.insert(id, record);
+    })?;
     Ok(out)
 }
 
@@ -102,26 +112,43 @@ fn upsert(db: &mut Connection, writes: &[Write], now: i64) -> anyhow::Result<()>
     Ok(())
 }
 
+fn adds_to(record: &ArchivedThread, live: &Thread) -> bool {
+    usage_rank(Some(&record.session)) > usage_rank(live.session.as_ref())
+        || (live.index.is_none() && record.index.is_some())
+}
+
 pub(super) fn capture(
     db: &mut Connection,
     threads: &IndexMap<String, Thread>,
     now: i64,
 ) -> anyhow::Result<(IndexMap<String, ArchivedThread>, usize)> {
-    let mut stored = read_archive(db)?;
     let stats: HashMap<String, Stat> = threads
         .values()
         .filter_map(|t| t.source.as_ref())
         .filter_map(|source| Some((source.clone(), stat(source)?)))
         .collect();
-    let writes: Vec<Write> = threads
-        .values()
-        .filter_map(|t| classify(t, stored.get(&t.id), &HashSet::new(), &stats).2)
-        .collect();
+    let unstable = HashSet::new();
+    let mut writes: Vec<Write> = Vec::new();
+    let mut stored: HashSet<&str> = HashSet::new();
+    let mut additions = IndexMap::new();
+    each_archived(db, |id, record| {
+        if let Some(thread) = threads.get(&id) {
+            stored.insert(&thread.id);
+            writes.extend(classify(thread, Some(&record), &unstable, &stats).2);
+            if !adds_to(&record, thread) {
+                return;
+            }
+        }
+        additions.insert(id, record);
+    })?;
+    writes.extend(
+        threads
+            .values()
+            .filter(|thread| !stored.contains(thread.id.as_str()))
+            .filter_map(|thread| classify(thread, None, &unstable, &stats).2),
+    );
     upsert(db, &writes, now)?;
-    for write in &writes {
-        stored.insert(write.id.clone(), write.record.clone());
-    }
-    Ok((stored, writes.len()))
+    Ok((additions, writes.len()))
 }
 
 pub(crate) fn capture_live(db: &mut Connection) -> anyhow::Result<usize> {
@@ -228,19 +255,26 @@ struct Outcome {
     session: Option<CodexSessionSummary>,
 }
 
-struct Write {
-    id: String,
-    record: ArchivedThread,
-    source: String,
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Record<'a> {
+    index: Option<IndexRow>,
+    session: &'a CodexSessionSummary,
+}
+
+struct Write<'a> {
+    id: &'a str,
+    record: Record<'a>,
+    source: &'a str,
     stat: Stat,
 }
 
-fn classify(
-    thread: &Thread,
+fn classify<'a>(
+    thread: &'a Thread,
     stored: Option<&ArchivedThread>,
     unstable: &HashSet<String>,
     stats: &HashMap<String, Stat>,
-) -> (Status, &'static str, Option<Write>) {
+) -> (Status, &'static str, Option<Write<'a>>) {
     if thread.files.iter().any(|file| unstable.contains(file)) {
         return (Status::Unstable, "rollout changed while it was read", None);
     }
@@ -281,18 +315,15 @@ fn classify(
     let Some(&stat) = stats.get(source) else {
         return (Status::Unstable, "rollout vanished while it was read", None);
     };
-    let record = ArchivedThread {
-        index: thread
-            .index
-            .clone()
-            .or_else(|| stored.and_then(|s| s.index.clone())),
-        session: session.clone(),
-    };
+    let index = thread
+        .index
+        .as_ref()
+        .or_else(|| stored.and_then(|s| s.index.as_ref()));
     if let Some(stored) = stored {
         if usage_rank(Some(&stored.session)) > usage_rank(Some(session)) {
             return (Status::Unchanged, "archive already holds more usage", None);
         }
-        if *stored == record {
+        if stored.index.as_ref() == index && stored.session == *session {
             return (Status::Unchanged, "archive matches the rollout", None);
         }
     }
@@ -302,9 +333,12 @@ fn classify(
         "new"
     };
     let write = Write {
-        id: thread.id.clone(),
-        record,
-        source: source.clone(),
+        id: &thread.id,
+        record: Record {
+            index: index.cloned(),
+            session,
+        },
+        source,
         stat,
     };
     (Status::Archived, reason, Some(write))
@@ -338,7 +372,7 @@ pub(super) fn archive(
         }
         summaries.insert(file.clone(), summary);
     }
-    let threads = collect_threads(&rows, &files, &summaries);
+    let threads = collect_threads(&rows, &files, summaries);
     let stored = read_archive_at(archive_path)?;
 
     let wanted = |id: &str| opts.threads.is_empty() || opts.threads.iter().any(|t| t == id);

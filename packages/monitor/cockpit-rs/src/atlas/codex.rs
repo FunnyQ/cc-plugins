@@ -16,6 +16,7 @@ use indexmap::{IndexMap, IndexSet};
 use rusqlite::{Connection, OpenFlags, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::time::Duration;
@@ -283,20 +284,27 @@ fn summarise_sessions(
     files: &IndexSet<String>,
     compute: impl Fn(&Path) -> Option<CodexSessionSummary>,
 ) -> anyhow::Result<Summaries> {
-    let mut cached: IndexMap<String, (i64, i64, String)> = IndexMap::new();
+    let mut cached: HashMap<String, (i64, i64, Option<CodexSessionSummary>)> = HashMap::new();
     {
         let mut stmt = db.prepare("SELECT path, size, mtime_ms, summary FROM session_summary")?;
         let rows = stmt.query_map([], |row| {
-            Ok((row.get(0)?, (row.get(1)?, row.get(2)?, row.get(3)?)))
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get::<_, String>(3)?,
+            ))
         })?;
         for row in rows {
-            let (path, entry) = row?;
-            cached.insert(path, entry);
+            let (path, size, mtime_ms, summary) = row?;
+            if let Ok(summary) = serde_json::from_str(&summary) {
+                cached.insert(path, (size, mtime_ms, summary));
+            }
         }
     }
 
     let mut out = Summaries::new();
-    let mut writes: Vec<(String, i64, i64, String)> = Vec::new();
+    let mut writes: Vec<(&String, i64, i64)> = Vec::new();
     for file in files {
         let Ok(meta) = std::fs::metadata(file) else {
             out.insert(file.clone(), compute(Path::new(file)));
@@ -305,19 +313,16 @@ fn summarise_sessions(
         let size = meta.len() as i64;
         let mtime_ms = meta.mtime() * 1000 + meta.mtime_nsec() / 1_000_000;
 
-        if let Some((row_size, row_mtime, summary)) = cached.get(file)
-            && *row_size == size
-            && *row_mtime == mtime_ms
-            && let Ok(summary) = serde_json::from_str::<Option<CodexSessionSummary>>(summary)
+        if let Some((row_size, row_mtime, summary)) = cached.remove(file)
+            && row_size == size
+            && row_mtime == mtime_ms
         {
             out.insert(file.clone(), summary);
             continue;
         }
 
-        let summary = compute(Path::new(file));
-        let text = serde_json::to_string(&summary)?;
-        out.insert(file.clone(), summary);
-        writes.push((file.clone(), size, mtime_ms, text));
+        out.insert(file.clone(), compute(Path::new(file)));
+        writes.push((file, size, mtime_ms));
     }
 
     if !writes.is_empty() {
@@ -331,7 +336,8 @@ fn summarise_sessions(
                    mtime_ms = excluded.mtime_ms,
                    summary = excluded.summary",
             )?;
-            for (path, size, mtime_ms, summary) in &writes {
+            for (path, size, mtime_ms) in writes {
+                let summary = serde_json::to_string(&out[path])?;
                 insert.execute(params![path, size, mtime_ms, summary])?;
             }
         }
@@ -449,7 +455,7 @@ pub(super) fn discover_files(rows: &[CodexThreadRow]) -> (IndexSet<String>, usiz
 pub(super) fn collect_threads(
     rows: &[CodexThreadRow],
     files: &IndexSet<String>,
-    summaries: &Summaries,
+    mut summaries: Summaries,
 ) -> IndexMap<String, Thread> {
     let mut row_by_rollout: IndexMap<&str, &CodexThreadRow> = IndexMap::new();
     for row in rows {
@@ -463,7 +469,7 @@ pub(super) fn collect_threads(
         .collect();
     let mut threads: IndexMap<String, Thread> = IndexMap::new();
     for file in files {
-        let session = summaries.get(file).cloned().flatten();
+        let session = summaries.swap_remove(file).flatten();
         let row = row_by_rollout.get(file.as_str()).copied().or_else(|| {
             let id = session.as_ref()?.id.as_deref()?;
             row_by_id.get(id).copied()
@@ -559,7 +565,7 @@ pub(super) fn discover_threads() -> (Vec<CodexThreadRow>, IndexMap<String, Threa
                 .map(|file| (file.clone(), read_codex_session(Path::new(file))))
                 .collect()
         });
-    let threads = collect_threads(&rows, &session_files, &summaries);
+    let threads = collect_threads(&rows, &session_files, summaries);
     (rows, threads, walked_count)
 }
 
