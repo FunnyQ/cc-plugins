@@ -1,5 +1,17 @@
 # Changelog
 
+## [monitor 9.6.0] - 2026-12-25
+
+_tracks tag `monitor-v9.6.0`_
+
+### Added
+
+- **Upgrade:** Update the monitor plugin on each remote host so it shares session activity. Sessions and Rhythm under All hosts then include activity from every host, not just the local machine. Prompt times are shared without their text, and data held by synced hosts is counted once. A session continued on two unsynced hosts shows the larger of the two interaction counts.
+
+### Fixed
+
+- Fixed a race on Ubuntu 26.04 (uutils coreutils 0.10.0) where two processes could download at the same time and fail with "download failed".
+
 ## [tslsp 0.1.1] - 2026-12-25
 
 _tracks tag `tslsp-v0.1.1`_
