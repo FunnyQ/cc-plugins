@@ -35,7 +35,7 @@
 }
 
 .spend-controls {
-  margin: -4px 0 12px;
+  margin: 0 0 12px;
   font-size: 13px;
 }
 
@@ -44,7 +44,7 @@
 }
 
 .spend-trend svg.chart text {
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .spend-legend {
@@ -53,7 +53,7 @@
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--rule);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .spend-family {
@@ -68,14 +68,14 @@
 
 .spend-series .num {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .spend-dash {
   display: inline-block;
   width: 18px;
   margin-right: 6px;
-  border-top: 2px dashed var(--ink);
+  border-top: 2px dotted var(--ink);
   vertical-align: middle;
 }
 
@@ -97,7 +97,7 @@
 
 .spend-metric strong,
 .spend-budget-total strong {
-  font: 900 clamp(24px, 2vw, 30px)/1.1 var(--f-ui);
+  font: 700 clamp(24px, 2vw, 30px)/1.1 var(--f-ui);
   letter-spacing: -.035em;
 }
 
@@ -106,25 +106,18 @@
   padding: 3px 6px;
   color: var(--ink-2);
   background: color-mix(in oklab, currentColor 10%, transparent);
-  font: 600 12px var(--f-num);
+  font: 500 13px var(--f-ui);
   white-space: nowrap;
 }
 
-.spend-change[data-sign="up"] {
-  color: var(--warn);
-}
-
-.spend-change[data-sign="down"] {
-  color: var(--good);
-}
-
 .spend-change svg {
+  display: inline;
   vertical-align: -1px;
 }
 
 .spend-note {
   margin-top: 10px;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .spend-median {
@@ -182,7 +175,7 @@
 }
 
 .spend-budget dd {
-  font: 700 15px var(--f-num);
+  font: 700 15px var(--f-ui);
 }
 
 .spend-progress {
@@ -206,7 +199,7 @@
   margin-top: 6px;
 }
 
-.spend-budget .stamp {
+.spend-budget .notice {
   align-self: flex-start;
   margin-bottom: 6px;
   font-size: 14px;
@@ -238,13 +231,15 @@
   }
 }
 
-@media (max-width: 600px) {
-  .panel-spend article {
-    padding-inline: 12px;
+@media (max-width: 980px) {
+  .spend-breakdown,
+  .spend-budget {
+    grid-column: 1 / -1;
   }
+}
+
+@media (max-width: 600px) {
   .panel-spend h2 {
-    padding-left: 24px;
-    letter-spacing: .08em;
     line-height: 24px;
   }
   .spend-summary {
@@ -254,7 +249,7 @@
     font-size: clamp(14px, 4vw, 24px);
   }
   .spend-change {
-    font-size: 10px;
+    font-size: 12px;
     padding: 2px 4px;
   }
   .spend-controls {
@@ -272,8 +267,7 @@
   }
   .spend-peaks,
   .spend-peaks th {
-    font-size: 10px;
-    letter-spacing: 0;
+    font-size: 12px;
   }
   .spend-peaks td,
   .spend-peaks th {
@@ -311,95 +305,24 @@
   }
   .spend-unusual td:nth-child(n+3) {
     color: var(--ink-2);
-    font-size: 11px;
+    font-size: 12px;
   }
   .spend-median {
     display: inline;
   }
 }
 
-/* A torn receipt, with the comparison line on the tear-off stub. */
-.spend-summary {
-  padding: 12px 24px 20px;
-  border-radius: 1px;
-  background-color: var(--leaf);
-  background-image: repeating-linear-gradient(0deg, transparent 0 3px,
-    color-mix(in oklab, var(--ink) 2%, transparent) 3px 4px);
-  mask: linear-gradient(black, black) top / 100% calc(100% - 6px) no-repeat,
-    conic-gradient(from -45deg at bottom, black 90deg, transparent 0) bottom / 12px 7px repeat-x;
-}
-.spend-summary::before {
-  display: none;
-}
-.receipt-heading,
-.receipt-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-.receipt-heading {
-  border-bottom: 2px dashed var(--rule);
-}
-.receipt-heading h2 {
-  padding: 0;
-  margin: 0;
-  font-family: var(--f-num);
-}
-.receipt-cat {
-  color: var(--h-spend);
-  width: 76px;
-  margin-bottom: -2px;
-}
-.spend-summary .spend-metric {
-  border-bottom-style: dashed;
-  padding-block: 8px;
-}
-.receipt-footer {
-  padding-top: 10px;
-  font: 500 11px var(--f-num);
-}
-.receipt-footer i {
-  flex: 0 1 68px;
-  height: 19px;
-  background: repeating-linear-gradient(90deg, var(--ink) 0 2px, transparent 2px 4px,
-    var(--ink) 4px 5px, transparent 5px 7px, var(--ink) 7px 11px, transparent 11px 12px,
-    var(--ink) 12px 13px, transparent 13px 16px);
-  opacity: .8;
-}
-@media (max-width: 1200px) {
-  .receipt-heading,
-  .receipt-footer {
-    grid-column: 1 / -1;
-  }
-  .receipt-cat {
-    width: 58px;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .cashier {
-    transform-origin: 54px 60px;
-    transition: transform .22s ease-out;
-  }
-  .spend-summary:hover .cashier {
-    transform: rotate(-7deg);
-  }
-}
-
 .spend-marker rect {
-  fill: var(--caution);
-  opacity: .14;
+  fill: var(--ink);
+  opacity: 0.07;
 }
 .spend-marker path {
-  stroke: var(--warn);
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  stroke: var(--ink);
+  stroke-width: 1.5;
 }
 svg.chart .spend-marker text {
-  fill: var(--warn);
-  font-weight: 800;
+  fill: var(--ink);
+  font-weight: 700;
 }
 .spend-pin {
   position: relative;

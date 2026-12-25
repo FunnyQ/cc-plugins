@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 const modules: string = "./dist/modules/";
-const { matrix, modelTable, projectDetail, headline } = await import(
+const { projectBars, modelTable, projectDetail, headline } = await import(
   modules + "derive-allocation.js"
 );
 const { AllocationPanel } = await import(modules + "panel-allocation.js");
@@ -26,45 +26,6 @@ function project(name: string, ...models: ReturnType<typeof model>[]) {
 
 const a = project("a", model("m1", 6), model("m9", 1));
 const b = project("b", model("m2", 3));
-
-test("matrix folds both dimensions and conserves model spend", () => {
-  const keys = Array.from({ length: 9 }, (_, i) => "m" + i);
-  const projects = Array.from({ length: 23 }, (_, i) =>
-    project(String(i), ...keys.map((key, j) => model(key, i + j + 1))),
-  );
-  const { rows, cols, cells } = matrix(projects, keys.slice(0, 6), 10);
-  expect(rows).toHaveLength(11);
-  expect(rows.at(-1)).toMatchObject({ key: "other", label: "13 more" });
-  expect(cols).toHaveLength(7);
-  expect(cols.at(-1)).toEqual({ key: "other", label: "3 more" });
-  expect(cells).toHaveLength(77);
-  const sum = (items: { costUSD: number }[]) =>
-    items.reduce((total, item) => total + item.costUSD, 0);
-  expect(sum(cells)).toBe(sum(projects));
-  expect(sum(rows)).toBe(sum(projects));
-});
-
-test("matrix uses active slots in order and normalizes against total and peak", () => {
-  const { cells, cols } = matrix(
-    [a, b, project("c", model("m1", 2))], ["m2", "m3", "m1"], 2,
-  );
-  expect(cols.map(({ key }: { key: string }) => key)).toEqual(["m2", "m1", "other"]);
-  expect(cells).toContainEqual({ row: a.path, col: "m1", costUSD: 6, share: 0.5, level: 1 });
-  expect(cells).toContainEqual({ row: "other", col: "m1", costUSD: 2, share: 2 / 12, level: 2 / 6 });
-  expect(cells).toHaveLength(9);
-});
-
-test("empty, zero and unfurled matrices have no spurious folds", () => {
-  expect(matrix([], [], 10)).toEqual({ rows: [], cols: [], cells: [] });
-  const zero = project("z", model("m2", 0));
-  expect(matrix([zero], ["m2"], 10)).toEqual({
-    rows: [{ key: zero.path, label: "z", costUSD: 0 }], cols: [], cells: [],
-  });
-  const grid = matrix([zero, b], ["m2"], 10);
-  expect(grid.rows).toHaveLength(2);
-  expect(grid.cols).toHaveLength(1);
-  expect(grid.cells[0]).toMatchObject({ costUSD: 0, level: 0, share: 0 });
-});
 
 test("model table counts all tokens and preserves external status", () => {
   const rows = modelTable([model("x", 1), { ...model("y", 3), isExternal: true }]);
@@ -92,10 +53,15 @@ test("detail orders both splits by cost and uses project totals", () => {
   expect(projectDetail(null)).toBeNull();
 });
 
-test("headline names the cost leader and fits the figure", () => {
+test("headline names the project that took the most", () => {
   expect(headline([])).toEqual({ figure: "", caption: "" });
-  expect(headline([b, a])).toEqual({ figure: "2", caption: "a took 70% of all spend." });
-  expect(headline(Array(12345).fill(a)).figure.length).toBeLessThanOrEqual(4);
+  expect(headline([b, a])).toEqual({
+    figure: "70%",
+    caption: "of all spend went to a, the largest of 2 projects.",
+  });
+  expect(headline([b]).caption).toBe(
+    "of all spend went to b, the only project.",
+  );
 });
 
 test("all bindings are safe before the first response", () => {
@@ -106,38 +72,14 @@ test("all bindings are safe before the first response", () => {
   const store = createStore(fakeDeps);
   expect(store.stats).toBeNull();
   const panel = AllocationPanel(store);
-  expect([panel.figure, panel.caption, panel.matrix, panel.modelRows,
-    panel.effectivePath, panel.detail, panel.pricingNote, panel.fallbackModels])
-    .toEqual(["", "", { rows: [], cols: [], cells: [] }, [], null, null,
-      "Bundled default prices", []]);
-});
-
-test("matrix tips keep their model labels when a provider removes columns", () => {
-  const store = { allProjects: [a, b], modelSlots: new Map([["m1", 1], ["m2", 2]]) };
-  const panel = AllocationPanel(store);
-  const before = panel.matrix;
-  store.allProjects = [b];
-  const after = panel.matrix;
-
-  expect(after.cols).toHaveLength(1);
-  expect(after.cells[0].tip).toStartWith("b · Claude · m2 · ");
-  expect(before.cells[1].tip).toStartWith("a · Claude · m2 · ");
-  expect(before.cells[2].tip).toStartWith("a · 1 more · ");
-});
-
-test("selection survives provider changes and folded row clicks", () => {
-  const store = { allProjects: [a, b] };
-  const panel = AllocationPanel(store);
-  panel.pick("/p/b");
-  panel.pick("other");
-  for (const [projects, selected] of [
-    [[a, b], b], [[a], a], [[a, b], b], [[], null],
-  ] as const) {
-    store.allProjects = [...projects];
-    expect(panel.effectivePath).toBe(selected?.path ?? null);
-    expect(panel.detail).toEqual(projectDetail(selected));
-    expect(panel.pickedPath).toBe(b.path);
-  }
+  expect([
+    panel.figure,
+    panel.caption,
+    panel.view.rows,
+    panel.modelRows,
+    panel.pricingNote,
+    panel.fallbackModels,
+  ]).toEqual(["", "", [], [], "Bundled default prices", []]);
 });
 
 test("pricing includes overrides and fallback models", () => {
@@ -149,40 +91,117 @@ test("pricing includes overrides and fallback models", () => {
   expect(panel.fallbackModels).toEqual(["m1"]);
 });
 
-test("ranking a model promotes projects before folding and keeps row shares separate", () => {
-  const peers = Array.from({ length: 10 }, (_, i) => project("peer-" + i, model("m1", 12)));
-  const specialist = project("specialist", model("m2", 3), model("m9", 1));
-  const panel = AllocationPanel({
-    allProjects: [...peers, specialist], modelSlots: new Map([["m1", 1], ["m2", 2]]),
-  });
-  expect(panel.matrix.rows.at(-1).key).toBe("other");
-  panel.rank("m2");
-  const grid = panel.matrix;
-  expect(grid.rows[0]).toMatchObject({ key: specialist.path, costUSD: 4, rankedCost: 3 });
-  expect(grid.cells[1]).toMatchObject({ fraction: 0.75, share: 3 / 124 });
-  expect(grid.cells[1].tip).toContain("75% of row");
-  panel.rank("other");
-  expect(panel.matrix.rows[0].rankedCost).toBe(1);
-  panel.rank("other");
-  expect(panel.matrix.rows[0].key).toBe(peers[0].path);
-});
-
-test("search scopes project detail without losing a previous selection", () => {
-  const panel = AllocationPanel({ allProjects: [a, b], modelSlots: new Map() });
-  panel.pick(b.path);
-  panel.query = " /P/A ";
-  expect(panel.detail.path).toBe(a.path);
-  expect(panel.matrix.rows).toHaveLength(1);
-  panel.query = "absent";
-  expect(panel.detail).toBeNull();
-  expect(panel.matrix.cells).toEqual([]);
-  panel.query = "";
-  expect(panel.detail.path).toBe(b.path);
-});
-
 test("token ordering preserves cost shares", () => {
-  const panel = AllocationPanel({ byModel: [model("first", 3), { ...model("second", 1), inputTokens: 99 }] });
+  const panel = AllocationPanel({
+    byModel: [model("first", 3), { ...model("second", 1), inputTokens: 99 }],
+  });
   expect(panel.modelRows[0].model).toBe("first");
   panel.sortBy = "tokens";
   expect(panel.modelRows[0]).toMatchObject({ model: "second", share: 0.25 });
+});
+
+const all = { model: null, relative: false, limit: 10 };
+const widths = (row: any) =>
+  row.parts.map((part: any) => [part.key, part.width]);
+
+test("bars scale to the largest project and keep one model order", () => {
+  const { rows, hidden } = projectBars([a, b], [a, b], all);
+  expect(rows.map((row: any) => [row.name, row.costUSD, row.share])).toEqual([
+    ["a", 7, 0.7],
+    ["b", 3, 0.3],
+  ]);
+  expect(widths(rows[0])).toEqual([
+    ["m1", (6 / 7) * 100],
+    ["m9", (1 / 7) * 100],
+  ]);
+  expect(widths(rows[1])).toEqual([["m2", (3 / 7) * 100]]);
+  expect(hidden).toBeNull();
+  expect(
+    widths(projectBars([a, b], [a, b], { ...all, relative: true }).rows[1]),
+  ).toEqual([["m2", 100]]);
+});
+
+test("models past the first six fold into one part and stay selectable", () => {
+  const many = project(
+    "many",
+    ...[9, 8, 7, 6, 5, 4, 3, 2].map((cost, i) => model("m" + i, cost)),
+  );
+  const { rows, models, rest } = projectBars([many], [many], all);
+  expect(models).toHaveLength(6);
+  expect(rest.map((m: any) => m.key)).toEqual(["m6", "m7"]);
+  expect(rows[0].parts.at(-1)).toMatchObject({
+    key: "other",
+    label: "2 more",
+    costUSD: 5,
+  });
+});
+
+test("one model ranks every project before the list is cut", () => {
+  const peers = Array.from({ length: 10 }, (_, i) => project("peer-" + i, model("m1", 12)));
+  const specialist = project("specialist", model("m2", 3), model("m9", 1));
+  const projects = [...peers, specialist];
+  expect(projectBars(projects, projects, all).hidden).toEqual({
+    count: 1,
+    costUSD: 4,
+  });
+  const { rows, hidden } = projectBars(projects, projects, {
+    ...all,
+    model: "m2",
+  });
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({ name: "specialist", costUSD: 3, share: 1 });
+  expect(widths(rows[0])).toEqual([["m2", 100]]);
+  expect(hidden).toBeNull();
+  const relative = projectBars(projects, projects, {
+    ...all,
+    model: "m2",
+    relative: true,
+  });
+  expect(widths(relative.rows[0])).toEqual([["m2", 75]]);
+});
+
+test("projects without spend draw no parts", () => {
+  const zero = project("z", model("m2", 0));
+  const { rows, models } = projectBars([zero], [zero], all);
+  expect(rows[0]).toMatchObject({ costUSD: 0, share: 0, parts: [] });
+  expect(models).toEqual([]);
+});
+
+test("a search narrows the rows and keeps shares of all spend", () => {
+  const panel = AllocationPanel({ allProjects: [a, b] });
+  panel.query = " /P/B ";
+  expect(panel.view.rows).toHaveLength(1);
+  expect(panel.view.rows[0]).toMatchObject({ name: "b", share: 0.3 });
+  panel.query = "absent";
+  expect(panel.view.rows).toEqual([]);
+});
+
+test("a project opens in place, and a model a provider lacks is ignored", () => {
+  const store = { allProjects: [a, b] };
+  const panel = AllocationPanel(store);
+  expect(panel.view.rows.every((row: any) => row.detail === null)).toBe(true);
+  panel.pick(b.path);
+  expect(panel.view.rows[1].detail).toEqual({
+    ...projectDetail(b),
+    folded: null,
+  });
+  panel.pick(b.path);
+  expect(panel.view.rows[1].detail).toBeNull();
+  panel.only("m1");
+  expect(panel.view.rows.map((row: any) => row.name)).toEqual(["a"]);
+  store.allProjects = [b];
+  expect(panel.view.rows.map((row: any) => row.name)).toEqual(["b"]);
+  expect(panel.view.model).toBeNull();
+});
+
+test("an opened project lists twelve models and sums the rest", () => {
+  const many = project(
+    "many",
+    ...Array.from({ length: 14 }, (_, i) => model("m" + i, 20 - i)),
+  );
+  const panel = AllocationPanel({ allProjects: [many] });
+  panel.pick(many.path);
+  const { detail } = panel.view.rows[0];
+  expect(detail.models).toHaveLength(12);
+  expect(detail.folded).toEqual({ count: 2, costUSD: 15 });
 });

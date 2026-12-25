@@ -1,5 +1,5 @@
 <section class="panel panel-rhythm">
-  <article class="leaf ringed rhythm-sheet" v-for="heat in [rhythm.heat]">
+  <article class="block rhythm-sheet" v-for="heat in [rhythm.heat]">
     <div class="rhythm-map">
       <header>
         <h2>Weekday × hour</h2>
@@ -49,7 +49,7 @@
     </div>
   </article>
 
-  <article class="leaf rhythm-sheet" v-for="calendar in [rhythm.weeks]">
+  <article class="block rhythm-sheet" v-for="calendar in [rhythm.weeks]">
     <div class="rhythm-map">
       <header><h2>Last 26 weeks</h2><span class="sub">All providers</span></header>
       <div class="rhythm-calendar" role="group" aria-label="Daily interactions. Use arrow keys to explore."

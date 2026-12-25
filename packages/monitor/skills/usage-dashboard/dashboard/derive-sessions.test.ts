@@ -64,29 +64,27 @@ test("headline counts all sessions and identifies the costliest priced project",
   expect(headline(Array(12345).fill(row(1, null))).figure.length).toBeLessThanOrEqual(4);
 });
 
-test("scatter uses three model slots, all-time bounds and an independent floor", () => {
+test("scatter colours every point by its model, with all-time bounds and an independent floor", () => {
   const ledger = [row(1, 0), row(2, 0.003), row(3, 1), row(4, 10), row(5, 2), row(6, null)];
   const opened: typeof ledger = [];
   const panel = SessionsPanel({
     ledger, ledgerAvailable: true, hostKey: "all", rangeKey: "all",
     window: { fromMs: 0, toMs: 10, label: "All time", isHourly: false },
-    slotOf: (key: string) => Number(key.slice(-1)),
     modelColor: (key: string) => "color of " + key,
-    seriesColor: () => "var(--s-other)",
-    canOpenLedgerRow: (item: typeof ledger[number]) => item === ledger[0],
-    openLedgerInCockpit: (item: typeof ledger[number]) => opened.push(item),
+    canOpenLedgerRow: (item: (typeof ledger)[number]) => item === ledger[0],
+    openLedgerInCockpit: (item: (typeof ledger)[number]) => opened.push(item),
   });
   const chart = panel.chart;
-  expect(chart.points.map((p: { fill: string }) => p.fill)).toEqual([
-    ...ledger.slice(0, 3).map(item => "color of " + item.model), "var(--s-other)", "var(--s-other)",
-  ]);
+  expect(chart.points.map((p: { fill: string }) => p.fill)).toEqual(
+    ledger.slice(0, 5).map((item) => "color of " + item.model),
+  );
   expect(chart.points[0].cx).toBe(chart.left);
   expect(chart.points[4].cx).toBe(chart.right);
   expect(chart.points[0].cy).toBe(chart.floorY);
   expect(chart.floorY - chart.points[1].cy).toBe(14);
   expect(chart.points[0].open).toBe(true);
   expect(chart.points[1].open).toBe(false);
-  expect(panel.legend.at(-1).label).toBe("2 more");
+  expect(panel.legend).toHaveLength(5);
   expect(panel.scopeLabel).toBe("this machine");
   expect(INITIAL_VISIBLE).toBe(5);
   expect(PAGE_SIZE).toBe(50);
@@ -126,7 +124,9 @@ test("preview overrides a pin temporarily, including sessions without a recorded
   const ledger = [row(1, 20), row(2, 4), row(3, null)];
   const opened: string[] = [];
   const panel = SessionsPanel({
-    ledger, window: { fromMs: 0, toMs: 5 }, slotOf: () => 0, seriesColor: () => "",
+    ledger,
+    window: { fromMs: 0, toMs: 5 },
+    modelColor: () => "",
     canOpenLedgerRow: (r: { id: string }) => r.id === ledger[1].id,
     openLedgerInCockpit: (r: { id: string }) => opened.push(r.id),
   });

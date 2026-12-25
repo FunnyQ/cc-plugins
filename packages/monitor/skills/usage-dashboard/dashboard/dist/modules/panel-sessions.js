@@ -5,15 +5,11 @@ import {
 import { formatDateTime, formatTokens, formatUSD, modelLabel } from "./format.js";
 
 const left = 64;
-const right = 614;
 const top = 26;
-const bottom = 212;
+const bottom = 280;
 const floorY = bottom + 14;
 
-function scatterSlot(store, model) {
-  const slot = store.slotOf(model);
-  return slot >= 1 && slot <= 3 ? slot : 0;
-}
+const LEGEND_SIZE = 6;
 
 function displayRow(store, row) {
   return {
@@ -28,6 +24,7 @@ function displayRow(store, row) {
 
 export function SessionsPanel(store) {
   return {
+    width: 640,
     sortKey: "date",
     visibleCount: INITIAL_VISIBLE,
 
@@ -81,6 +78,7 @@ export function SessionsPanel(store) {
     },
 
     get chart() {
+      const right = this.width - 26;
       const ledger = this.matches;
       const data = points(ledger, FLOOR_USD);
       const peak = ledger.reduce((best, row) => {
@@ -123,23 +121,27 @@ export function SessionsPanel(store) {
           cx: x(point.tMs),
           r: Math.min(point.r, 23),
           cy: point.floor ? floorY : y(point.y),
-          fill: scatterSlot(store, point.model) ? store.modelColor(point.model) : store.seriesColor(0),
+          fill: store.modelColor(point.model),
           open: store.canOpenLedgerRow(point.row),
         })),
       };
     },
 
     get legend() {
-      const models = new Set(points(this.matches, FLOOR_USD).map(point => point.model));
-      const entries = [];
-      let other = 0;
-      for (const model of models) {
-        const slot = scatterSlot(store, model);
-        if (slot) entries.push({ slot, label: modelLabel(model), fill: store.modelColor(model) });
-        else other++;
-      }
-      entries.sort((a, b) => a.slot - b.slot);
-      if (other) entries.push({ slot: 0, label: other + " more", fill: store.seriesColor(0) });
+      const counts = new Map();
+      for (const { model } of points(this.matches, FLOOR_USD))
+        counts.set(model, (counts.get(model) ?? 0) + 1);
+      const models = [...counts.keys()].sort(
+        (a, b) => counts.get(b) - counts.get(a),
+      );
+      const entries = models.slice(0, LEGEND_SIZE).map((model) => ({
+        key: model,
+        label: modelLabel(model),
+        fill: store.modelColor(model),
+      }));
+      const hidden = models.length - entries.length;
+      if (hidden)
+        entries.push({ key: "more", label: hidden + " more", fill: null });
       return entries;
     },
 

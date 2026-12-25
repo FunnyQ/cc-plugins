@@ -1,8 +1,14 @@
 <section class="panel panel-spend">
-  <article class="leaf ringed spend-trend">
+  <article class="block spend-trend">
     <div class="spend-controls">
       <h2>{{ spend.title }}</h2>
-      <div class="seg" role="group" aria-label="Split by" v-if="spend.canSplit">
+      <div
+        class="seg"
+        v-slide
+        role="group"
+        aria-label="Split by"
+        v-if="spend.canSplit"
+      >
         <button :aria-pressed="!spend.byHost" @click="spend.setSplit('model')">
           Model
         </button>
@@ -10,7 +16,7 @@
           Host
         </button>
       </div>
-      <div class="seg" role="group" aria-label="Trend metric">
+      <div class="seg" v-slide role="group" aria-label="Trend metric">
         <button :aria-pressed="spend.mode === 'cost'" @click="spend.setMode('cost')">Cost</button>
         <button :aria-pressed="spend.mode === 'tokens'" @click="spend.setMode('tokens')">Tokens</button>
       </div>
@@ -36,13 +42,9 @@
               :height="spend.trend.baseline - 3"
               rx="3"
             />
-            <path
-              :transform="'scale(' + mark.direction + ' 1)'"
-              class="pencil"
-              d="M33-18Q7-22 0 0M-3-8 0 0 8-5"
-            />
+            <path d="M0-8V0" />
             <text
-              :x="39 * mark.direction"
+              :x="6 * mark.direction"
               :text-anchor="mark.direction > 0 ? 'start' : 'end'"
               y="-14"
             >
@@ -121,7 +123,6 @@
           />
           <path
             v-if="spend.previousLine"
-            class="pencil"
             :d="spend.previousLine"
             fill="none"
             stroke="var(--ink)"
@@ -177,26 +178,8 @@
     </div>
   </article>
 
-  <article class="leaf spend-summary">
-    <header class="receipt-heading">
-      <h2>This period</h2>
-      <svg class="receipt-cat" viewBox="0 0 132 75" aria-hidden="true" fill="none"
-        stroke="var(--ink)" stroke-width="2.4" stroke-linecap="round">
-        <g class="cashier">
-          <use href="#atlas-cat" />
-          <path d="M34 37v3m37-3v3" stroke-width="4" />
-          <path d="M44 39q8-5 17 0M24 38l-7-3m64 3 8-3M50 49h6" />
-          <circle cx="34" cy="39" r="10" />
-          <circle cx="71" cy="39" r="10" />
-        </g>
-        <g fill="var(--caution)" stroke-width="1.8">
-          <path d="M83 61h25v9H83zm5-8h25v8H88zm-3-8h25v8H85z" />
-          <circle cx="115" cy="57" r="14" />
-          <path fill="none" d="M120 51c-12-4-13 5-5 6s7 10-6 6m6-16v20" />
-        </g>
-        <use href="#atlas-paws" />
-      </svg>
-    </header>
+  <article class="block spend-summary">
+    <h2>This period</h2>
     <div class="spend-metric" v-for="metric in spend.metrics" :key="metric.name">
       <span class="sub">{{ metric.name }}</span>
       <strong>{{ metric.value }}</strong>
@@ -212,13 +195,13 @@
         </span>
       </span>
     </div>
-    <footer class="receipt-footer">
-      <span class="sub">{{ spend.metrics.some(metric => metric.change) ? 'vs previous period' : 'Period total' }}</span>
-      <i aria-hidden="true"></i>
-    </footer>
+    <p class="sub spend-note">
+      {{ spend.metrics.some(metric => metric.change) ? 'vs previous period' :
+      'Period total' }}
+    </p>
   </article>
 
-  <article class="leaf spend-breakdown">
+  <article class="block spend-breakdown">
     <h2>{{ spend.unusual.length ? 'Unusual days' : store.window.isHourly ? 'Peak hours' : 'Peak days' }}</h2>
     <div class="spend-unusual" v-if="spend.unusual.length">
       <table>
@@ -270,7 +253,7 @@
     </div>
   </article>
 
-  <article class="leaf spend-budget">
+  <article class="block spend-budget">
     <h2>Monthly budget</h2>
     <div v-if="spend.budget.configured">
       <div class="spend-budget-total">
@@ -278,8 +261,10 @@
         <span class="sub">of {{ spend.formatUSD(spend.budget.monthlyBudgetUSD) }}</span>
       </div>
       <div class="bar spend-progress">
-        <i :style="{ width: spend.clampPercent(spend.budget.usedPct) + '%',
-          background: spend.budget.usedPct > 100 ? 'var(--warn)' : spend.budget.usedPct > 80 ? 'var(--caution)' : 'var(--ink)' }"></i>
+        <i
+          :style="{ width: spend.clampPercent(spend.budget.usedPct) + '%',
+          background: spend.budget.usedPct > 100 ? 'var(--alarm)' : spend.budget.usedPct > 80 ? 'var(--caution)' : 'var(--ink)' }"
+        ></i>
       </div>
     </div>
     <dl>
@@ -290,7 +275,7 @@
       </div>
       <div><dt>Projected total</dt><dd>{{ spend.formatUSD(spend.budget.projectedUSD) }}</dd></div>
     </dl>
-    <span v-if="spend.budget.state === 'over'" class="stamp flow">Over budget</span>
+    <span v-if="spend.budget.state === 'over'" class="notice">Over budget</span>
     <details v-if="!spend.budget.configured" class="spend-setup">
       <summary>How to set a budget</summary>
       <p>Create <code class="num">{{ spend.budget.source || '~/.config/cc-dashboard/budget.json' }}</code> to set a monthly budget.</p>

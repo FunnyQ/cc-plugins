@@ -1,50 +1,85 @@
-import { formatFigure, formatPercent, modelLabel, providerLabel } from "./format.js";
+import { formatPercent, modelLabel, providerLabel } from "./format.js";
 
 const byCost = (a, b) => b.costUSD - a.costUSD;
 const totalCost = (rows) => rows.reduce((sum, row) => sum + row.costUSD, 0);
 const ratio = (cost, total) => total ? cost / total : 0;
-const other = (count) => ({ key: "other", label: count + " more" });
+const TOP_MODELS = 6;
 
-export function matrix(projects, slotKeys, maxRows) {
-  const rows = projects.slice(0, maxRows).map(({ path, name }) => ({
-    key: path, label: name, costUSD: 0,
+function modelTotals(projects) {
+  const totals = new Map();
+  for (const { models } of projects)
+    for (const { model, costUSD } of models)
+      if (costUSD > 0) totals.set(model, (totals.get(model) ?? 0) + costUSD);
+  return [...totals]
+    .map(([key, costUSD]) => ({ key, label: modelLabel(key), costUSD }))
+    .sort(byCost);
+}
+
+function projectParts(project, top, only) {
+  const costs = new Map(project.models.map((row) => [row.model, row.costUSD]));
+  if (only)
+    return [{ ...only, costUSD: costs.get(only.key) ?? 0 }].filter(
+      (p) => p.costUSD > 0,
+    );
+  const parts = top
+    .map(({ key, label }) => ({ key, label, costUSD: costs.get(key) ?? 0 }))
+    .filter((part) => part.costUSD > 0);
+  const shown = new Set(top.map((m) => m.key));
+  const folded = project.models.filter(
+    (row) => row.costUSD > 0 && !shown.has(row.model),
+  );
+  if (folded.length === 1)
+    parts.push({
+      key: folded[0].model,
+      label: modelLabel(folded[0].model),
+      costUSD: folded[0].costUSD,
+    });
+  else if (folded.length)
+    parts.push({
+      key: "other",
+      label: folded.length + " more",
+      costUSD: totalCost(folded),
+    });
+  return parts;
+}
+
+export function projectBars(all, matches, { model, relative, limit }) {
+  const totals = modelTotals(all);
+  const only = totals.find((m) => m.key === model) ?? null;
+  const models = totals.slice(0, TOP_MODELS);
+  const spend = only ? only.costUSD : totalCost(all);
+  const ranked = matches
+    .map((project) => {
+      const parts = projectParts(project, models, only);
+      return {
+        project,
+        parts,
+        costUSD: only ? totalCost(parts) : project.costUSD,
+      };
+    })
+    .filter((row) => !only || row.costUSD > 0)
+    .sort(byCost);
+  const peak = ranked[0]?.costUSD ?? 0;
+  const rows = ranked.slice(0, limit).map(({ project, parts, costUSD }) => ({
+    path: project.path,
+    name: project.name,
+    costUSD,
+    share: ratio(costUSD, spend),
+    parts: parts.map((part) => ({
+      ...part,
+      width: ratio(part.costUSD, relative ? project.costUSD : peak) * 100,
+    })),
   }));
-  if (projects.length > maxRows)
-    rows.push({ ...other(projects.length - maxRows), costUSD: 0 });
-
-  const active = new Set();
-  for (const project of projects)
-    for (const { model, costUSD } of project.models)
-      if (costUSD > 0) active.add(model);
-
-  const cols = slotKeys.filter((key) => active.has(key))
-    .map((key) => ({ key, label: modelLabel(key) }));
-  const slots = new Set(cols.map((col) => col.key));
-  if (active.size > slots.size) cols.push(other(active.size - slots.size));
-
-  const costs = rows.map(() => new Map());
-  projects.forEach((project, index) => {
-    const row = costs[Math.min(index, maxRows)];
-    for (const { model, costUSD } of project.models) {
-      if (!active.has(model)) continue;
-      const key = slots.has(model) ? model : "other";
-      row.set(key, (row.get(key) ?? 0) + costUSD);
-    }
-  });
-
-  let peak = 0;
-  const cells = rows.flatMap((row, index) => cols.map(({ key }) => {
-    const costUSD = costs[index].get(key) ?? 0;
-    row.costUSD += costUSD;
-    peak = Math.max(peak, costUSD);
-    return { row: row.key, col: key, costUSD };
-  }));
-  const total = totalCost(cells);
-  for (const cell of cells) {
-    cell.share = ratio(cell.costUSD, total);
-    cell.level = ratio(cell.costUSD, peak);
-  }
-  return { rows, cols, cells };
+  const hidden = ranked.slice(limit);
+  return {
+    model: only,
+    models,
+    rest: totals.slice(TOP_MODELS),
+    rows,
+    hidden: hidden.length
+      ? { count: hidden.length, costUSD: totalCost(hidden) }
+      : null,
+  };
 }
 
 function modelCost({ model, costUSD }, total) {
@@ -78,7 +113,13 @@ export function headline(projects) {
   const leader = projects.reduce((a, b) => b.costUSD > a.costUSD ? b : a);
   const share = ratio(leader.costUSD, totalCost(projects));
   return {
-    figure: formatFigure(projects.length, "count"),
-    caption: leader.name + " took " + formatPercent(share * 100) + " of all spend.",
+    figure: formatPercent(share * 100),
+    caption:
+      "of all spend went to " +
+      leader.name +
+      ", the " +
+      (projects.length === 1
+        ? "only project."
+        : "largest of " + projects.length.toLocaleString() + " projects."),
   };
 }

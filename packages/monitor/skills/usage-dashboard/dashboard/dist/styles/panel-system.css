@@ -1,6 +1,5 @@
 .panel-system article {
   align-self: stretch;
-  padding-inline: 20px;
   overflow-wrap: anywhere;
 }
 .panel-system header, .system-alert, .system-basis, .system-coverage,
@@ -12,17 +11,12 @@
 }
 .panel-system header {
   justify-content: space-between;
-  padding-left: 26px;
   min-height: 28px;
   margin-bottom: 12px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .panel-system h2 {
   margin: 0;
-}
-.system-alert .stamp.flow {
-  margin: 0 12px 0 26px;
-  transform: rotate(-3deg);
 }
 .system-alert p {
   flex: 1 1 230px;
@@ -40,10 +34,10 @@
   border: 1px solid var(--rule);
   padding: 10px 12px;
   background: transparent;
-  border-radius: var(--r-ctl);
+  border-radius: 8px;
 }
 .system-host[data-state="error"] svg, .system-host[data-state="error"] .sub {
-  color: var(--warn);
+  color: var(--alarm);
 }
 .system-host[data-state="stale"] svg {
   color: var(--caution);
@@ -56,21 +50,19 @@
   border-color: var(--ink-2);
 }
 .system-host[aria-pressed="true"] {
-  box-shadow: inset 4px 0 var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink-2);
 }
 .system-host .sub {
   display: block;
   margin-top: 3px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .system-status {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--warn);
-  text-transform: uppercase;
-  font: 800 10px var(--f-ui);
-  letter-spacing: .06em;
+  color: var(--alarm);
+  font: 700 13px var(--f-ui);
   white-space: nowrap;
 }
 .system-status::before {
@@ -99,7 +91,7 @@
   font-size: 13px;
 }
 .system-coverage strong {
-  font: 900 38px/1 var(--f-ui);
+  font: 700 38px/1 var(--f-ui);
   letter-spacing: -.04em;
 }
 .system-coverage strong span {
@@ -130,11 +122,11 @@
   opacity: .23;
 }
 .system-legend, .system-basis, .system-details {
-  font-size: 12px;
+  font-size: 13px;
 }
 .system-basis {
   margin-block: 14px 10px;
-  border-top: 1px dashed var(--rule);
+  border-top: 1px solid var(--rule);
   padding-top: 10px;
   justify-content: space-between;
 }
@@ -146,7 +138,7 @@
   margin-top: 6px;
 }
 .system-details .kv b {
-  font: 700 13px var(--f-num);
+  font: 700 13px var(--f-ui);
 }
 .system-models {
   margin-top: 10px;
@@ -161,16 +153,16 @@
 }
 .system-filters button {
   border: 1px solid var(--rule);
-  border-radius: var(--r-ctl);
+  border-radius: 8px;
   background: none;
   padding: 6px 10px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .system-filters b {
   padding-left: 6px;
 }
 .system-filters button[data-attention="true"]:not([aria-pressed="true"]) {
-  color: var(--warn);
+  color: var(--alarm);
   border-color: currentColor;
 }
 .system-filters button:hover {
@@ -178,13 +170,13 @@
 }
 .system-filters button[aria-pressed="true"] {
   background: var(--ink);
-  color: var(--leaf);
+  color: var(--ground);
 }
 .system-health table {
   font-size: 13px;
 }
 .system-health tr[data-group="review"] {
-  background: color-mix(in oklab, var(--warn) 8%, transparent);
+  background: color-mix(in oklab, var(--alarm) 8%, transparent);
 }
 .system-health tbody tr:hover {
   background: color-mix(in oklab, var(--ink) 7%, transparent);
@@ -194,7 +186,7 @@
   vertical-align: middle;
 }
 .system-health td.num {
-  font-size: 12px;
+  font-size: 13px;
 }
 .system-time {
   white-space: nowrap;
@@ -216,16 +208,13 @@
   }
 }
 @media (max-width: 1150px) {
-  .panel-system article {
-    padding-inline: 14px;
-  }
   .system-host {
     font-size: 13px;
     gap: 8px;
     padding: 10px 8px;
   }
   .system-health table {
-    font-size: 12px;
+    font-size: 13px;
   }
 }
 @media (max-width: 900px) {
@@ -262,12 +251,9 @@
   }
   .system-filters button {
     padding-inline: 4px;
-    font-size: 11px;
+    font-size: 12px;
   }
   .system-host svg {
     width: 24px;
-  }
-  .panel-system header {
-    padding-left: 22px;
   }
 }

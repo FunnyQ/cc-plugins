@@ -1,9 +1,9 @@
 <section class="panel panel-cache">
   <template v-for="chart in [cache.rate]">
-    <article class="leaf c8 ringed cache-trend">
+    <article class="block c8 cache-trend">
       <header>
         <h2>Cache hit rate</h2>
-        <div class="seg" role="group" aria-label="Hit rate scale">
+        <div class="seg" v-slide role="group" aria-label="Hit rate scale">
           <button :aria-pressed="!cache.fullScale" @click="cache.fullScale = false">Auto</button>
           <button :aria-pressed="cache.fullScale" @click="cache.fullScale = true">0–100%</button>
         </div>
@@ -12,24 +12,80 @@
         <strong>{{ item.rateText }}</strong>
         <span class="num">{{ item.label }}</span>
       </div>
-      <svg class="chart cache-plot" viewBox="0 0 600 188" role="slider" :tabindex="chart.buckets.length ? 0 : -1"
-        aria-label="Cache hit rate by time" aria-valuemin="0" :aria-valuemax="chart.buckets.length"
+      <svg
+        class="chart cache-plot"
+        v-size="(width) => cache.width = width"
+        role="slider"
+        :tabindex="chart.buckets.length ? 0 : -1"
+        aria-label="Cache hit rate by time"
+        aria-valuemin="0"
+        :aria-valuemax="chart.buckets.length"
         :aria-valuenow="chart.buckets.indexOf(cache.selection(chart)) + 1"
         :aria-valuetext="cache.selection(chart).label + ' · ' + cache.selection(chart).rateText"
         @pointermove="cache.inspect(chart, $event)" @pointerleave="cache.preview = null"
         @click="cache.inspect(chart, $event); cache.toggle(chart)" @keydown="cache.step(chart, $event)">
         <g v-for="tick in chart.ticks">
-          <line class="grid" x1="54" x2="580" :y1="tick.y" :y2="tick.y"/>
+          <line
+            class="grid"
+            x1="54"
+            :x2="cache.width - 20"
+            :y1="tick.y"
+            :y2="tick.y"
+          />
           <text x="46" :y="tick.y + 5" text-anchor="end">{{ tick.label }}</text>
         </g>
-        <text v-for="tick in chart.labels" :x="tick.x" y="182" text-anchor="middle">{{ tick.label }}</text>
-        <path v-for="fill in chart.fills" :d="fill" fill="var(--s3)" fill-opacity=".12"/>
-        <path v-for="path in chart.paths" class="pencil cache-line" :d="path" pathLength="1"
-          fill="none" stroke="var(--s3)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
-        <circle v-for="point in chart.points" :cx="point.x" :cy="point.y" r="3.5" fill="var(--s3)"/>
-        <g v-for="dot in (cache.selection(chart).tMs === null ? [] : [cache.selection(chart)])">
-          <line :x1="dot.x" :x2="dot.x" y1="6" y2="158" stroke="var(--ink)" stroke-dasharray="4 3"/>
-          <circle v-if="dot.y !== null" :cx="dot.x" :cy="dot.y" r="7" fill="var(--leaf)" stroke="var(--s3)" stroke-width="4"/>
+        <text
+          v-for="tick in chart.labels"
+          :x="tick.x"
+          y="250"
+          text-anchor="middle"
+        >
+          {{ tick.label }}
+        </text>
+        <path
+          v-for="fill in chart.fills"
+          :d="fill"
+          fill="var(--s3)"
+          fill-opacity=".12"
+        />
+        <path
+          v-for="path in chart.paths"
+          class="cache-line"
+          :d="path"
+          pathLength="1"
+          fill="none"
+          stroke="var(--s3)"
+          stroke-width="3"
+          stroke-linejoin="round"
+          stroke-linecap="round"
+        />
+        <circle
+          v-for="point in chart.points"
+          :cx="point.x"
+          :cy="point.y"
+          r="3.5"
+          fill="var(--s3)"
+        />
+        <g
+          v-for="dot in (cache.selection(chart).tMs === null ? [] : [cache.selection(chart)])"
+        >
+          <line
+            :x1="dot.x"
+            :x2="dot.x"
+            y1="6"
+            y2="226"
+            stroke="var(--ink)"
+            stroke-dasharray="4 3"
+          />
+          <circle
+            v-if="dot.y !== null"
+            :cx="dot.x"
+            :cy="dot.y"
+            r="7"
+            fill="var(--ground)"
+            stroke="var(--s3)"
+            stroke-width="4"
+          />
         </g>
       </svg>
       <p class="sub">
@@ -39,7 +95,7 @@
       </p>
     </article>
 
-    <article class="leaf c4 cache-composition">
+    <article class="block c4 cache-composition">
       <h2>Token composition</h2>
       <div v-for="item in [cache.selection(chart)]" class="cache-breakdown">
         <div class="num">{{ item.label }}</div>
@@ -55,7 +111,7 @@
     </article>
   </template>
 
-  <article class="leaf cache-savings">
+  <article class="block cache-savings">
     <header>
       <div>
         <h2>Saved by cache · {{ store.window.label }}</h2>

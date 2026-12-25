@@ -1,6 +1,5 @@
 export const PANELS = [
-  "overview",
-  "pulse",
+  "now",
   "spend",
   "cache",
   "allocation",
@@ -92,12 +91,12 @@ export function createRoot(store, panels, doc = document) {
     if (key === "Escape") return hideTip();
     const tab = target.closest?.('[role="tab"]');
     if (tab) {
-      if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(key)) return;
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(key)) return;
       const tabs = [...tab.parentElement.querySelectorAll('[role="tab"]')];
       const index = tabs.indexOf(tab);
       const next = {
-        ArrowUp: (index + tabs.length - 1) % tabs.length,
-        ArrowDown: (index + 1) % tabs.length,
+        ArrowLeft: (index + tabs.length - 1) % tabs.length,
+        ArrowRight: (index + 1) % tabs.length,
         Home: 0,
         End: tabs.length - 1,
       }[key];
@@ -109,6 +108,7 @@ export function createRoot(store, panels, doc = document) {
     }
     if (
       (key !== "ArrowLeft" && key !== "ArrowRight") ||
+      event.defaultPrevented ||
       event.altKey ||
       event.shiftKey ||
       target.isContentEditable ||
@@ -147,6 +147,19 @@ export function createRoot(store, panels, doc = document) {
       return "No usage in this range.";
     },
     syncAppearance,
+    toggleTheme(event) {
+      const flip = () => {
+        store.toggleTheme();
+        doc.documentElement.dataset.theme = store.theme;
+      };
+      const still = view.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (!doc.startViewTransition || still) return flip();
+      const box = event.currentTarget.getBoundingClientRect();
+      const { style } = doc.documentElement;
+      style.setProperty("--flip-x", box.x + box.width / 2 + "px");
+      style.setProperty("--flip-y", box.y + box.height / 2 + "px");
+      doc.startViewTransition(flip);
+    },
     exportView(select) {
       const key = select.value;
       select.value = "";

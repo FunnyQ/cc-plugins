@@ -96,8 +96,13 @@ function empty(h: ReturnType<typeof harness>, isHourly = true) {
     expect(s[key]).toEqual([]);
   expect(s.previous).toBeNull();
   expect(s.heatmapMatrix).toBeNull();
-  expect(s.modelSlots).toEqual(new Map());
-  expect(s.summary).toEqual({ cost: 0, tokens: 0, messages: 0, sessions: 0, toolCalls: 0 });
+  expect(s.summary).toEqual({
+    cost: 0,
+    tokens: 0,
+    messages: 0,
+    sessions: 0,
+    toolCalls: 0,
+  });
   expect(s.todayUsage).toEqual({ costUSD: 0, tokens: 0, sessions: 0 });
   for (const key of ["ledgerAvailable", "canStepBack", "canStepForward"]) expect(s[key]).toBe(false);
   s.exportJSON();
@@ -127,7 +132,7 @@ test("empty store, preferences, theme and hash ownership", async () => {
   for (const hash of ["", "#bad", "#spend"]) {
     clock.hash = hash;
     s.syncPanel();
-    expect(s.panel).toBe(hash === "#spend" ? "spend" : "pulse");
+    expect(s.panel).toBe(hash === "#spend" ? "spend" : "now");
   }
   s.setPanel("invalid");
   expect(s.panel).toBe("spend");
@@ -463,19 +468,12 @@ test("slots are stable and provider projects ignore range", async () => {
     byModel, hosts: byModel.map(m => ({ id: m.model })),
     projects: [{ costUSD: 22 }, { models, providers: { claude: { costUSD: 3, messages: 2, tokens: 9 } } }],
   });
-  // The bundled Petite Vue skips non-extensible values and cannot proxy Maps.
-  expect(Object.isExtensible(s.modelSlots)).toBe(false);
-  const slots = [...s.modelSlots];
-  expect(slots).toHaveLength(6);
-  expect(s.slotOf("codex:6")).toBe(1);
-  expect(s.slotOf("codex:0")).toBe(0);
   expect(s.seriesColor(s.hostSlot("codex:0"))).toBe("var(--s1)");
   expect(s.hostSlot("codex:6")).toBe(0);
   expect(s.seriesColor(s.hostSlot("codex:6"))).toBe("var(--s-other)");
   expect(s.projects[0].costUSD).toBe(22);
   s.setRange("7d");
   s.setProvider("claude");
-  expect([...s.modelSlots]).toEqual(slots);
   expect(s.projects).toEqual(s.allProjects);
   expect(s.projects).toHaveLength(1);
   expect(s.projects[0]).toMatchObject({ models: [models[1]], costUSD: 3, messageCount: 2, tokens: 9 });

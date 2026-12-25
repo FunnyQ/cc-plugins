@@ -1,122 +1,153 @@
 <section class="panel panel-allocation">
-  <article class="leaf ringed c8 allocation-map">
+  <article class="block c-project-spend" v-for="view in [allocation.view]">
     <header>
-      <h2>Project × model</h2>
-      <span class="allocation-period">All history</span>
-    </header>
-    <div class="allocation-tools">
+      <h2>Spend by project <span>All time</span></h2>
       <input class="btn" type="search" placeholder="Find project" aria-label="Find project or path"
         v-model="allocation.query" @keydown.esc="allocation.query = ''"/>
-      <div class="seg" role="group" aria-label="Heatmap scale">
-        <button @click="allocation.relative = false" :aria-pressed="!allocation.relative">Cost</button>
-        <button @click="allocation.relative = true" :aria-pressed="allocation.relative">Row %</button>
-      </div>
-    </div>
-    <p v-if="!store.allProjects.length">No project has usage yet.</p>
-    <p v-else-if="!allocation.matches.length">No matching project.</p>
-    <div v-else class="group-contents">
-      <div class="allocation-grid" v-for="grid in [allocation.matrix]">
-        <table class="mx allocation-matrix">
-          <thead>
-            <tr>
-              <th scope="col">
-                <span class="allocation-count">{{ allocation.matches.length.toLocaleString() }}</span>
-                {{ allocation.matches.length === 1 ? 'Project' : 'Projects' }}
-              </th>
-              <th scope="col" v-for="col in grid.cols" :key="col.key">
-                <button class="col" :title="'Rank by ' + col.label" :aria-label="'Rank by ' + col.label"
-                  :aria-pressed="allocation.rankedBy === col.key" @click="allocation.rank(col.key)">
-                  {{ col.label }}
-                </button>
-              </th>
-              <th scope="col" class="n">
-                <button @click="allocation.rankedBy = null" title="Rank by total cost">{{ grid.cols.some(c => c.key === allocation.rankedBy) ? 'Model ↓' : 'Total ↓' }}</button>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="(row, index) in grid.rows" :key="row.key"
-              :class="{ click: row.key !== 'other' }"
-              :aria-selected="row.key === allocation.effectivePath ? 'true' : null"
-              @click="allocation.pick(row.key)">
-              <th scope="row">
-                <button v-if="row.key !== 'other'" :title="row.key" :aria-pressed="row.key === allocation.effectivePath">{{ row.label }}</button>
-                <span v-else>{{ row.label }}</span>
-              </th>
-              <td v-for="cell in grid.cells.slice(index * grid.cols.length, (index + 1) * grid.cols.length)"
-                :key="cell.col" :data-ranked="cell.col === allocation.rankedBy">
-                <div class="cell" :data-q="allocation.step(allocation.relative ? cell.fraction : cell.level)"
-                  :data-tip="cell.tip" :aria-label="cell.tip"></div>
-              </td>
-              <td class="n">{{ allocation.formatUSD(row.rankedCost ?? row.costUSD) }}</td>
-            </tr>
-          </tbody>
-        </table>
-        <div class="legend">
-          <span>{{ allocation.relative ? 'Share of row' : 'Cost' }}</span>
-          <span class="allocation-ramp">
-            <i class="cell" v-for="q in [0, 1, 2, 3, 4, 5]" :data-q="q"></i>
-          </span>
-          <span>{{ allocation.relative ? '100%' : 'High' }}</span>
-          <span class="allocation-hint">{{ grid.cols.some(c => c.key === allocation.rankedBy) ? 'Select again to reset' : 'Select a model to rank' }}</span>
-        </div>
-      </div>
-    </div>
-  </article>
-
-  <article class="leaf c4 allocation-detail">
-    <header><h2>Project detail</h2><span class="allocation-period">All history</span></header>
-    <p v-if="!allocation.matches.length" class="sub">No project selected.</p>
-    <div class="group-contents" v-else>
-      <div v-for="detail in [allocation.detail].filter(Boolean)" class="allocation-summary">
-        <select
-          class="btn"
-          aria-label="Project"
-          :value="allocation.effectivePath"
-          @change="allocation.pick($event.target.value)"
+      <div class="seg" v-slide role="group" aria-label="Bar length">
+        <button
+          @click="allocation.relative = false"
+          :aria-pressed="!allocation.relative"
         >
-          <option
-            v-for="project in allocation.matches"
-            :key="project.path"
-            :value="project.path"
-            :selected="project.path === detail.path"
-          >{{ project.name }}</option>
-        </select>
-        <p class="allocation-path">{{ detail.path }}</p>
-        <div class="kv">
-          <span>Cost</span><b>{{ allocation.formatUSD(detail.costUSD) }}</b>
-          <span>Tokens</span><span>{{ allocation.formatTokens(detail.tokens) }}</span>
-          <span>Messages</span><span>{{ detail.messageCount.toLocaleString() }}</span>
-          <span>First seen</span><span>{{ allocation.formatDate(detail.firstSeen) }}</span>
-          <span>Last seen</span><span>{{ allocation.formatDate(detail.lastSeen) }}</span>
-        </div>
-        <div class="allocation-providers">
-          <div class="allocation-stack">
-            <i v-for="item in detail.providers" :data-provider="item.provider"
-              :style="{ width: item.share * 100 + '%' }" :data-tip="item.label + ' · ' + allocation.share(item.share)"></i>
-          </div>
-          <div class="allocation-line" v-for="item in detail.providers" :key="item.provider">
-            <span><i class="sw" :data-provider="item.provider"></i>{{ item.label }}</span>
-            <span>{{ allocation.formatUSD(item.costUSD) }}</span>
-            <span class="sub">{{ allocation.share(item.share) }}</span>
-          </div>
-        </div>
-        <div class="allocation-models" role="region" aria-label="Project models" tabindex="0">
-          <div class="allocation-line" v-for="item in detail.models" :key="item.model"
-            :data-ranked="allocation.rankedBy === item.model">
-            <span>{{ item.label }}</span>
-            <span>{{ allocation.formatUSD(item.costUSD) }}</span>
-            <span class="sub">{{ allocation.share(item.share) }}</span>
-          </div>
-        </div>
+          Amount
+        </button>
+        <button
+          @click="allocation.relative = true"
+          :aria-pressed="allocation.relative"
+        >
+          Mix
+        </button>
       </div>
+    </header>
+    <div
+      class="c-model-filter"
+      role="group"
+      aria-label="Show one model"
+      v-if="view.models.length"
+    >
+      <button :aria-pressed="!view.model" @click="allocation.only(null)">
+        All models
+      </button>
+      <button
+        v-for="item in view.models"
+        :key="item.key"
+        :aria-pressed="!!view.model && view.model.key === item.key"
+        @click="allocation.only(item.key)"
+        @pointerenter="allocation.lit = item.key"
+        @pointerleave="allocation.lit = null"
+        :title="item.label"
+      >
+        <i :style="{ background: allocation.color(item.key) }"></i>{{
+        allocation.shortLabel(item.label) }}
+        <span>{{ allocation.formatUSD(item.costUSD) }}</span>
+      </button>
+      <select
+        v-if="view.rest.length"
+        aria-label="More models"
+        :aria-pressed="view.rest.some(item => view.model && view.model.key === item.key)"
+        @change="allocation.only($event.target.value || null)"
+      >
+        <option
+          value=""
+          :selected="!view.rest.some(item => view.model && view.model.key === item.key)"
+        >
+          {{ view.rest.length }} more
+        </option>
+        <option
+          v-for="item in view.rest"
+          :key="item.key"
+          :value="item.key"
+          :selected="!!view.model && view.model.key === item.key"
+        >
+          {{ item.label }} · {{ allocation.formatUSD(item.costUSD) }}
+        </option>
+      </select>
     </div>
+    <p class="blank" v-if="!view.rows.length">
+      {{ allocation.query ? 'No project matches this search.' : 'No project has
+      usage yet.' }}
+    </p>
+    <ol class="rows">
+      <li v-for="row in view.rows" :key="row.path" :data-open="!!row.detail">
+        <button
+          class="row"
+          :aria-expanded="!!row.detail"
+          @click="allocation.pick(row.path)"
+        >
+          <span class="name" :title="row.path">{{ row.name }}</span>
+          <span class="parts">
+            <i
+              v-for="part in row.parts"
+              :key="part.key"
+              :data-tip="allocation.partTip(row, part)"
+              :data-dim="!view.model && !!allocation.lit && allocation.lit !== part.key"
+              @pointerenter="allocation.lit = part.key"
+              @pointerleave="allocation.lit = null"
+              :style="{ width: part.width + '%', '--fill': allocation.color(part.key) }"
+              ><span>{{ allocation.shortLabel(part.label) }}</span></i
+            >
+          </span>
+          <b>{{ allocation.formatUSD(row.costUSD) }}</b>
+          <span class="share">{{ allocation.share(row.share) }}</span>
+        </button>
+        <div
+          class="c-project-detail"
+          v-for="detail in [row.detail].filter(Boolean)"
+        >
+          <dl>
+            <div>
+              <dt>Tokens</dt>
+              <dd>{{ allocation.formatTokens(detail.tokens) }}</dd>
+            </div>
+            <div>
+              <dt>Messages</dt>
+              <dd>{{ detail.messageCount.toLocaleString() }}</dd>
+            </div>
+            <div>
+              <dt>First seen</dt>
+              <dd>{{ allocation.formatDate(detail.firstSeen) }}</dd>
+            </div>
+            <div>
+              <dt>Last seen</dt>
+              <dd>{{ allocation.formatDate(detail.lastSeen) }}</dd>
+            </div>
+          </dl>
+          <div>
+            <p class="path">{{ detail.path }}</p>
+            <ul>
+              <li v-for="item in detail.models" :key="item.model">
+                <i :style="{ background: allocation.color(item.model) }"></i>
+                <span>{{ item.label }}</span>
+                <b>{{ allocation.formatUSD(item.costUSD) }}</b>
+                <span class="share">{{ allocation.share(item.share) }}</span>
+              </li>
+            </ul>
+            <p v-if="detail.folded" class="folded">
+              {{ detail.folded.count }} more {{ detail.folded.count === 1 ?
+              'model' : 'models' }} · {{
+              allocation.formatUSD(detail.folded.costUSD) }}
+            </p>
+          </div>
+        </div>
+      </li>
+    </ol>
+    <footer v-if="view.hidden">
+      <button class="btn" @click="allocation.more()">Show more</button>
+      <span
+        >{{ view.hidden.count.toLocaleString() }} more {{ view.hidden.count ===
+        1 ? 'project' : 'projects' }} · {{
+        allocation.formatUSD(view.hidden.costUSD) }}</span
+      >
+    </footer>
   </article>
 
-  <article class="leaf c8 allocation-cost">
+  <article class="block allocation-cost">
     <header>
-      <h2>Model cost <span class="allocation-period">{{ store.window.label }}</span></h2>
-      <div class="seg" role="group" aria-label="Rank models by">
+      <h2>
+        Spend by model
+        <span class="allocation-period">{{ store.window.label }}</span>
+      </h2>
+      <div class="seg" v-slide role="group" aria-label="Rank models by">
         <button @click="allocation.sortBy = 'costUSD'" :aria-pressed="allocation.sortBy === 'costUSD'">Cost</button>
         <button @click="allocation.sortBy = 'tokens'" :aria-pressed="allocation.sortBy === 'tokens'">Tokens</button>
       </div>

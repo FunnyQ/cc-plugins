@@ -1,0 +1,260 @@
+<section class="panel-now">
+  <section class="c-usage-chart" aria-label="Usage">
+    <div class="metrics" role="group" aria-label="Chart metric" v-slide>
+      <button
+        v-for="item in now.metrics"
+        :key="item.key"
+        :aria-pressed="now.metric === item.key"
+        @click="now.metric = item.key"
+      >
+        <span>{{ item.label }}</span><strong v-roll="item.value"></strong
+        ><small>{{ item.change }}</small>
+      </button>
+    </div>
+    <div class="plot" v-size="(w) => (now.usageSize = { w })">
+      <div v-for="plot in [now.usage]">
+        <svg
+          :height="plot.h"
+          tabindex="0"
+          role="slider"
+          aria-label="Usage over time"
+          aria-valuemin="0"
+          :aria-valuemax="plot.cols.length"
+          :aria-valuenow="now.hover === null ? 0 : now.hover + 1"
+          :aria-valuetext="now.hoverText(plot)"
+          @pointermove="now.inspect(plot, $event)"
+          @pointerleave="now.hover = null"
+          @blur="now.hover = null"
+          @keydown="now.key(plot, $event)"
+        >
+          <rect
+            v-for="read in [now.reading(plot)].filter(Boolean)"
+            class="band"
+            x="0"
+            y="0"
+            :width="plot.step"
+            :height="plot.b"
+            :style="{ transform: 'translateX(' + (read.mark - plot.step / 2) + 'px)' }"
+          />
+          <g v-for="tick in plot.ticks">
+            <line
+              class="rule"
+              :x1="plot.l"
+              :x2="plot.r"
+              :y1="tick.y"
+              :y2="tick.y"
+            />
+            <text x="42" :y="tick.y + 4" text-anchor="end">
+              {{ tick.label }}
+            </text>
+          </g>
+          <rect
+            v-for="bar in plot.bars"
+            :key="bar.key"
+            class="bar"
+            rx="1.5"
+            :style="{ x: bar.x + 'px', y: bar.y + 'px', width: bar.width + 'px', height: bar.height + 'px', fill: bar.color, '--order': bar.i / plot.cols.length }"
+          />
+          <path v-if="plot.prior" class="prior" :d="plot.prior" />
+          <path v-if="plot.isRate" class="rate" :d="plot.line" />
+          <circle
+            v-for="dot in plot.dots"
+            :key="dot.i"
+            class="dot"
+            :cx="dot.x"
+            :cy="dot.y"
+            r="3.5"
+          />
+          <text
+            v-for="tick in plot.labels"
+            :x="tick.x"
+            :y="plot.b + 20"
+            text-anchor="middle"
+          >
+            {{ tick.short }}
+          </text>
+          <g v-if="plot.live" class="current">
+            <rect
+              v-if="!plot.isRate"
+              :x="plot.live.x - plot.width / 2"
+              :width="plot.width"
+              :y="plot.live.y - 5"
+              height="2.5"
+              rx="1"
+            />
+            <text :x="plot.live.x" :y="plot.b + 20" text-anchor="middle">
+              Now
+            </text>
+          </g>
+        </svg>
+        <div
+          class="card"
+          v-for="read in [now.reading(plot)].filter(Boolean)"
+          :data-right="read.right"
+          :style="{ transform: 'translateX(' + read.x + 'px)' }"
+        >
+          <div>
+            <p>{{ read.label }}</p>
+            <strong>{{ read.value }}</strong>
+            <ul v-if="read.parts.length">
+              <li v-for="part in read.parts" :key="part.model">
+                <i :style="{ background: part.color }"></i>{{ part.name }}<b
+                  >{{ part.value }}</b
+                >
+              </li>
+            </ul>
+          </div>
+        </div>
+        <div class="blank" v-if="!plot.hasData">
+          <p>No usage in this period.</p>
+          <button class="btn" @click="store.setRange('all')">
+            Show all time
+          </button>
+        </div>
+      </div>
+    </div>
+    <p class="hint" v-if="store.previous"><i></i>Previous period</p>
+  </section>
+
+  <aside class="c-live-feed" aria-label="Live sessions">
+    <h2>Live sessions <span v-roll="store.liveSessions.length"></span></h2>
+    <p class="blank" v-if="!now.live.length">
+      Nothing running. A session shows up here within 3 seconds of starting.
+    </p>
+    <ul>
+      <li v-for="row in now.live" :key="row.id">
+        <button
+          :disabled="!store.cockpitUp"
+          @click="store.openInCockpit(row.session)"
+          :title="store.cockpitUp ? 'Open in cockpit' : 'Cockpit is offline'"
+        >
+          <b><i :data-status="row.status"></i>{{ row.project }}</b
+          ><span>{{ row.provider }}</span>
+          <svg
+            viewBox="0 0 300 14"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <line x1="0" x2="300" y1="7" y2="7" />
+            <rect
+              v-for="span in row.spans"
+              :key="span.from"
+              :data-status="span.status"
+              x="0"
+              :y="span.busy ? 2 : 5"
+              :height="span.busy ? 10 : 4"
+              rx="2"
+              :style="{ transform: 'translateX(' + span.x + 'px)', width: span.width + 'px' }"
+            />
+          </svg>
+          <small>Last 5 minutes<span>{{ row.since }}</span></small>
+        </button>
+      </li>
+    </ul>
+    <p class="blank" v-if="!store.cockpitUp">
+      Cockpit is offline. Start it with <code>cockpit server</code> to open
+      sessions.
+    </p>
+    <div class="today">
+      <h2>Today</h2>
+      <dl>
+        <div>
+          <dt>Spend</dt>
+          <dd v-roll="now.today.cost"></dd>
+        </div>
+        <div>
+          <dt>Tokens</dt>
+          <dd v-roll="now.today.tokens"></dd>
+        </div>
+        <div>
+          <dt>Sessions</dt>
+          <dd v-roll="now.today.sessions"></dd>
+        </div>
+        <div v-for="host in now.todayHosts" :key="host.id" class="host">
+          <dt>{{ host.name }}</dt>
+          <dd v-roll="host.cost"></dd>
+        </div>
+      </dl>
+    </div>
+  </aside>
+
+  <section class="c-model-table" aria-label="Models">
+    <h2>Models</h2>
+    <p class="blank" v-if="!now.modelRows.length">
+      No model usage in this period.
+    </p>
+    <table v-else>
+      <thead>
+        <tr>
+          <th>Model</th>
+          <th>Share of spend</th>
+          <th>Spend</th>
+          <th>Tokens</th>
+          <th>Cache hit</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="row in now.modelRows" :key="row.model">
+          <td><i :style="{ background: row.color }"></i>{{ row.label }}</td>
+          <td>
+            <span class="share"
+              ><i
+                :style="{ width: row.share + '%', background: row.color }"
+              ></i></span
+            >{{ row.share.toFixed(0) }}%
+          </td>
+          <td v-roll="row.cost"></td>
+          <td v-roll="row.tokens"></td>
+          <td v-roll="row.rate"></td>
+        </tr>
+      </tbody>
+    </table>
+    <button
+      class="btn"
+      v-if="now.hiddenModels"
+      :aria-expanded="now.allModels"
+      @click="now.allModels = !now.allModels"
+    >
+      {{ now.allModels ? 'Show fewer' : 'Show ' + now.hiddenModels + ' more' }}
+    </button>
+  </section>
+
+  <section class="c-token-mix" aria-label="Token mix">
+    <h2>Token mix</h2>
+    <div class="stack">
+      <i
+        v-for="part in now.mix"
+        :key="part.key"
+        :style="{ flexGrow: part.share, background: part.color }"
+      ></i>
+    </div>
+    <dl class="parts">
+      <div v-for="part in now.mix" :key="part.key">
+        <dt><i :style="{ background: part.color }"></i>{{ part.label }}</dt>
+        <dd>
+          <span v-roll="part.amount"></span
+          ><span class="percent" v-roll="part.percent"></span>
+        </dd>
+      </div>
+    </dl>
+    <h2>This month</h2>
+    <dl>
+      <div>
+        <dt>Spent so far</dt>
+        <dd v-roll="now.month.spent"></dd>
+      </div>
+      <div>
+        <dt>Projected</dt>
+        <dd>{{ now.month.projected }}</dd>
+      </div>
+      <div>
+        <dt>Budget</dt>
+        <dd>
+          {{ now.month.budget }}<span v-if="now.month.isOver" class="warn">
+            Over budget</span
+          >
+        </dd>
+      </div>
+    </dl>
+  </section>
+</section>

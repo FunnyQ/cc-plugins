@@ -6,6 +6,9 @@ import {
   formatUSD, modelLabel,
 } from "./format.js";
 
+// Cache read, cache write, input, output.
+export const PART_SLOTS = [3, 4, 1, 5];
+
 export function CachePanel(store) {
   return {
     get rows() {
@@ -16,6 +19,7 @@ export function CachePanel(store) {
       return sumUsage(this.rows);
     },
 
+    width: 600,
     fullScale: false,
     preview: null,
     pinned: null,
@@ -34,8 +38,8 @@ export function CachePanel(store) {
       const step = this.fullScale || !hasRate ? 25 :
         [1, 2, 5, 10, 15, 20, 25].find(n => upper(n) - 4 * n <= min * 100) ?? 25;
       const top = upper(step);
-      const x = time([fromMs, toMs], [54, 580]);
-      const y = linear([top - 4 * step, top], [158, 12]);
+      const x = time([fromMs, toMs], [54, this.width - 20]);
+      const y = linear([top - 4 * step, top], [226, 12]);
       const ticks = Array.from({ length: 5 }, (_, i) => ({
         y: y(top - i * step), label: (top - i * step) + "%",
       }));
@@ -46,7 +50,7 @@ export function CachePanel(store) {
       function finish() {
         if (segment.length > 1) {
           paths.push(line(segment));
-          fills.push(area(segment, 158));
+          fills.push(area(segment, 226));
         }
         segment = [];
       }
@@ -125,7 +129,7 @@ export function CachePanel(store) {
     partsFor(usage) {
       return composition(usage).map((part, i) => ({
         ...part,
-        color: store.seriesColor(i + 1),
+        color: store.seriesColor(PART_SLOTS[i]),
         amount: formatTokens(part.tokens),
         percent: formatPercent(part.share * 100),
       }));

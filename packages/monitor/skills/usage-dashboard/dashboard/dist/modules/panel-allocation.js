@@ -1,15 +1,28 @@
-import { quantize } from "./chart-scale.js";
-import { headline, matrix, modelTable, projectDetail } from "./derive-allocation.js";
 import {
-  formatDate, formatPercent, formatTokens, formatUSD, modelLabel,
+  headline,
+  modelTable,
+  projectBars,
+  projectDetail,
+} from "./derive-allocation.js";
+import {
+  formatDate,
+  formatPercent,
+  formatTokens,
+  formatUSD,
+  modelLabel,
 } from "./format.js";
+
+const PAGE = 10;
+const DETAIL_MODELS = 12;
 
 export function AllocationPanel(store) {
   return {
     pickedPath: null,
     query: "",
     relative: false,
-    rankedBy: null,
+    model: null,
+    lit: null,
+    limit: PAGE,
     sortBy: "costUSD",
     get matches() {
       const q = this.query.trim().toLowerCase();
@@ -17,55 +30,52 @@ export function AllocationPanel(store) {
       if (!q) return projects;
       return projects.filter(p => p.name.toLowerCase().includes(q) || p.path.toLowerCase().includes(q));
     },
-    rank(key) {
-      this.rankedBy = this.rankedBy === key ? null : key;
+    only(key) {
+      this.model = this.model === key ? null : key;
+      this.lit = null;
+      this.limit = PAGE;
     },
     pick(path) {
-      if (path !== "other") this.pickedPath = path;
+      this.pickedPath = this.pickedPath === path ? null : path;
     },
-    get effectivePath() {
-      const projects = this.matches;
-      return projects.some((p) => p.path === this.pickedPath)
-        ? this.pickedPath
-        : projects[0]?.path ?? null;
+    more() {
+      this.limit += 20;
     },
-    get detail() {
-      const path = this.effectivePath;
-      return projectDetail(this.matches.find((p) => p.path === path));
+    get view() {
+      const view = projectBars(store.allProjects, this.matches, this);
+      const picked = this.matches.find((p) => p.path === this.pickedPath);
+      for (const row of view.rows)
+        row.detail = row.path === picked?.path ? this.detail(picked) : null;
+      return view;
+    },
+    detail(project) {
+      const detail = projectDetail(project);
+      const rest = detail.models.slice(DETAIL_MODELS);
+      return {
+        ...detail,
+        models: detail.models.slice(0, DETAIL_MODELS),
+        folded: rest.length
+          ? {
+              count: rest.length,
+              costUSD: rest.reduce((sum, m) => sum + m.costUSD, 0),
+            }
+          : null,
+      };
+    },
+    color(key) {
+      return key === "other" ? "var(--s-other)" : store.modelColor(key);
+    },
+    shortLabel(label) {
+      return label.split(" · ").at(-1);
+    },
+    partTip(row, part) {
+      return [row.name, part.label, formatUSD(part.costUSD)].join(" · ");
     },
     get figure() {
       return headline(store.allProjects).figure;
     },
     get caption() {
       return headline(store.allProjects).caption;
-    },
-    get matrix() {
-      const slots = [...store.modelSlots.keys()];
-      const projects = this.matches;
-      // Rank before folding so a specialist project can enter the top ten.
-      const rank = this.rankedBy;
-      let ordered = projects;
-      if (rank !== null) {
-        const ranked = projects.map(project => {
-          const cost = project.models.reduce((sum, m) => {
-            const included = rank === "other" ? !slots.includes(m.model) : m.model === rank;
-            return included ? sum + m.costUSD : sum;
-          }, 0);
-          return { project, cost };
-        });
-        ordered = ranked.sort((a, b) => b.cost - a.cost).map(item => item.project);
-      }
-      const grid = matrix(ordered, slots, 10);
-      const rows = new Map(grid.rows.map(row => [row.key, row]));
-      const models = new Map(grid.cols.map(col => [col.key, col.label]));
-      // Snapshot the labels and values together when a provider removes columns.
-      for (const cell of grid.cells) {
-        const row = rows.get(cell.row);
-        cell.fraction = row.costUSD ? cell.costUSD / row.costUSD : 0;
-        cell.tip = this.tip(row.label, models.get(cell.col), cell);
-        if (cell.col === rank) row.rankedCost = cell.costUSD;
-      }
-      return grid;
     },
     get modelRows() {
       const rows = modelTable(store.byModel);
@@ -79,16 +89,12 @@ export function AllocationPanel(store) {
     get fallbackModels() {
       return store.stats?.pricingMeta?.models?.fallbackModels ?? [];
     },
-    step(level) {
-      const value = quantize(level, 6);
-      return value === -1 ? "e" : value;
-    },
     share(value) {
       return formatPercent(value * 100);
     },
-    tip(project, model, cell) {
-      return [project, model, formatUSD(cell.costUSD), this.share(cell.fraction) + " of row"].join(" · ");
-    },
-    formatDate, formatTokens, formatUSD, modelLabel,
+    formatDate,
+    formatTokens,
+    formatUSD,
+    modelLabel,
   };
 }

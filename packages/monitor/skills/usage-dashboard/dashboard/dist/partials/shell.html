@@ -1,91 +1,34 @@
 <div
   id="app"
-  class="app"
   v-scope
   @vue:mounted="mounted()"
   @vue:unmounted="unmounted()"
   v-effect="syncAppearance()"
 >
-  <svg class="defs" width="0" height="0" aria-hidden="true">
-    <defs>
-      <!-- Shared ink drawing. The panel supplies the coat colour and expression. -->
-      <g id="atlas-cat" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
-        <path fill="var(--leaf)" d="M24 62Q12 55 18 36L19 12Q19 7 24 10L41 20Q53 17 66 20L83 9Q87 7 87 13L89 35Q96 55 81 62Q58 71 24 62Z"/>
-        <path stroke="none" fill="currentColor" opacity=".6" d="M19 35L20 12Q20 9 24 11L41 21Q46 19 56 20C46 22 45 32 39 34Q32 38 19 35Z"/>
-        <path fill="currentColor" stroke="none" opacity=".7" d="M74 22L82 16L83 27Z"/>
-        <path fill="none" d="M25 25l-1-8 7 5M50 20l-1 6m9-6-1 4m7-3-1 4M22 43l-13-3m14 9-15 2m76-8 14-4m-14 10 15 2" stroke-width="1.8"/>
-        <path fill="currentColor" stroke="none" opacity=".42" d="M26 47q6-4 12 0-4 6-12 0m43 0q6-4 12 0-4 6-12 0"/>
-        <path fill="var(--ink)" stroke="none" d="M49 42q4-2 8 0l-4 4Z"/>
-        <path stroke="none" fill="currentColor" opacity=".35" d="M75 57q10-3 14-11 0 11-11 16Z"/>
-      </g>
-      <g id="atlas-paws" stroke="var(--ink)" fill="var(--leaf)" stroke-width="2.3" stroke-linecap="round">
-        <path d="M20 63c0-11 17-12 19-2 2 11-20 12-19 2Zm47 0c2-11 18-10 19 0 1 10-20 10-19 0Z"/>
-        <path fill="none" stroke-width="1.6" d="M26 68v-4m6 4v-4m42 4v-4m6 4v-4"/>
-      </g>
-    </defs>
-    <filter id="pencil">
-      <feTurbulence
-        type="fractalNoise"
-        baseFrequency="1.2"
-        numOctaves="2"
-        result="noise"
-      />
-      <feDisplacementMap in="SourceGraphic" in2="noise" scale="1.6" />
-    </filter>
-    <filter id="rough">
-      <feTurbulence
-        type="fractalNoise"
-        baseFrequency=".9"
-        numOctaves="2"
-        result="noise"
-      />
-      <feDisplacementMap in="SourceGraphic" in2="noise" scale="3" />
-    </filter>
-  </svg>
-  <aside class="margin">
-    <div class="spine">
-      <div class="brand">
-        <svg viewBox="0 0 36 36" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round">
-          <path d="M2 10 18 2l16 8-16 8z" fill="currentColor" />
-          <path d="m2 17 16 8 16-8M2 24l16 8 16-8" />
+  <div class="c-status-field" :data-state="store.stats ? now.state : 'none'">
+    <header class="c-top-bar">
+      <a class="brand" href="#now" aria-label="Token Atlas">
+        <svg viewBox="0 0 28 28" aria-hidden="true">
+          <path d="M4 24 24 4" stroke-dasharray="3 3.4" />
+          <line x1="4" y1="24" :x2="now.mark.x" :y2="now.mark.y" />
+          <circle
+            r="3.4"
+            :style="{ transform: 'translate(' + now.mark.x + 'px,' + now.mark.y + 'px)' }"
+          />
         </svg>
         <span>Token Atlas</span>
-      </div>
-      <nav
-        class="rail"
-        role="tablist"
-        aria-label="Panels"
-        aria-orientation="vertical"
-      >
+      </a>
+      <nav class="tabs" role="tablist" aria-label="Panels" v-slide>
         <button
           role="tab"
           class="tab"
-          id="tab-overview"
-          aria-controls="panel-overview"
-          :aria-selected="store.panel === 'overview'"
-          :tabindex="store.panel === 'overview' ? 0 : -1"
-          @click="store.setPanel('overview')"
+          id="tab-now"
+          aria-controls="panel-now"
+          :aria-selected="store.panel === 'now'"
+          :tabindex="store.panel === 'now' ? 0 : -1"
+          @click="store.setPanel('now')"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 3h8v10H3zM15 3h6v6h-6zM3 17h8v4H3zM15 13h6v8h-6z" />
-          </svg>
-          <span>Overview</span>
-          <small aria-hidden="true">00</small>
-        </button>
-        <button
-          role="tab"
-          class="tab"
-          id="tab-pulse"
-          aria-controls="panel-pulse"
-          :aria-selected="store.panel === 'pulse'"
-          :tabindex="store.panel === 'pulse' ? 0 : -1"
-          @click="store.setPanel('pulse')"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M2 12h5l3-9 4 18 3-9h5" />
-          </svg>
-          <span>Pulse</span>
-          <small aria-hidden="true">01</small>
+          Now
         </button>
         <button
           role="tab"
@@ -96,11 +39,7 @@
           :tabindex="store.panel === 'spend' ? 0 : -1"
           @click="store.setPanel('spend')"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4 19v-6m5 6V9m5 10V5m5 14V2" />
-          </svg>
-          <span>Spend</span>
-          <small aria-hidden="true">02</small>
+          Spend
         </button>
         <button
           role="tab"
@@ -111,11 +50,7 @@
           :tabindex="store.panel === 'cache' ? 0 : -1"
           @click="store.setPanel('cache')"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 6a9 3 0 1 0 18 0 9 3 0 1 0-18 0v12a9 3 0 0 0 18 0V6M3 12a9 3 0 0 0 18 0" />
-          </svg>
-          <span>Cache</span>
-          <small aria-hidden="true">03</small>
+          Cache
         </button>
         <button
           role="tab"
@@ -126,11 +61,7 @@
           :tabindex="store.panel === 'allocation' ? 0 : -1"
           @click="store.setPanel('allocation')"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 3h7v10H3zM14 3h7v6h-7zM3 17h7v4H3zM14 13h7v8h-7z" />
-          </svg>
-          <span>Allocation</span>
-          <small aria-hidden="true">04</small>
+          Allocation
         </button>
         <button
           role="tab"
@@ -141,11 +72,7 @@
           :tabindex="store.panel === 'sessions' ? 0 : -1"
           @click="store.setPanel('sessions')"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9ZM12 7v5l3 2" />
-          </svg>
-          <span>Sessions</span>
-          <small aria-hidden="true">05</small>
+          Sessions
         </button>
         <button
           role="tab"
@@ -156,11 +83,7 @@
           :tabindex="store.panel === 'rhythm' ? 0 : -1"
           @click="store.setPanel('rhythm')"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 9v6m4-9v12m5-15v18m5-13v8m4-6v4" />
-          </svg>
-          <span>Rhythm</span>
-          <small aria-hidden="true">06</small>
+          Rhythm
         </button>
         <button
           role="tab"
@@ -171,53 +94,230 @@
           :tabindex="store.panel === 'system' ? 0 : -1"
           @click="store.setPanel('system')"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 4h18v6H3zM3 14h18v6H3zM6 7h1m-1 10h1" />
-          </svg>
-          <span>System</span>
-          <small aria-hidden="true">07</small>
+          System
         </button>
       </nav>
-    </div>
-    <div class="summary">
-      <div
-        class="deboss"
-        :data-len="Math.min(4,Math.max(2,active.figure.length))"
+      <div class="tools">
+        <button
+          class="reading"
+          :disabled="store.loading || store.refreshing"
+          @click="store.refresh()"
+          aria-label="Refresh usage"
+          title="Refresh usage"
+        >
+          <svg
+            viewBox="0 0 20 20"
+            aria-hidden="true"
+            :data-spin="store.loading || store.refreshing"
+          >
+            <path d="M16.5 8.5A7 7 0 1 0 17 11M17 4v4.5h-4.5" />
+          </svg>
+          <span
+            >{{ store.refreshing || store.loading ? 'Reading' : now.readAgo ===
+            null ? 'Waiting' : 'Read ' + now.readAgo + 's ago' }}</span
+          >
+        </button>
+        <select aria-label="Host" @change="store.setHost($event.target.value)">
+          <option
+            v-for="host in store.hostOptions"
+            :key="host.id"
+            :value="host.id"
+            :selected="host.id === store.hostKey"
+          >
+            {{ host.id === 'all' ? 'All hosts' : host.name }}
+          </option>
+        </select>
+        <button
+          class="icon"
+          @click="toggleTheme($event)"
+          :aria-label="store.theme === 'light' ? 'Use dark theme' : 'Use light theme'"
+        >
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path
+              v-if="store.theme === 'light'"
+              d="M16.5 11.5A7 7 0 0 1 8.5 3.5a7 7 0 1 0 8 8Z"
+            />
+            <path
+              v-else
+              d="M13.5 10a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0ZM10 2v1.5m0 13V18M2 10h1.5m13 0H18M4.3 4.3l1.1 1.1m9.2 9.2 1.1 1.1M4.3 15.7l1.1-1.1m9.2-9.2 1.1-1.1"
+            />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div v-show="store.panel === 'now'">
+      <section class="c-quota-pace" v-if="store.stats" aria-label="Quota pace">
+        <div class="story">
+          <h1>{{ now.verdict.lead }} <span>{{ now.verdict.rest }}</span></h1>
+          <div
+            class="c-quota-runway"
+            v-for="run in [now.runway].filter(Boolean)"
+            :data-tone="run.tone"
+            :data-burning="run.burning"
+            :data-full="run.covered >= 100"
+          >
+            <p><b>{{ run.title }}</b><span>{{ run.captured }}</span></p>
+            <div class="strip" role="img" :aria-label="run.title">
+              <i :style="{ width: run.covered + '%' }"></i
+              ><em v-if="run.gap" :style="{ left: run.covered + '%' }"></em>
+            </div>
+            <p><span>Now</span><span>{{ run.reset }}</span></p>
+          </div>
+          <ul class="quotas">
+            <li v-for="view in now.views" :key="view.id" :data-tone="view.tone">
+              <button
+                :aria-pressed="!!now.focus && view.id === now.focus.id"
+                @click="now.pick(view.id)"
+              >
+                <b>{{ view.label }}</b>
+                <strong v-roll="view.used"></strong>
+                <span class="track"
+                  ><i :style="{ width: view.fill }"></i
+                  ><em :style="{ left: view.elapsed + '%' }"></em
+                ></span>
+                <span>{{ view.pace }}</span>
+                <span class="left"><span v-roll="view.left"></span></span>
+              </button>
+            </li>
+          </ul>
+          <p v-for="error in now.quotaErrors" :key="error" class="fault">
+            {{ error }}
+          </p>
+        </div>
+        <div class="plot" v-size="(w, h) => (now.paceSize = { w, h })">
+          <svg v-for="plot in [now.pace]" role="img" :aria-label="plot.caption">
+            <path
+              class="zone"
+              :d="'M' + plot.l + ' ' + plot.b + 'L' + plot.r + ' ' + plot.t + 'H' + plot.l + 'Z'"
+            />
+            <g v-for="level in plot.levels">
+              <line
+                class="rule"
+                :x1="plot.l"
+                :x2="plot.r"
+                :y1="level.y"
+                :y2="level.y"
+              />
+              <text x="34" :y="level.y + 4" text-anchor="end">
+                {{ level.label }}
+              </text>
+            </g>
+            <g v-for="tick in plot.ticks">
+              <line
+                class="rule"
+                :x1="tick.x"
+                :x2="tick.x"
+                :y1="plot.b"
+                :y2="plot.b + 5"
+              />
+              <text :x="tick.x" :y="plot.b + 20" text-anchor="middle">
+                {{ tick.label }}
+              </text>
+            </g>
+            <line
+              class="even"
+              :x1="plot.l"
+              :y1="plot.b"
+              :x2="plot.r"
+              :y2="plot.t"
+            />
+            <text
+              class="even-note"
+              :transform="'translate(' + plot.note.x + ' ' + plot.note.y + ') rotate(' + plot.angle + ')'"
+            >
+              Even pace
+            </text>
+            <g v-if="plot.dry" class="dry">
+              <line :x1="plot.dry.x" :x2="plot.r" :y1="plot.t" :y2="plot.t" />
+              <text :x="plot.r" :y="plot.t - 16" text-anchor="end">
+                {{ plot.dry.text }}
+              </text>
+            </g>
+            <g
+              v-for="line in plot.lines"
+              :key="line.id + line.on"
+              class="trace"
+              :data-tone="line.tone"
+              :data-on="line.on"
+              :data-burning="line.burning"
+              @click="now.picked = line.id"
+            >
+              <path v-if="line.on" class="area" :d="line.area" />
+              <path class="past" :d="line.path" pathLength="1" />
+              <path v-if="!line.full" class="ahead" :d="line.ahead" />
+              <circle
+                v-if="!line.full"
+                class="end"
+                r="4"
+                :cx="line.end.x"
+                :cy="line.end.y"
+              />
+              <text
+                v-if="line.on && line.endLabel"
+                :x="line.end.x"
+                :y="line.end.y - 12"
+                text-anchor="end"
+              >
+                {{ line.endLabel }}
+              </text>
+              <g
+                :transform="'translate(' + line.head.x + ' ' + line.head.y + ')'"
+              >
+                <circle v-if="line.burning" class="ripple" r="7" />
+                <circle class="head" :r="line.on ? 7 : 5" />
+              </g>
+              <text
+                class="name"
+                :x="line.tag.x"
+                :y="line.tag.y"
+                :text-anchor="line.tag.anchor"
+              >
+                {{ line.label }}{{ line.on ? ' ' + line.used : '' }}
+              </text>
+            </g>
+          </svg>
+        </div>
+      </section>
+      <section
+        class="c-quota-pace"
+        v-else
+        role="status"
+        :data-loading="store.loading"
       >
-        {{ ready ? active.figure : "" }}
-      </div>
-      <p class="caption">{{ ready ? active.caption : stateCaption }}</p>
+        <div class="story">
+          <h1>
+            {{ store.error ? 'No reading to show.' : 'Reading the ledger' }}
+          </h1>
+        </div>
+      </section>
     </div>
-  </aside>
-  <main class="board">
-    <section class="leaf controls" aria-label="Controls">
-      <div class="seg" role="group" aria-label="Provider">
-        <button
-          :aria-pressed="store.providerKey === 'all'"
-          @click="store.setProvider('all')"
-        >
-          All
-        </button>
-        <button
-          :aria-pressed="store.providerKey === 'claude'"
-          @click="store.setProvider('claude')"
-        >
-          Claude
-        </button>
-        <button
-          :aria-pressed="store.providerKey === 'codex'"
-          @click="store.setProvider('codex')"
-        >
-          Codex
-        </button>
-        <button
-          :aria-pressed="store.providerKey === 'opencode'"
-          @click="store.setProvider('opencode')"
-        >
-          OpenCode
-        </button>
+
+    <section class="c-panel-headline" v-show="store.panel !== 'now'">
+      <div>
+        <h1 v-show="ready">{{ active.figure }}</h1>
+        <p>{{ ready ? active.caption : stateCaption }}</p>
       </div>
-      <div class="seg" role="group" aria-label="Range">
+      <ul v-if="store.stats" aria-label="Quota">
+        <li v-for="view in now.views" :key="view.id" :data-tone="view.tone">
+          <button
+            @click="now.picked = view.id; store.setPanel('now')"
+            :title="view.pace + '. ' + view.left"
+          >
+            <span>{{ view.label }}</span><b v-roll="view.used"></b>
+            <span class="track"
+              ><i :style="{ width: view.fill }"></i
+              ><em :style="{ left: view.elapsed + '%' }"></em
+            ></span>
+          </button>
+        </li>
+      </ul>
+    </section>
+  </div>
+
+  <main class="board">
+    <section class="c-usage-filters" aria-label="Filters">
+      <div class="seg" role="group" aria-label="Range" v-slide>
         <button
           :aria-pressed="store.rangeKey === '24h'"
           @click="store.setRange('24h')"
@@ -246,139 +346,98 @@
           :aria-pressed="store.rangeKey === 'all'"
           @click="store.setRange('all')"
         >
+          All time
+        </button>
+      </div>
+      <div class="seg" role="group" aria-label="Provider" v-slide>
+        <button
+          :aria-pressed="store.providerKey === 'all'"
+          @click="store.setProvider('all')"
+        >
           All
+        </button>
+        <button
+          :aria-pressed="store.providerKey === 'claude'"
+          @click="store.setProvider('claude')"
+        >
+          Claude
+        </button>
+        <button
+          :aria-pressed="store.providerKey === 'codex'"
+          @click="store.setProvider('codex')"
+        >
+          Codex
+        </button>
+        <button
+          :aria-pressed="store.providerKey === 'opencode'"
+          @click="store.setProvider('opencode')"
+        >
+          OpenCode
         </button>
       </div>
       <div class="period">
         <button
-          class="btn"
           aria-label="Previous period"
           :disabled="!store.canStepBack"
           @click="store.stepRange(-1)"
         >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            aria-hidden="true"
-          >
-            <path d="M15 4l-8 8 8 8" />
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="m12 4-6 6 6 6" />
           </svg>
         </button>
+        <span>{{ store.window.label }}</span>
         <button
-          class="btn"
           aria-label="Next period"
           :disabled="!store.canStepForward"
           @click="store.stepRange(1)"
         >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            aria-hidden="true"
-          >
-            <path d="M9 4l8 8-8 8" />
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="m8 4 6 6-6 6" />
           </svg>
         </button>
       </div>
-      <div class="tools">
-        <select
-          class="btn"
-          aria-label="Host"
-          @change="store.setHost($event.target.value)"
-        >
-          <option
-            v-for="host in store.hostOptions"
-            :key="host.id"
-            :value="host.id"
-            :selected="host.id === store.hostKey"
-          >
-            {{ host.id === 'all' ? 'All hosts' : host.name }}
-          </option>
-        </select>
-        <button
-          class="btn"
-          :disabled="store.loading || store.refreshing"
-          @click="store.refresh()"
-          aria-label="Refresh"
-          title="Refresh"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6" />
-          </svg>
-        </button>
-        <select
-          class="btn"
-          aria-label="Export"
-          @change="exportView($event.target)"
-        >
-          <option value="">Export</option>
-          <option value="json">JSON</option>
-          <option value="models">Models CSV</option>
-          <option value="projects">Projects CSV</option>
-        </select>
-        <button
-          class="btn"
-          @click="store.toggleTheme()"
-          :aria-label="store.theme === 'light' ? 'Dark mode' : 'Light mode'"
-          :title="store.theme === 'light' ? 'Dark mode' : 'Light mode'"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path v-if="store.theme === 'light'" d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z" />
-            <path v-else d="M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
-          </svg>
-        </button>
-      </div>
+      <select
+        class="btn"
+        aria-label="Export"
+        @change="exportView($event.target)"
+      >
+        <option value="">Export</option>
+        <option value="json">JSON</option>
+        <option value="models">Models CSV</option>
+        <option value="projects">Projects CSV</option>
+      </select>
     </section>
-    <section class="leaf c8 ringed" v-show="store.loading" role="status">
-      <h2>Loading</h2>
+    <section
+      class="block"
+      v-show="store.loading"
+      role="status"
+      aria-label="Loading"
+    >
       <div class="sk" style="width: 40%; height: 44px"></div>
       <div class="sk"></div>
       <div class="sk" style="width: 80%"></div>
-      <div class="sk" style="width: 65%"></div>
       <div class="sk" style="height: 180px"></div>
     </section>
-    <section class="leaf c4 tilt-a" v-show="store.loading" aria-hidden="true">
-      <div class="sk" style="width: 50%"></div>
-      <div class="sk"></div>
-      <div class="sk" style="width: 70%"></div>
-    </section>
-    <section class="leaf c8 ringed state" v-show="store.error" role="alert">
-      <h2>Could not load usage</h2>
-      <p class="big">The atlas server did not answer.</p>
-      <p class="sub">
-        GET /api/stats failed. {{ store.error }} Check that
-        <span class="num">cockpit atlas serve</span> is still running, then try
-        again.
+    <section class="block state" v-show="store.error" role="alert">
+      <h2>The atlas server did not answer</h2>
+      <p>
+        GET /api/stats failed: {{ store.error }}. Check that
+        <code>cockpit atlas serve</code> is still running, then try again.
       </p>
       <button class="btn" @click="store.refresh()">Try again</button>
-      <div class="stamp">No answer</div>
     </section>
-    <section class="leaf c8 ringed state" v-show="empty">
-      <h2>Nothing in this range</h2>
-      <p class="big">No usage for {{ store.window.label }}.</p>
-      <p class="sub">Widen the range or pick another provider.</p>
+    <section class="block state" v-show="empty">
+      <h2>No usage for {{ store.window.label }}</h2>
+      <p>Widen the range or pick another provider.</p>
       <button class="btn" @click="store.setRange('all')">Show all time</button>
     </section>
     <div
       class="panel-slot"
-      v-show="store.panel === 'overview' && ready"
-      id="panel-overview"
+      v-show="store.panel === 'now' && ready"
+      id="panel-now"
       role="tabpanel"
-      aria-labelledby="tab-overview"
-      data-partial="panel-overview"
-    ></div>
-    <div
-      class="panel-slot"
-      v-show="store.panel === 'pulse' && ready"
-      id="panel-pulse"
-      role="tabpanel"
-      aria-labelledby="tab-pulse"
-      data-partial="panel-pulse"
+      aria-labelledby="tab-now"
+      data-partial="panel-now"
     ></div>
     <div
       class="panel-slot"

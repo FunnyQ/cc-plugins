@@ -331,8 +331,8 @@ describe("static files", () => {
   });
 
   for (const path of [
-    "/fonts/archivo-latin.woff2",
-    "/fonts/jetbrains-mono-latin.woff2",
+    "/fonts/schibsted-400.woff2",
+    "/fonts/schibsted-700.woff2",
   ]) {
     test(`${path} is never gzipped`, async () => {
       const res = await gzipGet(`${ctx.base}${path}`);

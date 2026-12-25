@@ -380,7 +380,7 @@ export function createStore(deps) {
         : "light",
     pricingRefreshing: false,
     pricingError: null,
-    panel: "pulse",
+    panel: "now",
 
     start() {
       if (timers.length) return;
@@ -507,7 +507,7 @@ export function createStore(deps) {
 
     syncPanel() {
       const name = location.hash.replace(/^#/, "");
-      this.panel = PANELS.includes(name) ? name : "pulse";
+      this.panel = PANELS.includes(name) ? name : "now";
     },
 
     setPanel(name) {
@@ -618,18 +618,6 @@ export function createStore(deps) {
     hostSlot(id) {
       const index = this.hostOptions.findIndex((host) => host.id === id);
       return index > 0 && index <= 6 ? index : 0;
-    },
-
-    get modelSlots() {
-      const top = [...(this.stats?.byModel ?? [])].sort(byCost).slice(0, 6);
-      // Petite Vue cannot proxy Maps. This snapshot is rebuilt from reactive stats.
-      return Object.preventExtensions(
-        new Map(top.map((row, i) => [row.model, i + 1])),
-      );
-    },
-
-    slotOf(key) {
-      return this.modelSlots.get(key) ?? 0;
     },
 
     get modelColors() {

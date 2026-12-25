@@ -1,10 +1,10 @@
 <section class="panel panel-system">
-  <article class="leaf system-alert" v-if="system.rollupNewer" role="alert">
-    <div class="stamp flow">Newer rollup</div>
+  <article class="block system-alert" v-if="system.rollupNewer" role="alert">
+    <div class="notice">Newer rollup</div>
     <p>The rollup database is newer than this build. Update monitor and restart the dashboard.</p>
   </article>
 
-  <article class="leaf ringed c5 system-hosts">
+  <article class="block c5 system-hosts">
     <header>
       <h2>Hosts</h2>
       <button v-if="store.hostKey !== 'all'" class="btn" @click="store.setHost('all')">All hosts</button>
@@ -28,7 +28,7 @@
     <p v-else class="sub">This server reports no host list.</p>
   </article>
 
-  <article class="leaf c7 system-pricing">
+  <article class="block c7 system-pricing">
     <header>
       <h2>Pricing</h2>
       <button type="button" class="btn system-refresh"
@@ -71,7 +71,7 @@
     <p class="warn" v-if="store.pricingError" role="alert">{{ store.pricingError }}</p>
   </article>
 
-  <article class="leaf system-health">
+  <article class="block system-health">
     <header>
       <h2>Data health</h2>
       <details class="system-details system-counts" v-if="store.stats?.dataHealth?.counts">

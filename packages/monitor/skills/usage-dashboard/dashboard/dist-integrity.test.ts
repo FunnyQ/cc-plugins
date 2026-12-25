@@ -12,8 +12,7 @@ import { dirname, join, resolve, sep } from "node:path";
 const dist = join(import.meta.dir, "dist");
 const read = (file: string) => readFileSync(join(dist, file), "utf8");
 const names = [
-  "overview",
-  "pulse",
+  "now",
   "spend",
   "cache",
   "allocation",
@@ -60,7 +59,9 @@ const targets = new Set(
 
 test("dist references resolve inside dist or to shell IDs", () => {
   for (const { url } of refs) {
-    if (url.startsWith("#")) expect(html).toContain('id="' + url.slice(1) + '"');
+    if (url === "#now") expect(PANELS).toContain("now");
+    else if (url.startsWith("#"))
+      expect(html).toContain('id="' + url.slice(1) + '"');
   }
   for (const file of targets) {
     const path = realpathSync(file);
@@ -71,11 +72,12 @@ test("dist references resolve inside dist or to shell IDs", () => {
   expect(refs).toContainEqual({ file: "app.js", url: "/vendor/petite-vue.es.js" });
 });
 
-test("every non-vendor file except index.html is referenced", () => {
+test("every non-vendor file except index.html and the font licence is referenced", () => {
   const orphans = [...new Glob("**/*").scanSync({ cwd: dist, dot: true })]
     .filter(
       (file) =>
         file !== "index.html" &&
+        file !== "fonts/OFL.txt" &&
         !file.startsWith("vendor/") &&
         !targets.has(join(dist, file)),
     )
@@ -99,13 +101,14 @@ test("ordered styles, mount scope, host picker, tabs and slots", () => {
     [...html.matchAll(/data-partial="panel-([^"]+)"/g)].map((m) => m[1]),
   ).toEqual(names);
   expect(html.match(/<button\b[^>]*role="tab"/g)).toHaveLength(names.length);
-  for (const id of ["pencil", "rough", "tip"])
-    expect(html).toContain('id="' + id + '"');
+  expect(html).toContain('id="tip"');
 });
 
-test("the left rail precedes the board and connects each tab to its panel", () => {
-  expect(html.indexOf('class="rail"')).toBeLessThan(html.indexOf('class="board"'));
-  expect(html).toContain('aria-orientation="vertical"');
+test("the tab bar precedes the board and connects each tab to its panel", () => {
+  expect(html.indexOf('class="tabs"')).toBeLessThan(
+    html.indexOf('class="board"'),
+  );
+  expect(html).not.toContain("aria-orientation");
   for (const name of names) {
     const tab = html.match(new RegExp(`<button[^>]*id="tab-${name}"[^>]*>`))?.[0];
     const panel = html.match(new RegExp(`<div[^>]*id="panel-${name}"[^>]*>`))?.[0];
@@ -118,7 +121,7 @@ test("the left rail precedes the board and connects each tab to its panel", () =
 test("panel factories and active panel", async () => {
   expect(PANELS).toEqual(names);
   const panels = Object.fromEntries(names.map((n) => [n, { name: n }]));
-  const store = { panel: "pulse" };
+  const store = { panel: "now" };
   const root = createRoot(store, panels, fakeDocument());
   for (const name of names) {
     expect(read("partials/panel-" + name + ".html")).not.toContain("v-scope");
@@ -129,95 +132,95 @@ test("panel factories and active panel", async () => {
   }
 });
 
-const palette = {
-  leaf: ["#F0EDE4", "#2B2823"],
-  "leaf-back": ["#E7E3D8", "#24221E"],
-  ink: ["#26241F", "#ECE8DF"],
-  "ink-2": ["#5B564B", "#B3AD9F"],
-  rule: ["#26241F33", "#ECE8DF30"],
-  warn: ["#A63F2C", "#E8836B"],
-  caution: ["#8F6510", "#D9A842"],
-  good: ["#3F6E3A", "#7FB877"],
-  metal: ["#A9ABAD", "#7D7F82"],
-  shadow: ["40 28 6", "0 0 0"],
-  edge: ["#FFFFFFCC", "#FFFFFF1A"],
-  "board-mix": ["0%", "62%"],
-  s1: ["#2D6CA8", "#4A8FD0"],
-  s2: ["#C2572E", "#D46A3A"],
-  s3: ["#1F8A70", "#27A283"],
-  s4: ["#C99414", "#C4952A"],
-  s5: ["#8A4A9A", "#9A5FC2"],
-  s6: ["#D0668A", "#E0668F"],
-  "s-other": ["#8C877C", "#7C776D"],
-  q0: ["#E3DCCB", "#39342B"],
-  q1: ["#D0C09C", "#584B33"],
-  q2: ["#B79C69", "#7C673D"],
-  q3: ["#977842", "#A3864B"],
-  q4: ["#705226", "#CAA862"],
-  q5: ["#473212", "#EDD493"],
-};
-test("both palettes, panel hues, spacing and fonts", () => {
+function tokens(selector: RegExp) {
+  const block = read("styles/tokens.css").match(selector)![1]!;
+  return Object.fromEntries(
+    [...block.matchAll(/--([\w-]+):\s*([^;]+)/g)].map((m) => [m[1]!, m[2]!]),
+  );
+}
+const light = tokens(/:root\s*\{([^}]+)\}/);
+const dark = tokens(/:root\[data-theme="dark"\]\s*\{([^}]+)\}/);
+
+test("dark restates every colour token", () => {
+  const colours = Object.keys(light).filter((key) =>
+    light[key]!.startsWith("oklch("),
+  );
+  expect(colours.length).toBeGreaterThan(30);
+  expect(colours.filter((key) => !dark[key])).toEqual([]);
+});
+
+function luminance(token: string) {
+  const [L, C, h] = token.match(/[\d.]+/g)!.map(Number) as [
+    number,
+    number,
+    number,
+  ];
+  const a = C * Math.cos((h * Math.PI) / 180);
+  const b = C * Math.sin((h * Math.PI) / 180);
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const clip = (n: number) => Math.min(1, Math.max(0, n));
+  return (
+    0.2126 * clip(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s) +
+    0.7152 * clip(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s) +
+    0.0722 * clip(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s)
+  );
+}
+function contrast(one: string, two: string) {
+  const [low, high] = [luminance(one), luminance(two)].sort((a, b) => a - b);
+  return (high! + 0.05) / (low! + 0.05);
+}
+
+for (const [theme, set] of Object.entries({ light, dark }))
+  test("text and quota tones stay readable in " + theme, () => {
+    const pairs = [
+      ["ink", "ground"],
+      ["ink-2", "ground"],
+      ["ink-2", "sunken"],
+      ["alarm", "ground"],
+      ["caution", "ground"],
+      ...["ok", "over", "full"].flatMap((state) =>
+        [
+          "field-" + state + "-ink",
+          "alarm",
+          "tone-claude-weekly",
+          "tone-claude-short",
+          "tone-codex-weekly",
+          "tone-codex-short",
+        ].map((ink) => [ink, "field-" + state]),
+      ),
+    ];
+    const low = pairs
+      .map(
+        ([ink, ground]) =>
+          [ink, ground, contrast(set[ink!]!, set[ground!]!)] as const,
+      )
+      .filter(([, , ratio]) => ratio < 4.5);
+    expect(low).toEqual([]);
+  });
+
+test("fonts are the three local Schibsted weights", () => {
   expect(readdirSync(join(dist, "fonts")).sort()).toEqual([
-    "archivo-latin.woff2",
-    "jetbrains-mono-latin.woff2",
+    "OFL.txt",
+    "schibsted-400.woff2",
+    "schibsted-500.woff2",
+    "schibsted-700.woff2",
   ]);
   expect(existsSync(join(dist, "assets"))).toBe(false);
-  const css = read("styles/tokens.css");
-  function values(block: string) {
-    return Object.fromEntries(
-      [...block.matchAll(/--([\w-]+):([^;]+)/g)].map((m) => [
-        m[1],
-        m[2]!.trim().toLowerCase(),
-      ]),
-    );
-  }
-  const light = values(css.match(/:root\s*\{([^}]+)\}/)![1]!);
-  const dark = values(
-    css.match(/:root\[data-theme="dark"\]\s*\{([^}]+)\}/)![1]!,
-  );
-  for (const [key, pair] of Object.entries(palette))
-    expect([light[key], dark[key]]).toEqual(pair.map((v) => v.toLowerCase()));
-  expect(names.map((n) => light["h-" + n])).toEqual([
-    "#708d87",
-    "#a8935f",
-    "#a57868",
-    "#7e9079",
-    "#6c8791",
-    "#74799a",
-    "#8a7186",
-    "#857565",
-  ]);
-  expect([1, 2, 3, 4, 5, 6].map((i) => light["sp" + i])).toEqual([
-    "4px",
-    "8px",
-    "12px",
-    "16px",
-    "24px",
-    "36px",
-  ]);
-  expect(light["f-ui"]).toBe('"archivo", system-ui, sans-serif');
-  expect(light["f-num"]).toBe('"jetbrains mono", ui-monospace, monospace');
-  for (const [name, size] of Object.entries({
-    archivo: 34940,
-    "jetbrains-mono": 31340,
-  })) {
-    const path = "fonts/" + name + "-latin.woff2";
-    expect(css).toContain('url("/' + path + '")');
-    expect(statSync(join(dist, path)).size).toBe(size);
-  }
+  expect(light["f-ui"]).toBe('"Schibsted Grotesk", system-ui, sans-serif');
 });
+
 test("shared selectors", () => {
   const selectors = [...read("styles/shell.css").matchAll(/([^{}]+)\{/g)]
     .map((m) => m[1])
     .join("\n");
-  for (const name of "leaf ringed tilt-a tilt-b c4 c5 c6 c7 c8 big huge sub warn num n row kv seg btn scroll click inert dot sw legend badge chart grid axis pencil bar cell mx chips chip sk stamp flag clip".split(
+  for (const name of "block c4 c5 c7 c8 big sub warn notice n kv seg btn scroll click sw legend badge chart grid axis bar cell chip sk".split(
     " ",
   ))
     expect(selectors).toMatch(new RegExp("\\." + name + "(?![\\w-])"));
   for (const q of "012345e")
     expect(selectors).toContain('.cell[data-q="' + q + '"]');
-  for (const state of ["flow", "muted"])
-    expect(selectors).toContain(".stamp." + state);
 });
 
 function target() {
@@ -250,7 +253,7 @@ function fakeDocument() {
 function cycle() {
   const doc = fakeDocument();
   const store = {
-    panel: "pulse",
+    panel: "now",
     theme: "dark",
     stop: mock(),
     syncPanel: mock(),
@@ -265,7 +268,7 @@ for (const early of [false, true])
     const { doc, store, root } = cycle();
     if (early) root.unmounted();
     root.mounted();
-    expect(doc.body.dataset).toEqual(early ? {} : { panel: "pulse" });
+    expect(doc.body.dataset).toEqual(early ? {} : { panel: "now" });
     expect(doc.documentElement.dataset).toEqual(early ? {} : { theme: "dark" });
     if (!early) {
       expect([...doc.listeners.keys()].sort()).toEqual([
@@ -286,7 +289,7 @@ for (const early of [false, true])
     expect(store.stop).toHaveBeenCalledTimes(1);
     expect(doc.listeners.size + doc.defaultView.listeners.size).toBe(0);
   });
-test("range arrows skip editing, tabs and modifiers", () => {
+test("range arrows skip editing and modifiers", () => {
   const { doc, store, root } = cycle();
   root.mounted();
   for (const key of ["ArrowLeft", "ArrowRight"]) {
@@ -296,13 +299,19 @@ test("range arrows skip editing, tabs and modifiers", () => {
       { tagName: "SELECT" },
       { tagName: "TEXTAREA" },
       { isContentEditable: true },
-      { closest: (s: string) => (s === '[role="tab"]' ? {} : null) },
     ])
       doc.fire("keydown", { key, target });
     for (const mod of ["shiftKey", "altKey"])
       doc.fire("keydown", { key, target: {}, [mod]: true });
   }
   expect(store.stepRange.mock.calls).toEqual([[-1], [1]]);
+  root.unmounted();
+});
+test("range arrows leave keys a chart already used", () => {
+  const { doc, store, root } = cycle();
+  root.mounted();
+  doc.fire("keydown", { key: "ArrowLeft", target: {}, defaultPrevented: true });
+  expect(store.stepRange).not.toHaveBeenCalled();
   root.unmounted();
 });
 test("pending stats become a load error", async () => {
@@ -432,7 +441,7 @@ for (const mode of ["success", "shell", "partial", "timeout"])
   });
 
 test("empty usage replaces only range-bound panels", () => {
-  const store = { panel: "pulse", summary: { tokens: 0 } };
+  const store = { panel: "now", summary: { tokens: 0 } };
   const root = createRoot(store, {}, fakeDocument());
   for (const name of names) {
     store.panel = name;
@@ -451,8 +460,8 @@ test("tab keys move focus and select together", () => {
   const parentElement = { querySelectorAll: () => tabs };
   root.mounted();
   for (const [key, index] of Object.entries({
-    ArrowUp: 1,
-    ArrowDown: 3,
+    ArrowLeft: 1,
+    ArrowRight: 3,
     Home: 0,
     End: names.length - 1,
   })) {
@@ -507,7 +516,7 @@ test("tooltip keeps plain text in bounds and hides on exit or Escape", () => {
 
 test("refresh is inert while a request is in flight", () => {
   expect(html).toMatch(
-    /<button\s+class="btn"\s+:disabled="store\.loading \|\| store\.refreshing"\s+@click="store\.refresh\(\)"/,
+    /<button\s+class="reading"\s+:disabled="store\.loading \|\| store\.refreshing"\s+@click="store\.refresh\(\)"/,
   );
 });
 
@@ -531,10 +540,4 @@ test("Spend drops pending comparison bindings when a provider has no baseline", 
   expect(spend).toContain('v-for="change in (metric.change ? [metric.change] : [])"');
   expect(spend).not.toMatch(/metric\.change\.(sign|pct)/);
   expect(spend).toContain("spend.formatPercent(change.pct)");
-});
-
-test("Allocation uses the cell snapshot while provider columns change", () => {
-  const allocation = read("partials/panel-allocation.html");
-  expect(allocation).toContain(':data-tip="cell.tip"');
-  expect(allocation).not.toContain("grid.cols[");
 });

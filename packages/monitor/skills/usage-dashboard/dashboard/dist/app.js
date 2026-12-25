@@ -1,8 +1,9 @@
 import { createApp, reactive } from "/vendor/petite-vue.es.js";
 import { createStore } from "./modules/store.js";
 import { bootShell, createRoot } from "./modules/shell.js";
-import { OverviewPanel } from "./modules/panel-overview.js";
-import { PulsePanel } from "./modules/panel-pulse.js";
+import { installDirectives } from "./modules/directives.js";
+import { tabIcon } from "./modules/tab-icon.js";
+import { NowPanel } from "./modules/panel-now.js";
 import { SpendPanel } from "./modules/panel-spend.js";
 import { CachePanel } from "./modules/panel-cache.js";
 import { AllocationPanel } from "./modules/panel-allocation.js";
@@ -30,8 +31,7 @@ if (await bootShell(document.getElementById("dashboard-root"), fetch)) {
   };
   const store = reactive(createStore(deps));
   const panels = {
-    overview: reactive(OverviewPanel(store)),
-    pulse: reactive(PulsePanel(store)),
+    now: reactive(NowPanel(store)),
     spend: reactive(SpendPanel(store)),
     cache: reactive(CachePanel(store)),
     allocation: reactive(AllocationPanel(store)),
@@ -39,6 +39,23 @@ if (await bootShell(document.getElementById("dashboard-root"), fetch)) {
     rhythm: reactive(RhythmPanel(store)),
     system: reactive(SystemPanel(store)),
   };
-  createApp(createRoot(store, panels)).mount("#app");
+  const app = createApp(createRoot(store, panels));
+  installDirectives(app);
+  app.mount("#app");
   store.start();
+
+  const { now } = panels;
+  const icon = document.querySelector('link[rel="icon"]');
+  setInterval(() => {
+    if (document.hidden) return;
+    now.tick(Date.now());
+    if (!store.stats) return;
+    const view = now.worst(now.views);
+    const title = view
+      ? `${view.used} ${view.label} · Token Atlas`
+      : "Token Atlas";
+    const href = tabIcon(now.state, now.mark);
+    if (document.title !== title) document.title = title;
+    if (icon.href !== href) icon.href = href;
+  }, 1000);
 }

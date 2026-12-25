@@ -1,5 +1,3 @@
-import { formatFigure, formatPercent } from "./format.js";
-
 function noForecast(state) {
   return { state, ratePerMs: null, projectedPercentAtReset: null, crossesAtMs: null };
 }
@@ -50,40 +48,4 @@ export function windowView(entry, nowTick) {
     forecast: { ...forecast(entry.window, capture), crossesAtMs: null },
     curve: burnCurve(entry, capture),
   };
-}
-
-export function defaultFront(views) {
-  let best = -1;
-  let highest = -Infinity;
-  for (const [i, view] of views.entries()) {
-    const projection = view.forecast.projectedPercentAtReset ?? -Infinity;
-    if (best < 0 || projection > highest ||
-        (projection === highest && (view.usedPercent ?? -Infinity) > (views[best].usedPercent ?? -Infinity))) {
-      best = i;
-      highest = projection;
-    }
-  }
-  return best;
-}
-
-export function headline(views, frontIndex) {
-  const view = views[frontIndex];
-  if (!view) return { figure: "", caption: "" };
-  const { state, label, usedPercent, forecast: f } = view;
-  const figure = state === "forecast" || (state === "percent-only" && !view.stale)
-    ? formatFigure(usedPercent, "percent") : "?";
-  if (state === "forecast") {
-    const caption =
-      f.crossesAtMs !== null
-        ? `${label} runs out at ${view.crossing}, before it resets.`
-        : `${label} lands at ${formatPercent(f.projectedPercentAtReset)} by reset.`;
-    return { figure, caption };
-  }
-  const caption = {
-    "percent-only": "No reset time in the last reading.",
-    expired: "Window has reset. Waiting for the next reading.",
-    unavailable: "No usage figure in the last reading.",
-    stale: `${label} · Stale · captured ${view.age}`,
-  }[state];
-  return { figure, caption };
 }
