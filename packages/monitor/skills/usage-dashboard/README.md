@@ -4,22 +4,21 @@ Token Atlas is the local usage dashboard of the `monitor` plugin.
 The Rust command `cockpit atlas serve` listens on `127.0.0.1:5938`.
 It serves `packages/monitor/skills/usage-dashboard/dashboard/dist/`, `GET /api/stats`, `GET /api/live` and `POST /api/pricing/refresh`.
 
-The “Clipped and stamped” design puts one coloured divider board on screen at a time.
-The URL hash selects a tab on the eight-panel rail.
-An absent or unknown hash opens `pulse`.
+The page opens on whether each quota lasts to its reset.
+The URL hash selects one of seven tabs.
+An absent or unknown hash opens `now`.
 
-| Tab | What to check |
-| --- | --- |
-| `overview` | Preview of combined quota, spend, cache, model and live session information |
-| `pulse` | Remaining quota, estimated burn-down, live sessions and today’s usage |
-| `spend` | Period cost and tokens, change, budget, model or host trends and unusual days |
-| `cache` | Hit rate, savings and token composition |
-| `allocation` | All-history project × model matrix, project detail and model costs |
-| `sessions` | Local session costs on a log scale and the ledger |
-| `rhythm` | Weekday × hour heatmap and calendar |
-| `system` | Hosts, data health and pricing |
+| Tab          | What to check                                                                 |
+| ------------ | ----------------------------------------------------------------------------- |
+| `now`        | Quota pace and forecast, period usage, live sessions, today and the month     |
+| `spend`      | Period cost and tokens, change, budget, model or host trends and unusual days |
+| `cache`      | Hit rate, savings and token composition                                       |
+| `allocation` | All-history spend by project, split by model, and model costs                 |
+| `sessions`   | Local session costs on a log scale and the ledger                             |
+| `rhythm`     | Weekday × hour heatmap and calendar                                           |
+| `system`     | Hosts, data health and pricing                                                |
 
-Choose a host or all devices.
+Choose a host or all hosts.
 Filter by Claude Code, Codex or OpenCode.
 Step through periods with the range controls.
 Export the view as JSON or the model or project table as CSV.
@@ -68,21 +67,23 @@ usage-dashboard/
 │       │   ├── store.js
 │       │   ├── format.js
 │       │   ├── shell.js
+│       │   ├── directives.js        # v-roll, v-slide, v-size
+│       │   ├── tab-icon.js
 │       │   ├── chart-scale.js
 │       │   ├── chart-path.js
 │       │   ├── chart-axis.js
-│       │   ├── panel-<name>.js      # eight panel modules
+│       │   ├── panel-<name>.js      # seven panel modules
 │       │   └── derive-<name>.js     # seven data modules
 │       ├── partials/
 │       │   ├── shell.html
-│       │   └── panel-<name>.html    # eight panels
+│       │   └── panel-<name>.html    # seven panels
 │       ├── styles/                  # 9 sheets
 │       │   ├── tokens.css
 │       │   ├── shell.css
-│       │   └── panel-<name>.css     # eight panel sheets
+│       │   └── panel-<name>.css     # seven panel sheets
 │       ├── fonts/
-│       │   ├── archivo-latin.woff2
-│       │   └── jetbrains-mono-latin.woff2
+│       │   ├── OFL.txt
+│       │   └── schibsted-<weight>.woff2  # 400, 500, 700
 │       └── vendor/
 │           └── petite-vue.es.js
 └── references/
@@ -90,8 +91,8 @@ usage-dashboard/
     └── pricing-defaults.json
 ```
 
-Each `<name>` matches a tab in the table above.
+Each panel `<name>` matches a tab in the table above. `derive-pulse.js` holds the quota forecast that `now` uses.
 Keep modules, partials and styles in flat directories.
-`index.html` links the 9 sheets directly in cascade order from tokens to shell to panels in rail order.
+`index.html` links the 9 sheets directly in cascade order from tokens to shell to panels in tab order.
 Add each new sheet as a `<link>`.
 Avoid `@import` because the browser discovers a chained import only after downloading its parent.
