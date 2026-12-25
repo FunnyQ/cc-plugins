@@ -137,6 +137,13 @@ function cockpitCliChecks(): Check[] {
   return checks;
 }
 
+function rewriteJson(path: string, next: unknown, message: string): void {
+  const bak = backup(path);
+  writeFileSync(path, `${JSON.stringify(next, null, 2)}\n`);
+  console.log(message);
+  if (bak) console.log(`   (backup: ${bak})`);
+}
+
 function unwireChannel(dryRun: boolean): "removed" | "none" | "error" {
   const { data, readable } = readJson(CLAUDE_JSON);
   if (!readable) {
@@ -153,10 +160,11 @@ function unwireChannel(dryRun: boolean): "removed" | "none" | "error" {
   }
   const next = { ...data, mcpServers: { ...(data.mcpServers ?? {}) } };
   delete next.mcpServers["cockpit-channel"];
-  const bak = backup(CLAUDE_JSON);
-  writeFileSync(CLAUDE_JSON, `${JSON.stringify(next, null, 2)}\n`);
-  console.log(`✓ Removed leftover cockpit-channel from ${CLAUDE_JSON}`);
-  if (bak) console.log(`   (backup: ${bak})`);
+  rewriteJson(
+    CLAUDE_JSON,
+    next,
+    `✓ Removed leftover cockpit-channel from ${CLAUDE_JSON}`,
+  );
   return "removed";
 }
 
@@ -190,11 +198,12 @@ function applyScriptPermissions(dryRun: boolean): boolean {
     ...data,
     permissions: { ...(data.permissions ?? {}), allow: [...allow, ...missing] },
   };
-  const bak = backup(SETTINGS_JSON);
   mkdirSync(dirname(SETTINGS_JSON), { recursive: true });
-  writeFileSync(SETTINGS_JSON, `${JSON.stringify(next, null, 2)}\n`);
-  console.log(`✓ Pre-approved q-lab plugin scripts in ${SETTINGS_JSON}`);
-  if (bak) console.log(`   (backup: ${bak})`);
+  rewriteJson(
+    SETTINGS_JSON,
+    next,
+    `✓ Pre-approved q-lab plugin scripts in ${SETTINGS_JSON}`,
+  );
   return true;
 }
 
@@ -231,13 +240,11 @@ function unwrapStatusline(): boolean {
   if (!readable || typeof cmd !== "string") return false;
   const next = unwrapCollectorCommand(cmd);
   if (next === null) return false;
-  const bak = backup(SETTINGS_JSON);
-  writeFileSync(
+  rewriteJson(
     SETTINGS_JSON,
-    `${JSON.stringify({ ...data, statusLine: { ...data.statusLine, command: next } }, null, 2)}\n`,
+    { ...data, statusLine: { ...data.statusLine, command: next } },
+    `✓ Rewrote statusLine.command to: ${next}`,
   );
-  console.log(`✓ Rewrote statusLine.command to: ${next}`);
-  if (bak) console.log(`   (backup: ${bak})`);
   return true;
 }
 
@@ -372,6 +379,14 @@ function captureLogs(fn: () => string[]): {
   }
 }
 
+function readTrimmed(path: string): string | null {
+  try {
+    return readFileSync(path, "utf-8").trim();
+  } catch {
+    return null;
+  }
+}
+
 function sessionCheck(): void {
   const dataDir = process.env.CLAUDE_PLUGIN_DATA;
   const version = pluginVersion();
@@ -380,12 +395,7 @@ function sessionCheck(): void {
   const notices: string[] = [];
 
   const marker = join(dataDir, ".wired-version");
-  let last: string | null = null;
-  try {
-    if (existsSync(marker)) last = readFileSync(marker, "utf-8").trim();
-  } catch {
-    last = null;
-  }
+  const last = readTrimmed(marker);
   const markerOrder = last ? compareMonitorVersions(last, version) : null;
   if (markerOrder === null || markerOrder < 0) {
     // previous version are still running. Before 3.19.0 the channel had no exit path, so
@@ -415,15 +425,7 @@ function sessionCheck(): void {
     .sort()
     .join(",");
   const sigPath = join(dataDir, ".drift-notice");
-  let lastSignature = "";
-  try {
-    if (existsSync(sigPath)) {
-      lastSignature = readFileSync(sigPath, "utf-8").trim();
-    }
-  } catch {
-    lastSignature = "";
-  }
-  if (signature !== lastSignature) {
+  if (signature !== (readTrimmed(sigPath) ?? "")) {
     notices.push(...drift.map((d) => d.message));
     try {
       writeFileSync(sigPath, `${signature}\n`);
