@@ -305,7 +305,7 @@ pub fn run(sub: &str, args: &Args, cwd: &Path) -> Result<(), String> {
     };
     let path = log_root::log_path_for(&project, &id);
     if scribe {
-        upsert(provider, &project, &id, &path).map_err(|e| e.to_string())?;
+        upsert(provider, &project, &id, &path);
     }
     fs::create_dir_all(project.join(".cockpit/logs")).map_err(|e| e.to_string())?;
     let line = serde_json::to_string(&record).map_err(|e| e.to_string())?;
@@ -331,7 +331,7 @@ pub fn run(sub: &str, args: &Args, cwd: &Path) -> Result<(), String> {
         ));
     }
     if !scribe {
-        upsert(provider, &project, &id, &path).map_err(|e| e.to_string())?;
+        upsert(provider, &project, &id, &path);
     }
     if scribe {
         println!("cockpit: scribed {kind} for {id}");

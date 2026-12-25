@@ -27,6 +27,21 @@ fn trimmed_env(key: &str) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
+/// An `and` clause that drops threads another thread spawned, or nothing on a Codex database
+/// without the edges table.
+pub(crate) fn codex_top_level_filter(db: &Connection) -> rusqlite::Result<&'static str> {
+    let has_edges: bool = db.query_row(
+        "select exists(select 1 from sqlite_master where type = 'table' and name = 'thread_spawn_edges')",
+        [],
+        |row| row.get(0),
+    )?;
+    Ok(if has_edges {
+        "and not exists (select 1 from thread_spawn_edges e where e.child_thread_id = threads.id)"
+    } else {
+        ""
+    })
+}
+
 pub fn find_session(provider: Provider, project: &Path) -> Option<String> {
     match lookup(provider, project) {
         Ok(id) => Some(id),
@@ -106,14 +121,9 @@ fn lookup(provider: Provider, project: &Path) -> Result<String, String> {
     let result = (|| -> rusqlite::Result<Option<String>> {
         let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         let sql = if provider == Provider::Codex {
-            let has_edges: bool = db.query_row("select exists(select 1 from sqlite_master where type = 'table' and name = 'thread_spawn_edges')", [], |row| row.get(0))?;
             format!(
                 "select id from threads where cwd = ?1 and archived = 0 and rollout_path != '' {} order by coalesce(updated_at_ms, updated_at * 1000, created_at_ms, created_at * 1000) desc limit 1",
-                if has_edges {
-                    "and not exists (select 1 from thread_spawn_edges e where e.child_thread_id = threads.id)"
-                } else {
-                    ""
-                }
+                codex_top_level_filter(&db)?
             )
         } else {
             "select id from session_v2 where directory = ?1 and time_archived is null order by time_updated desc limit 1".to_owned()

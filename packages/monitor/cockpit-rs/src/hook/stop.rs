@@ -1,10 +1,9 @@
-use super::{Env, HookInput, parse_input, reminder};
+use super::{Env, HookInput, claude_on_path, parse_input, reminder};
 use crate::{nudge_toggle, paths};
 use serde_json::{Map, Value, json};
 use std::{
     fs,
     io::{self, Write},
-    os::unix::fs::PermissionsExt,
     path::Path,
     process::{Command, Stdio},
 };
@@ -41,18 +40,6 @@ pub fn assess_complexity(numstat: &str, porcelain: &str) -> Complexity {
         lines,
         structural: files >= 3 || lines >= 80,
     }
-}
-
-pub fn decide_nudge(
-    now: i64,
-    current_sig: &str,
-    last_sig: Option<&str>,
-    last_nudge_ms: Option<i64>,
-    throttle_ms: i64,
-) -> bool {
-    !current_sig.is_empty()
-        && Some(current_sig) != last_sig
-        && !last_nudge_ms.is_some_and(|last| now.saturating_sub(last) < throttle_ms)
 }
 
 pub fn build_reminder(c: &Complexity, session_id: Option<&str>, is_codex: bool) -> String {
@@ -177,13 +164,7 @@ fn run_input(input: &HookInput, env: &Env, now: i64) -> io::Result<()> {
     if reminder::should_skip(env, input, now) {
         return Ok(());
     }
-    let cwd = input
-        .cwd
-        .as_ref()
-        .filter(|cwd| !cwd.is_empty())
-        .map(std::path::PathBuf::from)
-        .map(Ok)
-        .unwrap_or_else(std::env::current_dir)?;
+    let cwd = input.cwd_or_current()?;
     let key = input
         .session_id
         .as_deref()
@@ -215,7 +196,7 @@ fn run_input(input: &HookInput, env: &Env, now: i64) -> io::Result<()> {
     let last_sig = prev
         .and_then(|entry| entry.get("lastSig"))
         .and_then(Value::as_str);
-    if !decide_nudge(now, &sig, last_sig, None, 0) {
+    if last_sig == Some(sig.as_str()) {
         return Ok(());
     }
     let is_codex = reminder::is_codex(env);
@@ -225,14 +206,7 @@ fn run_input(input: &HookInput, env: &Env, now: i64) -> io::Result<()> {
     if reminder::is_claude_code(env, input)
         && let Some(resume) = input.session_id.as_deref().filter(|id| !id.is_empty())
         && let Some(session) = session.as_deref()
-        && let Some(claude) = env.get("PATH").and_then(|path| {
-            std::env::split_paths(path)
-                .map(|dir| dir.join("claude"))
-                .find(|path| {
-                    fs::metadata(path)
-                        .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-                })
-        })
+        && let Some(claude) = claude_on_path(env)
     {
         let skill = paths::plugin_root()
             .map_err(io::Error::other)?
@@ -381,15 +355,6 @@ mod tests {
         assert!(assess_complexity("40 40 f", "").structural);
         assert!(!assess_complexity("", "?? a\n?? b").structural);
         assert!(assess_complexity("", "?? a\n?? b\n?? c").structural);
-    }
-
-    #[test]
-    fn nudge_branches_and_boundary() {
-        assert!(!decide_nudge(100, "", None, None, 10));
-        assert!(!decide_nudge(100, "sig", Some("sig"), None, 10));
-        assert!(!decide_nudge(100, "sig", None, Some(91), 10));
-        assert!(decide_nudge(100, "sig", Some("old"), Some(90), 10));
-        assert!(decide_nudge(100, "sig", None, None, 10));
     }
 
     #[test]

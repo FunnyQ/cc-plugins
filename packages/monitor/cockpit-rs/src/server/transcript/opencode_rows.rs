@@ -106,27 +106,17 @@ fn part_content(part: &Value) -> Vec<Value> {
 }
 
 fn entries(rows: &[Row]) -> Vec<Value> {
-    let mut groups: Vec<(&Row, Vec<Value>)> = Vec::new();
-    for row in rows {
-        if groups.last().is_none_or(|(first, _)| first.id != row.id) {
-            groups.push((row, Vec::new()));
-        }
-        if let Some((_, parts)) = groups.last_mut() {
-            // V2 stores the message parts inline in data.content; part_content
-            // renders each one the way the legacy part table did.
-            if let Some(content) = serde_json::from_str::<Value>(&row.data)
-                .ok()
-                .and_then(|data| data["content"].as_array().cloned())
-            {
-                for part in &content {
-                    parts.extend(part_content(part));
-                }
-            }
-        }
-    }
     let mut output = Vec::new();
-    for (row, parts) in groups {
+    for row in rows {
         let data = serde_json::from_str::<Value>(&row.data).unwrap_or(Value::Null);
+        // V2 stores the message parts inline in data.content; part_content
+        // renders each one the way the legacy part table did.
+        let parts: Vec<Value> = data["content"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(part_content)
+            .collect();
         let role = match row.kind.as_str() {
             "user" => "user",
             "assistant" => "assistant",
@@ -178,9 +168,12 @@ fn query_rows(db: &Connection, session: &str, cursor: i64) -> rusqlite::Result<V
 }
 
 fn read_rows(session: &str, cursor: i64) -> Vec<Row> {
-    Connection::open_with_flags(crate::paths::opencode_db(), OpenFlags::SQLITE_OPEN_READ_ONLY)
-        .and_then(|db| query_rows(&db, session, cursor))
-        .unwrap_or_default()
+    Connection::open_with_flags(
+        crate::paths::opencode_db(),
+        OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .and_then(|db| query_rows(&db, session, cursor))
+    .unwrap_or_default()
 }
 
 fn emit_rows(rows: &[Row], cursor: &mut i64, seen: &mut HashSet<String>) -> String {

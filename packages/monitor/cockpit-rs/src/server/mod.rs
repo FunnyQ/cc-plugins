@@ -41,10 +41,8 @@ pub(crate) fn parse_port(value: &str) -> Option<u16> {
 }
 
 fn port(args: &[String]) -> u16 {
-    args.iter()
-        .position(|arg| arg == "--port")
-        .and_then(|index| args.get(index + 1))
-        .and_then(|value| parse_port(value))
+    crate::cli::flag_value(args, "port")
+        .and_then(parse_port)
         .or_else(|| {
             std::env::var("COCKPIT_SERVER_PORT")
                 .ok()

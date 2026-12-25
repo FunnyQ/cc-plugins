@@ -1,6 +1,5 @@
 use super::{Env, HookInput, delegation_marker};
 use crate::find_session::{Provider, find_session};
-use std::path::PathBuf;
 
 pub fn is_codex(env: &Env) -> bool {
     env.get("PLUGIN_ROOT")
@@ -46,13 +45,10 @@ pub fn resolve_parent_session(env: &Env, input: &HookInput) -> Option<String> {
     } else {
         Provider::Claude
     };
-    let cwd = input
-        .cwd
-        .as_ref()
-        .filter(|cwd| !cwd.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| std::env::current_dir().ok());
-    cwd.and_then(|cwd| find_session(provider, &cwd))
+    input
+        .cwd_or_current()
+        .ok()
+        .and_then(|cwd| find_session(provider, &cwd))
         .or(fallback)
 }
 

@@ -1,7 +1,7 @@
 use super::AppState;
 use crate::{
     log_root::absolute_lexical,
-    registry::{RegistryEntry, read_registry},
+    registry::{RegistryEntry, entry_for},
 };
 use axum::{Router, extract::Query, routing::get};
 use serde::Deserialize;
@@ -75,12 +75,7 @@ fn resolve_with_entry(
 }
 
 pub fn resolve_log_path(project: &str, session: &str) -> Option<PathBuf> {
-    let registry = read_registry();
-    resolve_with_entry(
-        project,
-        session,
-        registry.iter().find(|entry| entry.session_id() == session),
-    )
+    resolve_with_entry(project, session, entry_for(session).as_ref())
 }
 
 pub struct LogSource {

@@ -169,12 +169,7 @@ pub fn provider(args: &Args) -> Result<Provider, String> {
 pub fn timestamp() -> String {
     registry::iso_timestamp(registry::now_ms())
 }
-pub fn upsert(
-    provider: Provider,
-    cwd: &Path,
-    session: &str,
-    logpath: &Path,
-) -> std::io::Result<()> {
+pub fn upsert(provider: Provider, cwd: &Path, session: &str, logpath: &Path) {
     registry::upsert_session(RegistryEntry::new(
         provider,
         &cwd.to_string_lossy(),
@@ -182,7 +177,6 @@ pub fn upsert(
         &logpath.to_string_lossy(),
         &timestamp(),
     ));
-    Ok(())
 }
 pub fn flag_value<'a>(rest: &'a [String], name: &str) -> Option<&'a str> {
     rest.iter()

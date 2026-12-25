@@ -2,7 +2,7 @@ use crate::paths;
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use std::{
     env, fs,
-    io::{self, BufRead, BufReader, Read, Seek, SeekFrom},
+    io::{self, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
 };
 
@@ -83,65 +83,10 @@ pub fn read_tail_bytes(path: &Path, limit: usize) -> Vec<u8> {
     read().unwrap_or_default()
 }
 
-pub struct JsonlLines {
-    reader: BufReader<fs::File>,
-    done: bool,
-}
-
-pub fn read_jsonl_lines(path: &Path) -> io::Result<JsonlLines> {
-    Ok(JsonlLines {
-        reader: BufReader::with_capacity(64 * 1024, fs::File::open(path)?),
-        done: false,
-    })
-}
-
-impl Iterator for JsonlLines {
-    type Item = io::Result<String>;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        if self.done {
-            return None;
-        }
-        let mut bytes = Vec::new();
-        match self.reader.read_until(b'\n', &mut bytes) {
-            Ok(0) => {
-                self.done = true;
-                None
-            }
-            Ok(_) => {
-                if bytes.last() == Some(&b'\n') {
-                    bytes.pop();
-                }
-                if bytes.last() == Some(&b'\r') {
-                    bytes.pop();
-                }
-                Some(Ok(String::from_utf8_lossy(&bytes).into_owned()))
-            }
-            Err(error) => {
-                self.done = true;
-                Some(Err(error))
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::paths::tests::TestEnv;
-
-    #[test]
-    fn multibyte_character_split_across_buffer_chunks_decodes_intact() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("split.jsonl");
-        let head = "a".repeat(64 * 1024 - 1);
-        fs::write(&path, format!("{head}é\r\nx")).unwrap();
-        let lines: Vec<String> = read_jsonl_lines(&path)
-            .unwrap()
-            .map(Result::unwrap)
-            .collect();
-        assert_eq!(lines, vec![format!("{head}é"), "x".to_owned()]);
-    }
 
     #[test]
     fn recursive_claude_lookup_and_missing_roots() {
@@ -185,27 +130,13 @@ mod tests {
     }
 
     #[test]
-    fn tail_is_bounded_and_lines_decode_across_chunks() {
+    fn tail_is_bounded() {
         let fixture = TestEnv::new();
         let path = fixture.dir.path().join("transcript.jsonl");
-        let first = format!("{}界", "a".repeat(64 * 1024 - 1));
-        fs::write(&path, format!("{first}\r\n\nlast\r")).unwrap();
+        fs::write(&path, "first\r\n\nlast\r").unwrap();
         assert_eq!(read_tail_bytes(&path, 7), b"\n\nlast\r");
         assert!(read_tail_bytes(&path, 0).is_empty());
         assert!(read_tail_bytes(&path.with_extension("absent"), 8).is_empty());
-        let lines = read_jsonl_lines(&path)
-            .unwrap()
-            .collect::<io::Result<Vec<_>>>()
-            .unwrap();
-        assert_eq!(lines, vec![first, String::new(), "last".into()]);
-        fs::write(&path, b"\xff\nvalid\n").unwrap();
-        assert_eq!(
-            read_jsonl_lines(&path)
-                .unwrap()
-                .collect::<io::Result<Vec<_>>>()
-                .unwrap(),
-            vec!["�", "valid"]
-        );
     }
 
     #[test]

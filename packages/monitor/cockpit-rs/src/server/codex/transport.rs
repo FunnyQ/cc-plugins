@@ -378,7 +378,7 @@ impl Transport {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{ProbeReport, attempt_failed, execute_probe_requests};
+    use super::super::{Report, attempt_failed, execute_probe_requests};
     use super::*;
 
     const CHILD_SCRIPT: &str = r#"
@@ -405,19 +405,18 @@ for line in sys.stdin:
 "#;
 
     async fn assert_send(mut transport: Transport, active: bool) {
-        let mut report = ProbeReport {
+        let mut report = Report {
             control_mode: Some("remote-control"),
             ..Default::default()
         };
-        execute_probe_requests(&mut transport, Some("thread"), Some("hello"), &mut report)
+        execute_probe_requests(&mut transport, "thread", Some("hello"), &mut report)
             .await
             .unwrap();
         assert_eq!(
             report.turn_id.as_deref(),
             Some(if active { "live-turn" } else { "new-turn" })
         );
-        assert_eq!(report.turn_start_ok, if active { None } else { Some(true) });
-        assert_eq!(report.turn_steer_ok, if active { Some(true) } else { None });
+        assert!(report.submitted);
         let completion = transport
             .wait_for_notification(
                 |message| message["method"] == "turn/completed",

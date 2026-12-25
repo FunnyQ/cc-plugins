@@ -271,14 +271,9 @@ fn live_sessions(now: i64) -> Vec<LiveSession> {
 fn database_live(path: &Path, provider: Provider, now: i64) -> rusqlite::Result<Vec<LiveSession>> {
     let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let sql = if provider == Provider::Codex {
-        let spawn_edges: bool = db.query_row("select exists(select 1 from sqlite_master where type = 'table' and name = 'thread_spawn_edges')", [], |row| row.get(0))?;
         format!(
             "select id, cwd, title, coalesce(updated_at_ms, updated_at * 1000), 0 from threads where archived = 0 and rollout_path != '' {} order by coalesce(updated_at_ms, updated_at * 1000) desc limit 24",
-            if spawn_edges {
-                "and not exists (select 1 from thread_spawn_edges e where e.child_thread_id = threads.id)"
-            } else {
-                ""
-            }
+            crate::find_session::codex_top_level_filter(&db)?
         )
     } else {
         "select id, directory, title, time_updated, time_created from session_v2 where time_archived is null order by time_updated desc limit 24".into()

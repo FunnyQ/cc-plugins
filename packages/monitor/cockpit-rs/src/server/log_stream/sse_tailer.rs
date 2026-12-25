@@ -16,7 +16,6 @@ const WATCH_DEBOUNCE_MS: u64 = 80;
 
 pub enum Resolve {
     Ready(PathBuf),
-    #[allow(dead_code)] // Transcript sources can wait before they discover a path.
     Wait,
     Fail {
         message: String,

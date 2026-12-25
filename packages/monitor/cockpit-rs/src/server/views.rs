@@ -1,4 +1,4 @@
-use super::{AppState, json_response};
+use super::{AppState, json_error, json_response};
 use axum::{
     Router,
     extract::{Query, State},
@@ -33,14 +33,14 @@ async fn blocking<T: Send + 'static>(
 async fn sessions(State(state): State<AppState>) -> Response {
     match blocking(move || sessions::build_sessions(&state)).await {
         Ok(sessions) => json_response(StatusCode::OK, json!({"sessions": sessions})),
-        Err(error) => json_response(StatusCode::INTERNAL_SERVER_ERROR, json!({"error": error})),
+        Err(error) => json_error(StatusCode::INTERNAL_SERVER_ERROR, &error),
     }
 }
 
 async fn projects(State(state): State<AppState>) -> Response {
     match blocking(move || sessions::build_projects(&state)).await {
         Ok(projects) => json_response(StatusCode::OK, json!({"projects": projects})),
-        Err(error) => json_response(StatusCode::INTERNAL_SERVER_ERROR, json!({"error": error})),
+        Err(error) => json_error(StatusCode::INTERNAL_SERVER_ERROR, &error),
     }
 }
 
@@ -55,17 +55,17 @@ fn known_project(requested: &str) -> Option<PathBuf> {
 async fn project_info(Query(query): Query<HashMap<String, String>>) -> Response {
     let Some(project) = known_project(query.get("project").map(String::as_str).unwrap_or(""))
     else {
-        return json_response(StatusCode::BAD_REQUEST, json!({"error": "unknown project"}));
+        return json_error(StatusCode::BAD_REQUEST, "unknown project");
     };
     json_response(StatusCode::OK, design::build_project_info(&project))
 }
 
 async fn design_system(Query(query): Query<HashMap<String, String>>) -> Response {
     let Some(requested) = query.get("project").filter(|value| !value.is_empty()) else {
-        return json_response(StatusCode::NOT_FOUND, json!({"error": "project required"}));
+        return json_error(StatusCode::NOT_FOUND, "project required");
     };
     let Some(project) = known_project(requested) else {
-        return json_response(StatusCode::NOT_FOUND, json!({"error": "unknown project"}));
+        return json_error(StatusCode::NOT_FOUND, "unknown project");
     };
     match design::read_project_design_system(&project) {
         Ok(design) => json_response(StatusCode::OK, design),
@@ -75,7 +75,7 @@ async fn design_system(Query(query): Query<HashMap<String, String>>) -> Response
             } else {
                 StatusCode::INTERNAL_SERVER_ERROR
             };
-            json_response(status, json!({"error": error}))
+            json_error(status, &error)
         }
     }
 }

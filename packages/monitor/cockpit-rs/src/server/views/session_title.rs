@@ -1,4 +1,5 @@
-use crate::{paths, registry::Provider, server::sources};
+use crate::atlas::jsonl::{JsonlLinesOptions, read_jsonl_lines};
+use crate::{paths, registry::Provider};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::Value;
 use std::{fs, path::Path};
@@ -23,8 +24,12 @@ fn database_title(path: &Path, sql: &str, session_id: &str) -> Option<String> {
 }
 
 fn transcript_title(path: &Path) -> Option<String> {
-    for line in sources::read_jsonl_lines(path).ok()? {
-        let line = line.ok()?;
+    // The first user line is near the top, so a small chunk spares the default 1 MiB read.
+    let options = JsonlLinesOptions {
+        chunk_size: 64 * 1024,
+        ..Default::default()
+    };
+    for line in read_jsonl_lines(path, options) {
         if line.trim().is_empty() {
             continue;
         }

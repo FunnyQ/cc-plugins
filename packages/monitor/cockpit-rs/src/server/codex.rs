@@ -2,7 +2,6 @@ use super::{AppState, json_error, json_response};
 use axum::{
     Router, body::Bytes, extract::Query, http::StatusCode, response::Response, routing::any,
 };
-use serde::Serialize;
 use serde_json::{Value, json};
 use std::{collections::HashMap, time::Duration};
 use tokio::process::Command;
@@ -10,31 +9,13 @@ use tokio::process::Command;
 mod transport;
 use transport::Transport;
 
-#[derive(Serialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct ProbeReport {
+#[derive(Default)]
+struct Report {
     ok: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    codex_cli_version: Option<String>,
-    daemon_ready: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
     control_mode: Option<&'static str>,
-    rpc_ready: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    thread_id: Option<String>,
-    thread_resolved: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    resume_ok: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    resumed: bool,
+    submitted: bool,
     turn_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    turn_start_ok: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    turn_steer_ok: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    turn_completed_ok: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    turn_status: Option<String>,
     warnings: Vec<String>,
     errors: Vec<String>,
 }
@@ -53,8 +34,8 @@ async fn status(Query(query): Query<HashMap<String, String>>) -> Response {
         Ok(session) => session,
         Err(response) => return *response,
     };
-    let report = run_probe(Some(session), None).await;
-    let mut value = json!({"ready": report.ok && report.resume_ok == Some(true)});
+    let report = run_probe(session, None).await;
+    let mut value = json!({"ready": report.ok && report.resumed});
     if let Some(mode) = report.control_mode {
         value["controlMode"] = json!(mode);
     }
@@ -82,8 +63,8 @@ async fn send(body: Bytes) -> Response {
     if text.is_empty() {
         return json_error(StatusCode::BAD_REQUEST, "empty text");
     }
-    let report = run_probe(Some(session), Some(text)).await;
-    if !report.ok || (report.turn_start_ok != Some(true) && report.turn_steer_ok != Some(true)) {
+    let report = run_probe(session, Some(text)).await;
+    if !report.ok || !report.submitted {
         return json_response(
             StatusCode::BAD_GATEWAY,
             json!({"error": if report.errors.is_empty() { "Codex send failed".into() } else { report.errors.join("; ") }, "warnings": report.warnings}),
@@ -95,9 +76,6 @@ async fn send(body: Bytes) -> Response {
     }
     if let Some(id) = report.turn_id {
         value["turnId"] = json!(id);
-    }
-    if let Some(status) = report.turn_status {
-        value["turnStatus"] = json!(status);
     }
     value["warnings"] = json!(report.warnings);
     json_response(StatusCode::OK, value)
@@ -122,25 +100,16 @@ async fn cli(args: &[&str]) -> Result<String, String> {
 
 async fn execute_probe_requests(
     transport: &mut Transport,
-    thread: Option<&str>,
+    thread: &str,
     text: Option<&str>,
-    report: &mut ProbeReport,
+    report: &mut Report,
 ) -> Result<(), String> {
     transport.request("initialize", json!({"clientInfo":{"name":"cockpit-codex-control-probe","title":"Cockpit Codex Control Probe","version":"0.0.1"},"capabilities":{"experimentalApi":true,"requestAttestation":false,"optOutNotificationMethods":[]}})).await?;
-    report.rpc_ready = true;
-    let Some(thread) = thread else {
-        transport
-            .request("thread/loaded/list", json!({"limit":10}))
-            .await?;
-        report.ok = true;
-        return Ok(());
-    };
     let resumed = transport
         .request("thread/resume", json!({"threadId":thread}))
         .await?;
-    report.thread_resolved = true;
-    report.resume_ok = Some(true);
-    if let Some(text) = text.filter(|text| !text.is_empty()) {
+    report.resumed = true;
+    if let Some(text) = text {
         let active = if resumed["thread"]["status"]["type"] == "active" {
             resumed["thread"]["turns"]
                 .as_array()
@@ -169,7 +138,6 @@ async fn execute_probe_requests(
                     .unwrap_or(active)
                     .to_owned(),
             );
-            report.turn_steer_ok = Some(true);
         } else {
             let result = transport
                 .request("turn/start", json!({"threadId":thread,"input":input}))
@@ -178,19 +146,16 @@ async fn execute_probe_requests(
                 .as_str()
                 .filter(|id| !id.is_empty())
                 .map(str::to_owned);
-            report.turn_start_ok = Some(true);
         }
+        report.submitted = true;
     }
     report.ok = true;
     Ok(())
 }
 
-fn attempt_failed(report: &mut ProbeReport, message: String) -> bool {
+fn attempt_failed(report: &mut Report, message: String) -> bool {
     report.ok = false;
-    if report.turn_id.is_some()
-        || report.turn_start_ok == Some(true)
-        || report.turn_steer_ok == Some(true)
-    {
+    if report.submitted {
         report.errors.push(format!(
             "{} failed after Codex turn was submitted: {message}",
             report.control_mode.unwrap_or("Codex control")
@@ -209,20 +174,12 @@ fn attempt_failed(report: &mut ProbeReport, message: String) -> bool {
     true
 }
 
-async fn run_probe(thread: Option<&str>, text: Option<&str>) -> ProbeReport {
-    let mut report = ProbeReport {
-        thread_id: thread.map(str::to_owned),
-        ..Default::default()
-    };
-    if text.is_some_and(|text| !text.is_empty()) && thread.is_none() {
-        report.errors.push("--send requires --thread".into());
-        return report;
-    }
-    match cli(&["--version"]).await {
-        Ok(version) => report.codex_cli_version = Some(version),
-        Err(error) => report
+async fn run_probe(thread: &str, text: Option<&str>) -> Report {
+    let mut report = Report::default();
+    if let Err(error) = cli(&["--version"]).await {
+        report
             .errors
-            .push(format!("codex --version failed: {error}")),
+            .push(format!("codex --version failed: {error}"));
     }
     match cli(&["remote-control", "start", "--json"])
         .await
@@ -235,10 +192,7 @@ async fn run_probe(thread: Option<&str>, text: Option<&str>) -> ProbeReport {
                     .map_err(|e| e.to_string())
             }
         }) {
-        Ok(()) => {
-            report.daemon_ready = true;
-            report.control_mode = Some("remote-control");
-        }
+        Ok(()) => report.control_mode = Some("remote-control"),
         Err(error) => {
             report
                 .warnings
@@ -260,7 +214,7 @@ async fn run_probe(thread: Option<&str>, text: Option<&str>) -> ProbeReport {
                 let result =
                     execute_probe_requests(&mut transport, thread, text, &mut report).await;
                 if result.is_ok()
-                    && let (Some(thread), Some(turn)) = (thread, report.turn_id.clone())
+                    && let Some(turn) = report.turn_id.clone()
                 {
                     let thread = thread.to_owned();
                     tokio::spawn(async move {
@@ -293,14 +247,7 @@ async fn run_probe(thread: Option<&str>, text: Option<&str>) -> ProbeReport {
                     return report;
                 }
                 report.control_mode = Some("direct-app-server");
-                report.rpc_ready = false;
-                report.thread_resolved = false;
-                report.resume_ok = None;
-                report.turn_id = None;
-                report.turn_start_ok = None;
-                report.turn_steer_ok = None;
-                report.turn_completed_ok = None;
-                report.turn_status = None;
+                report.resumed = false;
             }
         }
     }
@@ -312,23 +259,17 @@ mod tests {
 
     #[test]
     fn submitted_turn_never_falls_back() {
-        for field in 0..3 {
-            let mut report = ProbeReport {
-                control_mode: Some("remote-control"),
-                ..Default::default()
-            };
-            match field {
-                0 => report.turn_id = Some("turn".into()),
-                1 => report.turn_start_ok = Some(true),
-                _ => report.turn_steer_ok = Some(true),
-            }
-            assert!(!attempt_failed(&mut report, "closed".into()));
-            assert_eq!(
-                report.errors,
-                ["remote-control failed after Codex turn was submitted: closed"]
-            );
-            assert!(!report.ok);
-        }
+        let mut report = Report {
+            control_mode: Some("remote-control"),
+            submitted: true,
+            ..Default::default()
+        };
+        assert!(!attempt_failed(&mut report, "closed".into()));
+        assert_eq!(
+            report.errors,
+            ["remote-control failed after Codex turn was submitted: closed"]
+        );
+        assert!(!report.ok);
     }
 
     #[tokio::test]
@@ -367,7 +308,7 @@ for line in sys.stdin:
         let path = std::env::var_os("PATH").unwrap_or_default();
         let dirs = std::iter::once(bin).chain(std::env::split_paths(&path));
         env.set("PATH", std::env::join_paths(dirs).unwrap());
-        let report = run_probe(Some("thread"), Some("hello")).await;
+        let report = run_probe("thread", Some("hello")).await;
         assert_eq!(report.turn_id.as_deref(), Some("t"));
         assert!(!marker.exists());
         tokio::time::timeout(Duration::from_secs(5), async {
