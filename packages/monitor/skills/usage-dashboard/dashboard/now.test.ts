@@ -436,3 +436,44 @@ test("a quota name near the floor stays clear of the axis labels", () => {
   const { lines, b } = panel.pace;
   expect(lines.find((line: any) => !line.on).tag.y).toBeLessThan(b);
 });
+
+test("live rows from another host carry its name and stay out of this cockpit", () => {
+  const session = {
+    provider: "claude",
+    id: "s1",
+    projectName: "app",
+    status: "busy",
+    updatedAt: iso(now),
+  };
+  const remote = { ...session, status: "idle", host: "h2", hostName: "mac" };
+  const store: any = {
+    nowTick: now,
+    quotaWindows: [],
+    liveSessions: [session, remote],
+    liveHosts: [
+      { name: "mac", status: "online" },
+      { name: "nas", status: "offline" },
+      { name: "old", status: "outdated" },
+    ],
+    hosts: [{ id: "h1", local: true }, { id: "h2" }],
+    hostKey: "all",
+    cockpitUp: true,
+  };
+  const panel = NowPanel(store);
+  panel.tick(now + 60000);
+  const [mine, theirs] = panel.live;
+  expect(mine).toMatchObject({ provider: "Claude", opens: true });
+  expect(theirs).toMatchObject({ provider: "Claude on mac", opens: false });
+  expect(mine.id).not.toBe(theirs.id);
+  expect(mine.spans[0].status).toBe("busy");
+  expect(theirs.spans[0].status).toBe("idle");
+  expect(panel.hostNotes).toEqual([
+    "nas is offline.",
+    "old needs a monitor update to share live sessions.",
+  ]);
+
+  store.hostKey = "h2";
+  expect(panel.live.map((row: any) => row.session.host)).toEqual(["h2"]);
+  store.hostKey = "h1";
+  expect(panel.live.map((row: any) => row.session.host)).toEqual([undefined]);
+});

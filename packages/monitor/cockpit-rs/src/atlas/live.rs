@@ -1,7 +1,7 @@
 use super::model::{Ctx, iso_ms, now_ms, project_name};
 use super::session_files::{ClaudeSessionFile, read_session_files};
 use rusqlite::{Connection, OpenFlags};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -13,14 +13,14 @@ pub const BUSY_CUTOFF_MS: i64 = 60_000;
 const CACHE_TTL_MS: i64 = 5_000;
 const ROW_LIMIT: i64 = 24;
 
-#[derive(Serialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveSession {
     pub provider: String,
     pub id: String,
     pub project_name: String,
     pub cwd: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub status: String,
     pub status_source: String,
     pub updated_at: String,
@@ -241,12 +241,14 @@ pub fn build_opencode_live_sessions(
 }
 
 pub fn sort_live_sessions(mut sessions: Vec<LiveSession>) -> Vec<LiveSession> {
-    sessions.sort_by(|a, b| {
-        status_rank(&a.status)
-            .cmp(&status_rank(&b.status))
-            .then_with(|| b.updated_at.cmp(&a.updated_at))
-    });
+    sessions.sort_by(live_order);
     sessions
+}
+
+pub fn live_order(a: &LiveSession, b: &LiveSession) -> std::cmp::Ordering {
+    status_rank(&a.status)
+        .cmp(&status_rank(&b.status))
+        .then_with(|| b.updated_at.cmp(&a.updated_at))
 }
 
 fn open_read_only(path: &Path) -> Option<Connection> {

@@ -14,6 +14,7 @@ pub mod paths;
 pub mod pricing;
 pub mod push_usage;
 pub mod remote;
+pub mod remote_live;
 pub mod rollup_db;
 pub mod rollup_update;
 pub mod server;

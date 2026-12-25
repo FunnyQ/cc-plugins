@@ -225,9 +225,9 @@ Remote usage flows `GET /api/export` on the remote → `remote.rs` on the viewer
 
 ### Live sessions panel
 
-`GET /api/live` returns active sessions from all three providers: Claude from `~/.claude/sessions/*.json` (status `busy` / `idle` / `waiting`, stale-filtered at 10 minutes), Codex from the `threads` table in `~/.codex/state_5.sqlite`, and OpenCode from the `session_v2` table in `opencode.db` (both `active-inferred` / `recent`). The panel polls every 3 seconds and pauses while the tab is hidden.
+`GET /api/live` returns active sessions from all three providers: Claude from `~/.claude/sessions/*.json` (status `busy` / `idle` / `waiting`, stale-filtered at 10 minutes), Codex from the `threads` table in `~/.codex/state_5.sqlite`, and OpenCode from the `session_v2` table in `opencode.db` (both `active-inferred` / `recent`). The panel polls every 3 seconds and pauses while the tab is hidden. Remote rows come from `remote_live.rs`: `/api/live` on the token-protected `listen` socket answers this machine's sessions only, and the loopback `/api/live` merges the last answers it holds, starting the next polls in the background so a sleeping host never delays a response. Date a remote session from its `ageMs`, never its `updatedAt`, because the two clocks can disagree.
 
-Clicking a row calls `openInCockpit(session)`. The port comes from `/api/live`'s `cockpitPort`, read from `~/.local/share/q-lab/cockpit/daemon.json`, falling back to `5858`. Rows stay inert while `cockpitUp` is false. usage-dashboard renders no transcript — cockpit's Rust transcript routes and `modules/transcript.js` are the single source.
+Clicking a row calls `openInCockpit(session)`. The port comes from `/api/live`'s `cockpitPort`, read from `~/.local/share/q-lab/cockpit/daemon.json`, falling back to `5858`. Rows stay inert while `cockpitUp` is false, and for a session with a `host`. usage-dashboard renders no transcript — cockpit's Rust transcript routes and `modules/transcript.js` are the single source.
 
 ### Key design decisions
 

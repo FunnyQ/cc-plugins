@@ -319,6 +319,7 @@ export function createStore(deps) {
       const data = await request("/api/live", 8000);
       if (started !== run) return;
       store.liveSessions = data.sessions ?? [];
+      store.liveHosts = data.hosts ?? [];
       store.cockpitPort = data.cockpitPort || 5858;
       store.cockpitUp = data.cockpitUp !== false;
     } catch {
@@ -370,6 +371,7 @@ export function createStore(deps) {
       ? prefs.providerKey
       : "all",
     liveSessions: [],
+    liveHosts: [],
     cockpitUp: true,
     cockpitPort: 5858,
     nowTick: deps.now(),

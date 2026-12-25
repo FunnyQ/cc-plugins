@@ -248,8 +248,8 @@ Do not bind `:viewBox`: HTML lowercases the attribute and SVG ignores it.
 The clock ticks each second and moves the countdowns, the pace markers and the runway.
 The brand mark and the tab icon are a small pace chart, and the page title carries the reading.
 The refresh button shows how old the last read is.
-A quota's line pulses and marches while a local session of that provider is busy, or when any host used that provider this hour.
-Another machine's usage arrives with its sync, so its motion can lag by minutes.
+A quota's line pulses and marches while a session of that provider is busy on any host, or when any host used that provider this hour.
+A live row from another host names that host and does not open cockpit.
 A stale reading says so and shows its age.
 
 ## Motion

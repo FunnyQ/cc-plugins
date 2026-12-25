@@ -39,7 +39,9 @@ When a macOS viewer reports `cannot reach … No route to host` while `curl` fro
 
 Bind `listen.addr` only to a VPN or Tailscale interface address, because the bearer token travels over plain HTTP.
 
-Only token counts, hours, home-relative projects, model ids and session ids leave a machine. No prompt, title, rollout path or message text is exported. Export stays off until `listen` is set. The viewing machine pulls each remote on a dashboard load, at most once every 5 minutes.
+Only token counts, hours, home-relative projects, model ids, session ids and the status of running sessions leave a machine. No prompt, title, rollout path or message text is exported. Export stays off until `listen` is set. The viewing machine pulls each remote's usage on a dashboard load, at most once every 5 minutes.
+
+While the dashboard tab is visible, the viewing machine also asks each remote for its running sessions every 3 seconds. A remote that stays silent for 15 seconds shows as offline, and is then asked every 15 seconds. A remote on an older monitor shares usage but no running sessions. A remote row names its host and does not open cockpit.
 
 ## File layout
 

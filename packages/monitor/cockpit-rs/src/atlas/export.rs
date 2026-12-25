@@ -179,7 +179,7 @@ fn tokens_equal(given: &[u8], expected: &[u8]) -> bool {
         == 0
 }
 
-fn authorized(headers: &HeaderMap, config: &Config) -> bool {
+pub(super) fn authorized(headers: &HeaderMap, config: &Config) -> bool {
     let Some(listen) = config.listen.as_ref() else {
         return false;
     };

@@ -1,4 +1,5 @@
 use super::model::{Ctx, now_ms};
+use super::remote_live::{self, HostedSession, RemoteLive};
 use super::{export, host, live, measure, pricing, remote, rollup_db, stats};
 use crate::server::{json_error, json_response, static_files};
 use crate::{daemon_info, paths, process_alive};
@@ -167,6 +168,7 @@ struct App {
     boot_id: String,
     stats: StatsSlot,
     refresh_remotes: fn(&Ctx),
+    remote_live: RemoteLive,
 }
 
 impl App {
@@ -271,18 +273,28 @@ async fn handle_stats(
 
 async fn handle_live(app: &App) -> anyhow::Result<Response> {
     let ctx = app.ctx();
-    let (sessions, cockpit_port) = tokio::task::spawn_blocking(move || {
-        (live::live_sessions(&ctx), live::cockpit_daemon_port())
+    let remote_live = app.remote_live.clone();
+    let (sessions, hosts, due, cockpit_port) = tokio::task::spawn_blocking(move || {
+        let (mut sessions, hosts, due) = remote_live.read();
+        sessions.extend(
+            live::live_sessions(&ctx)
+                .into_iter()
+                .map(HostedSession::local),
+        );
+        sessions.sort_by(|a, b| live::live_order(&a.session, &b.session));
+        (sessions, hosts, due, live::cockpit_daemon_port())
     })
     .await?;
-    Ok(json_response(
-        StatusCode::OK,
-        json!({
-            "sessions": sessions,
-            "cockpitUp": cockpit_port.is_some(),
-            "cockpitPort": cockpit_port,
-        }),
-    ))
+    app.remote_live.poll(due);
+    let mut body = json!({
+        "sessions": sessions,
+        "cockpitUp": cockpit_port.is_some(),
+        "cockpitPort": cockpit_port,
+    });
+    if !hosts.is_empty() {
+        body["hosts"] = serde_json::to_value(hosts)?;
+    }
+    Ok(json_response(StatusCode::OK, body))
 }
 
 async fn handle_pricing_refresh(app: &App, req: Request) -> anyhow::Result<Response> {
@@ -324,7 +336,11 @@ async fn models_or_cached(
 }
 
 async fn export_only(State(app): State<Arc<App>>, req: Request) -> Response {
-    if req.uri().path() != export::EXPORT_PATH || req.method() != Method::GET {
+    let path = req.uri().path();
+    if path == remote_live::LIVE_PATH && req.method() == Method::GET {
+        return remote_live::handle(app.ctx(), req.headers()).await;
+    }
+    if path != export::EXPORT_PATH || req.method() != Method::GET {
         return json_error(StatusCode::NOT_FOUND, "not found");
     }
     export::handle(
@@ -421,6 +437,7 @@ async fn serve(port: u16, plugin_root: PathBuf, my_root: String, no_open: bool) 
         boot_id: uuid::Uuid::new_v4().simple().to_string(),
         stats: Mutex::new(HashMap::new()),
         refresh_remotes: remote::refresh,
+        remote_live: RemoteLive::default(),
     });
     if let Some(addr) = listen_addr(&host::load_config(), |line| eprintln!("{line}")) {
         tokio::spawn(serve_export_listener(addr, app.clone()));
@@ -714,6 +731,7 @@ mod tests {
             boot_id: "boot".into(),
             stats: Mutex::new(HashMap::new()),
             refresh_remotes: |_| {},
+            remote_live: RemoteLive::default(),
         }
     }
 

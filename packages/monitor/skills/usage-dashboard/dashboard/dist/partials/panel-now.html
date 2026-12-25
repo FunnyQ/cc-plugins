@@ -115,16 +115,16 @@
   </section>
 
   <aside class="c-live-feed" aria-label="Live sessions">
-    <h2>Live sessions <span v-roll="store.liveSessions.length"></span></h2>
+    <h2>Live sessions <span v-roll="now.live.length"></span></h2>
     <p class="blank" v-if="!now.live.length">
-      Nothing running. A session shows up here within 3 seconds of starting.
+      Nothing running. A session shows up here within seconds of starting.
     </p>
     <ul>
       <li v-for="row in now.live" :key="row.id">
         <button
-          :disabled="!store.cockpitUp"
+          :disabled="!row.opens"
           @click="store.openInCockpit(row.session)"
-          :title="store.cockpitUp ? 'Open in cockpit' : 'Cockpit is offline'"
+          :title="row.title"
         >
           <b><i :data-status="row.status"></i>{{ row.project }}</b
           ><span>{{ row.provider }}</span>
@@ -149,6 +149,7 @@
         </button>
       </li>
     </ul>
+    <p class="blank" v-for="note in now.hostNotes" :key="note">{{ note }}</p>
     <p class="blank" v-if="!store.cockpitUp">
       Cockpit is offline. Start it with <code>cockpit server</code> to open
       sessions.

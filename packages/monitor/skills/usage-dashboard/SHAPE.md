@@ -49,7 +49,7 @@ A window without a reset time shows usage without a forecast.
 Below, select spend, tokens, cache hit rate or savings to switch the chart.
 Changes compare the previous period. Cache hit changes use percentage points. Missing input leaves a gap.
 Hover a bar or use the arrow keys to read it.
-Live sessions show the last five minutes of status, recorded only while the page is open. Rows are inert when cockpit is down.
+Live sessions show the last five minutes of status, recorded only while the page is open. Rows are inert when cockpit is down or the session runs on another host. A host pick filters the rows.
 Today shows spend, tokens and sessions, and with All hosts the spend of each host used today.
 The month figures follow the calendar month.
 

@@ -98,6 +98,16 @@ function urgency(view, clock) {
   return view.crossMs > clock ? 2 : 1;
 }
 
+const HOST_NOTES = {
+  offline: " is offline.",
+  outdated: " needs a monitor update to share live sessions.",
+  refused: " refused this machine's token.",
+};
+
+function beatKey(session) {
+  return (session.host ?? "") + session.id;
+}
+
 function placeTag(on, head, right, floor) {
   if (on) return { x: head.x - 14, y: head.y - 14, anchor: "end" };
   const atEdge = head.x > right - 130;
@@ -170,6 +180,10 @@ function quotaView(entry, readTick, clock, sessions) {
 }
 
 export function NowPanel(store) {
+  const isPicked = ({ host }) =>
+    store.hostKey === "all" ||
+    !store.hosts?.length ||
+    (host ?? store.hosts.find((item) => item.local)?.id) === store.hostKey;
   let read = null;
   return {
     clock: store.nowTick,
@@ -648,18 +662,31 @@ export function NowPanel(store) {
     },
 
     get live() {
-      return store.liveSessions.map((session) => {
+      return store.liveSessions.filter(isPicked).map((session) => {
         const seen = Date.parse(session.updatedAt);
         return {
-          id: session.provider + session.id,
+          id: session.provider + beatKey(session),
           session,
+          opens: store.cockpitUp && !session.host,
+          title: session.host
+            ? "Running on " + session.hostName
+            : store.cockpitUp
+              ? "Open in cockpit"
+              : "Cockpit is offline",
           project: session.projectName || session.cwd,
-          provider: providerLabel(session.provider),
+          provider:
+            providerLabel(session.provider) +
+            (session.host ? " on " + session.hostName : ""),
           status: session.status,
           since: this.sinceLabel(session, seen),
-          spans: this.spans(session.id),
+          spans: this.spans(beatKey(session)),
         };
       });
+    },
+    get hostNotes() {
+      return (store.liveHosts ?? [])
+        .filter(({ status }) => HOST_NOTES[status])
+        .map(({ name, status }) => name + HOST_NOTES[status]);
     },
     sinceLabel(session, seen) {
       const span = this.clock - seen;
@@ -699,7 +726,9 @@ export function NowPanel(store) {
         read = store.stats;
         this.readAt = at;
       }
-      for (const { id, status, updatedAt } of store.liveSessions) {
+      for (const session of store.liveSessions) {
+        const { status, updatedAt } = session;
+        const id = beatKey(session);
         const list = this.beats[id] ?? [];
         if (list.at(-1)?.status === status) continue;
         const from = Math.min(
