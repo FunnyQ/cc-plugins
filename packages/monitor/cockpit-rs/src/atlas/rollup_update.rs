@@ -1,7 +1,4 @@
-use super::dedup::{
-    self, BilledTokens, DedupEntry, DedupMessage, DedupUsage, add_billed_tokens,
-    count_claude_tool_calls, dedup_key, hour_start_ms, usage_token_total,
-};
+use super::dedup::{self, BilledTokens, count_claude_tool_calls, dedup_key, hour_start_ms};
 use super::jsonl::{JsonlLinesOptions, read_jsonl_lines};
 use super::model::js_date_parse;
 use super::paths;
@@ -86,32 +83,24 @@ fn billable(entry: &Value) -> Option<(&str, BilledTokens)> {
     if str_field(Some(entry), "type") != Some("assistant") || !js_truthy(usage) {
         return None;
     }
-    let usage = DedupUsage {
-        input_tokens: usage.get("input_tokens").and_then(Value::as_i64),
-        output_tokens: usage.get("output_tokens").and_then(Value::as_i64),
-        cache_read_input_tokens: usage.get("cache_read_input_tokens").and_then(Value::as_i64),
-        cache_creation_input_tokens: usage
-            .get("cache_creation_input_tokens")
-            .and_then(Value::as_i64),
+    let count = |field: &str| usage.get(field).and_then(Value::as_i64).unwrap_or(0);
+    let tokens = BilledTokens {
+        input_tokens: count("input_tokens"),
+        output_tokens: count("output_tokens"),
+        cache_read: count("cache_read_input_tokens"),
+        cache_creation: count("cache_creation_input_tokens"),
     };
-    if model == "<synthetic>" || usage_token_total(&usage) == 0 {
-        return None;
-    }
-    let mut tokens = BilledTokens::default();
-    add_billed_tokens(&mut tokens, &usage);
-    Some((model, tokens))
+    let total =
+        tokens.input_tokens + tokens.output_tokens + tokens.cache_read + tokens.cache_creation;
+    (model != "<synthetic>" && total != 0).then_some((model, tokens))
 }
 
 fn request_key(entry: &Value, file: &str, seen_size: usize) -> String {
     let entry = Some(entry);
     dedup_key(
-        &DedupEntry {
-            request_id: str_field(entry, "requestId").map(str::to_string),
-            uuid: str_field(entry, "uuid").map(str::to_string),
-            message: Some(DedupMessage {
-                id: str_field(entry.and_then(|e| e.get("message")), "id").map(str::to_string),
-            }),
-        },
+        str_field(entry, "requestId"),
+        str_field(entry.and_then(|e| e.get("message")), "id"),
+        str_field(entry, "uuid"),
         file,
         seen_size,
     )

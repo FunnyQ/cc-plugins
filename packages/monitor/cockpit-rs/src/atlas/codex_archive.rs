@@ -459,9 +459,7 @@ pub(super) fn archive(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::atlas::codex::tests::{
-        create_threads, ctx, insert_thread, rollout, totals, write_lines,
-    };
+    use crate::atlas::codex::tests::{create_threads, insert_thread, rollout, totals, write_lines};
     use crate::atlas::codex::{CodexSource, load};
     use crate::atlas::model::InternalLedgerRow;
     use crate::paths::tests::TestEnv;
@@ -635,7 +633,7 @@ mod tests {
     }
 
     fn report() -> View {
-        view(load(&ctx()).unwrap())
+        view(load().unwrap())
     }
 
     fn cache_paths() -> Vec<String> {
@@ -867,7 +865,7 @@ mod tests {
             &env.dir.path().join(".codex/sessions/moved/t6.jsonl"),
             &rollout("t6", "/w/f", "gpt-y", "2026-09-27T10:00:00.000Z", &[]),
         );
-        let src = load(&ctx()).unwrap();
+        let src = load().unwrap();
         assert_eq!(src.ledger.len(), 1);
         assert_eq!(src.ledger[0].model, "codex:gpt-y");
         assert_eq!(src.ledger[0].project_path, "/w/f");

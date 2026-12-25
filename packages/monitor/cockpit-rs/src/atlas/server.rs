@@ -14,7 +14,7 @@ use std::future::Future;
 use std::net::SocketAddr;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode, Stdio};
+use std::process::{Command, ExitCode};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::OnceCell;
@@ -24,10 +24,8 @@ const DEFAULT_PORT: u16 = 5938;
 const LISTEN_RETRY: Duration = Duration::from_secs(30);
 
 fn parse_port(args: &[String]) -> u16 {
-    args.iter()
-        .position(|arg| arg == "--port")
-        .and_then(|index| args.get(index + 1))
-        .and_then(|value| crate::server::parse_port(value))
+    crate::cli::flag_value(args, "port")
+        .and_then(crate::server::parse_port)
         .unwrap_or(DEFAULT_PORT)
 }
 
@@ -44,14 +42,7 @@ fn open_browser(url: &str, no_open: bool) {
 }
 
 fn launch_opener(opener: &str, url: &str) {
-    let mut command = Command::new(opener);
-    command
-        .arg(url)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    process_alive::detach(&mut command);
-    if let Ok(child) = command.spawn() {
+    if let Ok(child) = process_alive::spawn_detached(Command::new(opener).arg(url)) {
         process_alive::reap_in_background(child);
     }
 }
@@ -183,13 +174,7 @@ impl App {
 async fn dispatch(State(app): State<Arc<App>>, req: Request) -> Response {
     let path = req.uri().path();
     if path == export::EXPORT_PATH && req.method() == Method::GET {
-        return export::handle(
-            app.ctx(),
-            req.headers(),
-            req.uri().query(),
-            measure::nudge_rollup,
-        )
-        .await;
+        return export::handle(req.headers(), req.uri().query(), measure::nudge_rollup).await;
     }
     let result = if path == "/api/stats" {
         handle_stats(&app, req.uri(), req.headers()).await
@@ -203,9 +188,8 @@ async fn dispatch(State(app): State<Arc<App>>, req: Request) -> Response {
     result.unwrap_or_else(|error| json_error(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()))
 }
 
-async fn current_fingerprint(ctx: &Arc<Ctx>) -> anyhow::Result<String> {
-    let ctx = ctx.clone();
-    Ok(tokio::task::spawn_blocking(move || stats::fingerprint(&ctx)).await?)
+async fn current_fingerprint() -> anyhow::Result<String> {
+    Ok(tokio::task::spawn_blocking(stats::fingerprint).await?)
 }
 
 fn requested_host(uri: &Uri) -> Option<String> {
@@ -222,7 +206,7 @@ async fn handle_stats(
 ) -> anyhow::Result<Response> {
     let ctx = Arc::new(app.ctx());
     (app.refresh_remotes)(&ctx);
-    let fingerprint = current_fingerprint(&ctx).await?;
+    let fingerprint = current_fingerprint().await?;
     let host = requested_host(uri);
     let etag = match &host {
         None => format!("W/\"{}-{fingerprint}\"", app.boot_id),
@@ -326,7 +310,7 @@ async fn models_or_cached(
     if !models.is_empty() {
         return Ok(models);
     }
-    let fingerprint = current_fingerprint(ctx).await?;
+    let fingerprint = current_fingerprint().await?;
     Ok(cached_stats(&app.stats, ALL_HOSTS, &fingerprint, || {
         stats::build(ctx, None)
     })
@@ -343,13 +327,7 @@ async fn export_only(State(app): State<Arc<App>>, req: Request) -> Response {
     if path != export::EXPORT_PATH || req.method() != Method::GET {
         return json_error(StatusCode::NOT_FOUND, "not found");
     }
-    export::handle(
-        app.ctx(),
-        req.headers(),
-        req.uri().query(),
-        measure::nudge_rollup,
-    )
-    .await
+    export::handle(req.headers(), req.uri().query(), measure::nudge_rollup).await
 }
 
 fn listen_addr(config: &host::Config, mut log: impl FnMut(String)) -> Option<SocketAddr> {
@@ -486,13 +464,8 @@ pub fn ensure_export_server() {
     };
     let port = info.map_or_else(|| DEFAULT_PORT.to_string(), |info| info.port.to_string());
     let mut command = Command::new(exe);
-    command
-        .args(["atlas", "serve", "--no-open", "--port", &port])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    process_alive::detach(&mut command);
-    if let Ok(child) = command.spawn() {
+    command.args(["atlas", "serve", "--no-open", "--port", &port]);
+    if let Ok(child) = process_alive::spawn_detached(&mut command) {
         process_alive::reap_in_background(child);
     }
 }
@@ -750,7 +723,7 @@ mod tests {
         let env = crate::paths::tests::TestEnv::new();
         let app = app(env.dir.path().to_path_buf());
         runtime().block_on(async {
-            let fingerprint = current_fingerprint(&Arc::new(app.ctx())).await.unwrap();
+            let fingerprint = current_fingerprint().await.unwrap();
             let etag = format!("W/\"boot-{fingerprint}\"");
             let mut request = HeaderMap::new();
             request.insert(header::IF_NONE_MATCH, HeaderValue::from_str(&etag).unwrap());
@@ -774,7 +747,7 @@ mod tests {
             REFRESHES.fetch_add(1, Ordering::SeqCst);
         };
         runtime().block_on(async {
-            let fingerprint = current_fingerprint(&Arc::new(app.ctx())).await.unwrap();
+            let fingerprint = current_fingerprint().await.unwrap();
             cached_stats(&app.stats, ALL_HOSTS, &fingerprint, || async {
                 Ok(json!({"hosts": [{"id": "h1"}, {"id": "h2"}, {"id": "unattributed:h1,h2"}]}))
             })
@@ -832,7 +805,7 @@ mod tests {
         let app = app(env.dir.path().to_path_buf());
         runtime().block_on(async {
             let ctx = Arc::new(app.ctx());
-            let fingerprint = current_fingerprint(&ctx).await.unwrap();
+            let fingerprint = current_fingerprint().await.unwrap();
             cached_stats(&app.stats, ALL_HOSTS, &fingerprint, || async {
                 Ok(json!({"byModel": [{"model": "claude:cached"}]}))
             })

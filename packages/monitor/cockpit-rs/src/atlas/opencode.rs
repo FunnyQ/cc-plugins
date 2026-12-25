@@ -1,12 +1,11 @@
 use super::dedup::walk_files;
 use super::model::{
-    Ctx, InternalLedgerRow, LedgerCostBasis, ModelUsage, Provider, ProviderUsage, add_hourly_usage,
-    add_model_usage, add_nested_model_usage, empty_model_usage, fmt_date, ledger_project_name,
+    InternalLedgerRow, LedgerCostBasis, ModelUsage, Provider, ProviderUsage, add_hourly_usage,
+    add_nested_model_usage, add_usage_by_model, fmt_date, ledger_project_name, local_day_hour,
     model_key, model_usage_total, project_name,
 };
 use super::paths;
 use indexmap::IndexMap;
-use jiff::{Timestamp, tz::TimeZone};
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -58,10 +57,7 @@ impl OpenCodeSource {
         daily.session_count += 1;
         daily.interaction_count += row.interactions;
         daily.tool_call_count += row.tool_calls;
-        if let Ok(ts) = Timestamp::from_millisecond(row.timestamp_ms) {
-            let local = ts.to_zoned(TimeZone::system());
-            let hour = local.hour() as usize;
-            let day = local.weekday().to_sunday_zero_offset() as usize;
+        if let Some((day, hour)) = local_day_hour(row.timestamp_ms) {
             self.week_hour_matrix[day][hour] += row.interactions;
             self.daily_hour_counts.entry(date).or_insert([0; 24])[hour] += row.interactions;
         }
@@ -281,12 +277,7 @@ impl Ingest {
             return;
         }
 
-        let ledger_usage = ledger
-            .row
-            .usage_by_model
-            .entry(key.clone())
-            .or_insert_with(empty_model_usage);
-        add_model_usage(ledger_usage, &usage);
+        add_usage_by_model(&mut ledger.row.usage_by_model, &key, &usage);
         ledger.row.tokens += token_total;
         ledger.row.cost_basis = LedgerCostBasis::Usage;
         ledger.row.model = if ledger.row.usage_by_model.len() == 1 {
@@ -297,13 +288,7 @@ impl Ingest {
         ledger.row.tool_calls += tool_calls;
 
         let totals = &mut self.usage;
-        add_model_usage(
-            totals
-                .model_usage
-                .entry(key.clone())
-                .or_insert_with(empty_model_usage),
-            &usage,
-        );
+        add_usage_by_model(&mut totals.model_usage, &key, &usage);
         add_hourly_usage(&mut totals.hourly_usage, timestamp_ms, &key, &usage);
         add_nested_model_usage(
             &mut totals.daily_model_usage,
@@ -398,16 +383,7 @@ fn read_db(
                 obj.insert("modelID".into(), model_id);
             }
         }
-        let tool_calls = obj
-            .get("content")
-            .and_then(Value::as_array)
-            .map(|parts| {
-                parts
-                    .iter()
-                    .filter(|p| p.get("type").and_then(Value::as_str) == Some("tool"))
-                    .count() as i64
-            })
-            .unwrap_or(0);
+        let tool_calls = count_open_code_tool_calls(obj.get("content"));
         let fallback = if updated != 0.0 { updated } else { created };
         ingest.message(
             &info,
@@ -424,7 +400,7 @@ fn read_json(path: &Path) -> Option<Value> {
     serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
 
-pub fn load(_ctx: &Ctx) -> anyhow::Result<OpenCodeSource> {
+pub fn load() -> anyhow::Result<OpenCodeSource> {
     let roots = open_code_storage_roots();
     let mut session_files = Vec::new();
     let mut message_files = Vec::new();
@@ -546,14 +522,8 @@ pub fn source_json(src: &OpenCodeSource) -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::atlas::model::empty_model_usage;
     use crate::paths::tests::TestEnv;
-
-    fn ctx() -> Ctx {
-        Ctx {
-            now_ms: 0,
-            plugin_root: PathBuf::new(),
-        }
-    }
 
     fn setup_db(env: &TestEnv, with_message: bool) -> PathBuf {
         let db = env.dir.path().join("oc/opencode.db");
@@ -665,7 +635,7 @@ mod tests {
             "COCKPIT_OPENCODE_DB",
             env.dir.path().join("none/opencode.db"),
         );
-        let src = load(&ctx()).unwrap();
+        let src = load().unwrap();
         assert_eq!(src.usage, ProviderUsage::default());
         assert!(src.ledger.is_empty());
         assert_eq!(
@@ -686,7 +656,7 @@ mod tests {
         legacy_message(&env);
         insert_session(&db, "ses_d", "/w", 1_700_000_000_000);
         insert_message(&db, "m1", "ses_d", 1_700_000_000_000, "user", json!({}));
-        let src = load(&ctx()).unwrap();
+        let src = load().unwrap();
         assert_eq!(src.open_code_message_file_count, 1);
         assert_eq!(src.open_code_message_row_count, 1);
         assert!(src.usage.model_usage.is_empty());
@@ -699,7 +669,7 @@ mod tests {
         let env = TestEnv::new();
         setup_db(&env, true);
         legacy_message(&env);
-        let src = load(&ctx()).unwrap();
+        let src = load().unwrap();
         assert_eq!(src.open_code_message_row_count, 0);
         assert_eq!(src.usage.model_usage["opencode:m"].input_tokens, 7);
         assert_eq!(src.ledger[0].id, "opencode:ses_l");
@@ -733,7 +703,7 @@ mod tests {
                 "content": [{"type": "tool"}, {"type": "text"}]
             }),
         );
-        let src = load(&ctx()).unwrap();
+        let src = load().unwrap();
         assert_eq!(src.open_code_session_row_count, 1);
         assert_eq!(src.usage.model_usage["opencode:flash"].input_tokens, 10);
         assert_eq!(src.total_tool_calls, 1);
@@ -751,7 +721,7 @@ mod tests {
         let db = setup_db(&env, false);
         legacy_message(&env);
         insert_session(&db, "ses_x", "/w", 1_700_000_000_000);
-        let src = load(&ctx()).unwrap();
+        let src = load().unwrap();
         assert_eq!(src.open_code_session_row_count, 1);
         assert_eq!(src.open_code_message_row_count, 0);
         assert_eq!(src.usage.model_usage["opencode:m"].input_tokens, 7);
@@ -770,7 +740,7 @@ mod tests {
             json!({"role": "assistant", "modelID": "m", "cost": 0, "time": {"created": 1_700_000_000},
                    "tokens": {"input": 0}, "parts": [{"type": "tool"}]}),
         );
-        let src = load(&ctx()).unwrap();
+        let src = load().unwrap();
         assert!(src.usage.model_usage.is_empty());
         assert_eq!(src.ledger.len(), 1);
         assert_eq!(src.ledger[0].interactions, 1);

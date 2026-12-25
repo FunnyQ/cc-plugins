@@ -159,13 +159,7 @@ pub fn daemon_root() -> Result<String, String> {
 
 pub fn spawn_detached_server(args: &[&str]) -> std::io::Result<std::process::Child> {
     let mut command = std::process::Command::new(std::env::current_exe()?);
-    command
-        .arg("server")
-        .args(args)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
-    crate::process_alive::detach(&mut command).spawn()
+    crate::process_alive::spawn_detached(command.arg("server").args(args))
 }
 
 pub fn new_token() -> String {

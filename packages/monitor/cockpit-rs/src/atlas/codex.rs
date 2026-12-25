@@ -3,17 +3,16 @@ use super::codex_archive::{ArchivedThread, capture, read_archive};
 use super::dedup::walk_files;
 use super::jsonl::read_jsonl_lines;
 use super::model::{
-    Ctx, FIVE_HOUR_MS, InternalLedgerRow, LedgerCostBasis, ModelUsage, Provider, ProviderUsage,
+    FIVE_HOUR_MS, InternalLedgerRow, LedgerCostBasis, ModelUsage, Provider, ProviderUsage,
     RATE_LIMITS_STALE_AFTER_MS, SEVEN_DAY_MS, UsageLimitWindow, UsageLimits, add_hourly_usage,
-    add_model_usage, add_nested_model_usage, build_usage_limit_window, coerce_number, display_path,
-    empty_model_usage, fmt_date, iso_ms, js_date_parse, ledger_project_name, model_key,
+    add_nested_model_usage, add_usage_by_model, build_usage_limit_window, coerce_number,
+    display_path, fmt_date, iso_ms, js_date_parse, ledger_project_name, local_day_hour, model_key,
     model_usage_total, now_ms,
 };
 use super::paths;
 use super::rollup_db::{open_rollup_db, open_sqlite_file};
 use crate::server::opencode::js_truthy;
 use indexmap::{IndexMap, IndexSet};
-use jiff::{Timestamp, tz::TimeZone};
 use rusqlite::{Connection, OpenFlags, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -432,16 +431,6 @@ fn or_nonzero(value: i64, fallback: impl FnOnce() -> i64) -> i64 {
     if value != 0 { value } else { fallback() }
 }
 
-fn local_day_hour(ms: i64) -> Option<(usize, usize)> {
-    let zoned = Timestamp::from_millisecond(ms)
-        .ok()?
-        .to_zoned(TimeZone::system());
-    Some((
-        zoned.weekday().to_sunday_zero_offset() as usize,
-        zoned.hour() as usize,
-    ))
-}
-
 pub(super) fn discover_files(rows: &[CodexThreadRow]) -> (IndexSet<String>, usize) {
     let mut walked = Vec::new();
     walk_files(&paths::codex_sessions_dir(), ".jsonl", &mut walked);
@@ -590,7 +579,7 @@ pub(super) fn load_threads(
     (rows, threads, walked_count)
 }
 
-pub fn load(_ctx: &Ctx) -> anyhow::Result<CodexSource> {
+pub fn load() -> anyhow::Result<CodexSource> {
     let mut db = open_rollup_db(&paths::rollup_db_path()).ok();
     let (rows, threads, walked_count) = load_threads(db.as_mut(), now_ms());
     Ok(source_from_threads(&[(&rows, &threads)], walked_count))
@@ -633,13 +622,7 @@ pub(super) fn source_from_threads(
             total_interactions += interaction_count;
             total_tool_calls += tool_call_count;
 
-            add_model_usage(
-                usage
-                    .model_usage
-                    .entry(key.clone())
-                    .or_insert_with(empty_model_usage),
-                &thread_usage,
-            );
+            add_usage_by_model(&mut usage.model_usage, &key, &thread_usage);
             match session.filter(|s| !s.token_events.is_empty()) {
                 Some(session) => {
                     let mut previous: Option<&CodexTokenUsage> = None;
@@ -738,13 +721,7 @@ pub(super) fn source_from_threads(
                 continue;
             }
             add_hourly_usage(&mut usage.hourly_usage, timestamp_ms, &key, &thread_usage);
-            add_model_usage(
-                usage
-                    .model_usage
-                    .entry(key.clone())
-                    .or_insert_with(empty_model_usage),
-                &thread_usage,
-            );
+            add_usage_by_model(&mut usage.model_usage, &key, &thread_usage);
             let date = fmt_date(timestamp_ms);
             add_nested_model_usage(&mut usage.daily_model_usage, &date, &key, &thread_usage);
             let cwd = row.cwd.as_deref().unwrap_or("");
@@ -1126,7 +1103,7 @@ fn env_url(name: &str, fallback: &str) -> String {
         .unwrap_or_else(|| fallback.to_owned())
 }
 
-pub async fn read_codex_usage_limits(_ctx: &Ctx) -> UsageLimits {
+pub async fn read_codex_usage_limits() -> UsageLimits {
     read_codex_usage_limits_from(
         &env_url("TOKEN_ATLAS_CODEX_USAGE_URL", CODEX_USAGE_URL),
         &env_url("TOKEN_ATLAS_CODEX_TOKEN_URL", CODEX_TOKEN_URL),
@@ -1654,13 +1631,6 @@ pub(super) mod tests {
         .unwrap();
     }
 
-    pub(in crate::atlas) fn ctx() -> Ctx {
-        Ctx {
-            now_ms: NOW,
-            plugin_root: PathBuf::new(),
-        }
-    }
-
     #[test]
     fn load_aggregates_rollouts_then_rolloutless_threads() {
         let env = TestEnv::new();
@@ -1726,7 +1696,7 @@ pub(super) mod tests {
         insert_thread(&db, ("empty", "", 1_790_700_000, 0, "", None, 0));
         drop(db);
 
-        let src = load(&ctx()).unwrap();
+        let src = load().unwrap();
         let ids: Vec<&str> = src.ledger.iter().map(|row| row.id.as_str()).collect();
         assert_eq!(
             ids,
@@ -1802,7 +1772,7 @@ pub(super) mod tests {
         assert_eq!(src.usage.model_usage["codex:unknown"].input_tokens, 700);
 
         assert!(paths::codex_cache_path().exists());
-        let again = load(&ctx()).unwrap();
+        let again = load().unwrap();
         assert_eq!(again.ledger, src.ledger);
 
         let json = source_json(&src, &codex_usage_base(None));
@@ -1896,7 +1866,7 @@ pub(super) mod tests {
         );
         drop(db);
 
-        let src = load(&ctx()).unwrap();
+        let src = load().unwrap();
         assert_eq!(src.ledger.len(), 1);
         assert_eq!(src.ledger[0].id, "codex:last");
         assert_eq!(src.ledger[0].model, "codex:gpt-last");
@@ -1914,7 +1884,7 @@ pub(super) mod tests {
         .unwrap();
         drop(db);
 
-        let src = load(&ctx()).unwrap();
+        let src = load().unwrap();
         let ids: Vec<&str> = src.ledger.iter().map(|row| row.id.as_str()).collect();
         assert_eq!(ids, ["codex:null"]);
     }
@@ -1922,7 +1892,7 @@ pub(super) mod tests {
     #[test]
     fn load_without_state_db_reads_walked_rollouts_only() {
         let _env = TestEnv::new();
-        let src = load(&ctx()).unwrap();
+        let src = load().unwrap();
         assert!(src.ledger.is_empty());
         assert_eq!((src.total_threads, src.codex_thread_row_count), (0, 0));
     }

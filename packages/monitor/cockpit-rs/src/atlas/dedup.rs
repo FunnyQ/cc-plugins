@@ -1,5 +1,4 @@
 use jiff::{Timestamp, tz::TimeZone};
-use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 pub fn walk_files(dir: &Path, ext: &str, out: &mut Vec<PathBuf>) {
@@ -21,57 +20,22 @@ pub fn walk_files(dir: &Path, ext: &str, out: &mut Vec<PathBuf>) {
     }
 }
 
-#[derive(Clone, Default, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DedupMessage {
-    pub id: Option<String>,
-}
-
-#[derive(Clone, Default, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DedupEntry {
-    pub request_id: Option<String>,
-    pub uuid: Option<String>,
-    pub message: Option<DedupMessage>,
-}
-
-#[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
-pub struct DedupUsage {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub input_tokens: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub output_tokens: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_read_input_tokens: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_creation_input_tokens: Option<i64>,
-}
-
 // Claude Code persists several snapshots per API request; input and cache fields never differ between them but output_tokens does in 16% of multi-snapshot requests.
 // requestId:messageId names the request, then uuid, then a per-file index so distinct unkeyed lines never collapse.
-pub fn dedup_key(entry: &DedupEntry, file: &str, seen_size: usize) -> String {
-    let message_id = entry
-        .message
-        .as_ref()
-        .and_then(|message| message.id.as_deref())
-        .filter(|id| !id.is_empty());
+pub fn dedup_key(
+    request_id: Option<&str>,
+    message_id: Option<&str>,
+    uuid: Option<&str>,
+    file: &str,
+    seen_size: usize,
+) -> String {
     match (
-        entry.request_id.as_deref().filter(|id| !id.is_empty()),
-        message_id,
+        request_id.filter(|id| !id.is_empty()),
+        message_id.filter(|id| !id.is_empty()),
     ) {
         (Some(request_id), Some(message_id)) => format!("{request_id}:{message_id}"),
-        _ => entry
-            .uuid
-            .clone()
-            .unwrap_or_else(|| format!("{file}:{seen_size}")),
+        _ => uuid.map_or_else(|| format!("{file}:{seen_size}"), str::to_owned),
     }
-}
-
-pub fn usage_token_total(usage: &DedupUsage) -> i64 {
-    usage.input_tokens.unwrap_or(0)
-        + usage.output_tokens.unwrap_or(0)
-        + usage.cache_read_input_tokens.unwrap_or(0)
-        + usage.cache_creation_input_tokens.unwrap_or(0)
 }
 
 pub fn count_claude_tool_calls(content: &serde_json::Value) -> i64 {
@@ -90,13 +54,6 @@ pub struct BilledTokens {
     pub output_tokens: i64,
     pub cache_read: i64,
     pub cache_creation: i64,
-}
-
-pub fn add_billed_tokens(target: &mut BilledTokens, usage: &DedupUsage) {
-    target.input_tokens += usage.input_tokens.unwrap_or(0);
-    target.output_tokens += usage.output_tokens.unwrap_or(0);
-    target.cache_read += usage.cache_read_input_tokens.unwrap_or(0);
-    target.cache_creation += usage.cache_creation_input_tokens.unwrap_or(0);
 }
 
 pub fn hour_start_ms(ts_ms: i64) -> i64 {
@@ -151,55 +108,12 @@ mod tests {
         assert_eq!(hour_start_ms(0), 0);
     }
 
-    fn entry(value: serde_json::Value) -> DedupEntry {
-        serde_json::from_value(value).unwrap()
-    }
-
     #[test]
     fn dedup_key_prefers_request_and_message_ids() {
-        assert_eq!(
-            dedup_key(
-                &entry(json!({"requestId": "r", "uuid": "u", "message": {"id": "m"}})),
-                "f",
-                3
-            ),
-            "r:m"
-        );
-        assert_eq!(
-            dedup_key(&entry(json!({"requestId": "r", "uuid": "u"})), "f", 3),
-            "u"
-        );
-        assert_eq!(
-            dedup_key(
-                &entry(json!({"requestId": "", "message": {"id": "m"}})),
-                "f",
-                3
-            ),
-            "f:3"
-        );
-        assert_eq!(dedup_key(&entry(json!({"uuid": ""})), "f", 0), "");
-    }
-
-    #[test]
-    fn token_totals_and_billing() {
-        let usage: DedupUsage = serde_json::from_value(json!({
-            "input_tokens": 1, "output_tokens": 2, "cache_read_input_tokens": 4
-        }))
-        .unwrap();
-        assert_eq!(usage_token_total(&usage), 7);
-        assert_eq!(usage_token_total(&DedupUsage::default()), 0);
-        let mut billed = BilledTokens::default();
-        add_billed_tokens(&mut billed, &usage);
-        add_billed_tokens(&mut billed, &usage);
-        assert_eq!(
-            billed,
-            BilledTokens {
-                input_tokens: 2,
-                output_tokens: 4,
-                cache_read: 8,
-                cache_creation: 0
-            }
-        );
+        assert_eq!(dedup_key(Some("r"), Some("m"), Some("u"), "f", 3), "r:m");
+        assert_eq!(dedup_key(Some("r"), None, Some("u"), "f", 3), "u");
+        assert_eq!(dedup_key(Some(""), Some("m"), None, "f", 3), "f:3");
+        assert_eq!(dedup_key(None, None, Some(""), "f", 0), "");
     }
 
     #[test]

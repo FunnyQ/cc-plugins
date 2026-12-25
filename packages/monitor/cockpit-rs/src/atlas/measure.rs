@@ -1,7 +1,7 @@
 use crate::server::opencode::js_truthy;
 use std::io::Read;
 use std::path::Path;
-use std::process::{Child, Command, ExitCode, Stdio};
+use std::process::{Child, Command, ExitCode};
 use std::time::Duration;
 use std::time::UNIX_EPOCH;
 
@@ -95,7 +95,11 @@ fn real_now_ms() -> i64 {
     jiff::Timestamp::now().as_millisecond()
 }
 
-fn build_rate_limits_record(payload: &[u8], now_ms: i64, account: Option<String>) -> Option<Value> {
+fn build_rate_limits_record(
+    payload: &[u8],
+    now_ms: i64,
+    account: impl FnOnce() -> Option<String>,
+) -> Option<Value> {
     let parsed: Value = serde_json::from_slice(payload).ok()?;
     let rate_limits = parsed.get("rate_limits")?;
     if !js_truthy(rate_limits) {
@@ -106,7 +110,7 @@ fn build_rate_limits_record(payload: &[u8], now_ms: i64, account: Option<String>
         "capturedAtEpochMs": now_ms,
         "rate_limits": rate_limits,
     });
-    if let Some(account) = account {
+    if let Some(account) = account() {
         record["account"] = account.into();
     }
     Some(record)
@@ -114,7 +118,7 @@ fn build_rate_limits_record(payload: &[u8], now_ms: i64, account: Option<String>
 
 fn cache_rate_limits(payload: &[u8]) {
     let Some(record) =
-        build_rate_limits_record(payload, real_now_ms(), super::claude::current_account())
+        build_rate_limits_record(payload, real_now_ms(), super::claude::current_account)
     else {
         return;
     };
@@ -141,15 +145,8 @@ fn nudge(marker: &Path, throttle_ms: i64, sub: &str) -> Option<Child> {
     std::fs::create_dir_all(paths::token_atlas_cache_dir()).ok()?;
     std::fs::write(marker, "").ok()?;
     let exe = std::env::current_exe().ok()?;
-    let mut command = Command::new(exe);
-    command
-        .args(["atlas", sub])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    crate::process_alive::detach(&mut command);
     // run_measure drops the child unreaped: it exits within ms, so init adopts and reaps it.
-    command.spawn().ok()
+    crate::process_alive::spawn_detached(Command::new(exe).args(["atlas", sub])).ok()
 }
 
 #[cfg(test)]
@@ -159,13 +156,13 @@ mod tests {
     const NOW: i64 = 1_779_667_200_000;
 
     fn record(payload: &str) -> Option<String> {
-        build_rate_limits_record(payload.as_bytes(), NOW, None).map(|v| v.to_string())
+        build_rate_limits_record(payload.as_bytes(), NOW, || None).map(|v| v.to_string())
     }
 
     #[test]
     fn a_known_account_is_stamped_on_the_record() {
         let payload = br#"{"rate_limits":{"five_hour":{"used_percentage":1}}}"#;
-        let record = build_rate_limits_record(payload, NOW, Some("a:o".into())).unwrap();
+        let record = build_rate_limits_record(payload, NOW, || Some("a:o".into())).unwrap();
         assert_eq!(record["account"], "a:o");
     }
 

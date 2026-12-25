@@ -1,3 +1,4 @@
+pub use crate::registry::Provider;
 use crate::server::opencode::js_truthy;
 use indexmap::IndexMap;
 use jiff::{Timestamp, tz::TimeZone};
@@ -59,24 +60,6 @@ pub struct ModelUsage {
 pub struct HourlyUsageBucket {
     pub timestamp_ms: i64,
     pub usage_by_model: IndexMap<String, ModelUsage>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Provider {
-    Claude,
-    Codex,
-    Opencode,
-}
-
-impl Provider {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Provider::Claude => "claude",
-            Provider::Codex => "codex",
-            Provider::Opencode => "opencode",
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -200,11 +183,18 @@ pub fn add_hourly_usage(
         timestamp_ms: hour_ms,
         usage_by_model: IndexMap::new(),
     });
-    let current = bucket
-        .usage_by_model
+    add_usage_by_model(&mut bucket.usage_by_model, model, usage);
+}
+
+pub fn add_usage_by_model(
+    by_model: &mut IndexMap<String, ModelUsage>,
+    model: &str,
+    usage: &ModelUsage,
+) {
+    let target = by_model
         .entry(model.to_owned())
         .or_insert_with(empty_model_usage);
-    add_model_usage(current, usage);
+    add_model_usage(target, usage);
 }
 
 pub fn add_nested_model_usage(
@@ -213,12 +203,7 @@ pub fn add_nested_model_usage(
     model: &str,
     usage: &ModelUsage,
 ) {
-    let target = outer
-        .entry(key.to_owned())
-        .or_default()
-        .entry(model.to_owned())
-        .or_insert_with(empty_model_usage);
-    add_model_usage(target, usage);
+    add_usage_by_model(outer.entry(key.to_owned()).or_default(), model, usage);
 }
 
 pub fn project_name(path: &str) -> String {
@@ -284,6 +269,16 @@ pub fn fmt_date(ms: i64) -> String {
         .date()
         .strftime("%Y-%m-%d")
         .to_string()
+}
+
+pub fn local_day_hour(ms: i64) -> Option<(usize, usize)> {
+    let zoned = Timestamp::from_millisecond(ms)
+        .ok()?
+        .to_zoned(TimeZone::system());
+    Some((
+        zoned.weekday().to_sunday_zero_offset() as usize,
+        zoned.hour() as usize,
+    ))
 }
 
 fn js_number(text: &str) -> Option<f64> {

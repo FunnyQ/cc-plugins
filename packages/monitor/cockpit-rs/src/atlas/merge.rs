@@ -3,7 +3,7 @@ use super::codex::{self, CodexSource, CodexThreadRow, Thread};
 use super::host;
 use super::model::{
     Ctx, InternalLedgerRow, LedgerCostBasis, ModelUsage, Provider, ProviderUsage, add_hourly_usage,
-    add_model_usage, add_nested_model_usage, empty_model_usage, fmt_date, model_key,
+    add_nested_model_usage, add_usage_by_model, empty_model_usage, fmt_date, model_key,
     model_usage_total,
 };
 use super::opencode::{self, OpenCodeProjectActivity, OpenCodeSource};
@@ -563,19 +563,7 @@ fn load_remote(id: &str) -> anyhow::Result<Remote> {
             "SELECT hour_ms, project, model, input_tokens, output_tokens, cache_read,
                     cache_creation, reasoning, message_count FROM legacy",
         )?
-        .query_map([], |row| {
-            Ok(HourlyRow {
-                hour_ms: row.get(0)?,
-                project: row.get(1)?,
-                model: row.get(2)?,
-                input_tokens: row.get(3)?,
-                output_tokens: row.get(4)?,
-                cache_read: row.get(5)?,
-                cache_creation: row.get(6)?,
-                reasoning: row.get(7)?,
-                message_count: row.get(8)?,
-            })
-        })?
+        .query_map([], HourlyRow::from_row)?
         .collect::<rusqlite::Result<_>>()?;
     let mut codex = CodexThreads {
         rows: Vec::new(),
@@ -602,13 +590,7 @@ fn load_remote(id: &str) -> anyhow::Result<Remote> {
     while let Some(row) = rows.next()? {
         let (hour_ms, model): (i64, String) = (row.get(0)?, row.get(1)?);
         let usage = remote_tokens(row, 2)?;
-        add_model_usage(
-            opencode
-                .model_usage
-                .entry(model.clone())
-                .or_insert_with(empty_model_usage),
-            &usage,
-        );
+        add_usage_by_model(&mut opencode.model_usage, &model, &usage);
         add_hourly_usage(&mut opencode.hourly_usage, hour_ms, &model, &usage);
         add_nested_model_usage(
             &mut opencode.daily_model_usage,
@@ -795,7 +777,7 @@ pub(crate) fn merge_hosts(ctx: &Ctx, local_id: &str) -> anyhow::Result<Merged> {
         })
         .collect();
 
-    let mut local_opencode = opencode::load(ctx)?;
+    let mut local_opencode = opencode::load()?;
     rekey_opencode_activity(&mut local_opencode, &home);
     let mut local_opencode_usage = std::mem::take(&mut local_opencode.usage);
     rekey_usage(&mut local_opencode_usage, &home);
@@ -876,13 +858,7 @@ pub(crate) fn empty_codex() -> CodexSource {
 
 pub(crate) fn add_usage(target: &mut ProviderUsage, source: &ProviderUsage) {
     for (model, usage) in &source.model_usage {
-        add_model_usage(
-            target
-                .model_usage
-                .entry(model.clone())
-                .or_insert_with(empty_model_usage),
-            usage,
-        );
+        add_usage_by_model(&mut target.model_usage, model, usage);
     }
     for (date, by_model) in &source.daily_model_usage {
         for (model, usage) in by_model {

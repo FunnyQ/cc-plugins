@@ -43,6 +43,14 @@ pub fn detach(command: &mut std::process::Command) -> &mut std::process::Command
     }
 }
 
+pub fn spawn_detached(command: &mut std::process::Command) -> std::io::Result<std::process::Child> {
+    command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    detach(command).spawn()
+}
+
 // A long-lived parent must wait() its child: a zombie still answers kill(pid, 0), so it would read as alive.
 pub fn reap_in_background(mut child: std::process::Child) {
     let _ = std::thread::Builder::new()

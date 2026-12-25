@@ -3,7 +3,7 @@
 
 use super::dedup::BilledTokens;
 use anyhow::{Context, anyhow};
-use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -59,6 +59,24 @@ pub struct HourlyRow {
     pub cache_creation: i64,
     pub reasoning: i64,
     pub message_count: i64,
+}
+
+impl HourlyRow {
+    /// Reads `hour_ms, project, model, input_tokens, output_tokens, cache_read, cache_creation,
+    /// reasoning, message_count`, in that order.
+    pub(crate) fn from_row(row: &Row) -> rusqlite::Result<HourlyRow> {
+        Ok(HourlyRow {
+            hour_ms: row.get(0)?,
+            project: row.get(1)?,
+            model: row.get(2)?,
+            input_tokens: row.get(3)?,
+            output_tokens: row.get(4)?,
+            cache_read: row.get(5)?,
+            cache_creation: row.get(6)?,
+            reasoning: row.get(7)?,
+            message_count: row.get(8)?,
+        })
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -542,20 +560,7 @@ pub(crate) fn all_hourly_rows(conn: &Connection) -> rusqlite::Result<Vec<HourlyR
               cache_read, cache_creation, reasoning, message_count
        FROM usage_hourly",
     )?;
-    stmt.query_map([], |row| {
-        Ok(HourlyRow {
-            hour_ms: row.get(0)?,
-            project: row.get(1)?,
-            model: row.get(2)?,
-            input_tokens: row.get(3)?,
-            output_tokens: row.get(4)?,
-            cache_read: row.get(5)?,
-            cache_creation: row.get(6)?,
-            reasoning: row.get(7)?,
-            message_count: row.get(8)?,
-        })
-    })?
-    .collect()
+    stmt.query_map([], HourlyRow::from_row)?.collect()
 }
 
 // Raises the replay flag in the caller's transaction, so a run that dies mid-replay leaves the
@@ -697,19 +702,7 @@ pub(crate) fn legacy_residual(conn: &Connection) -> rusqlite::Result<Vec<HourlyR
                + message_count > 0
          ORDER BY hour_ms, project, model",
     )?
-    .query_map([], |row| {
-        Ok(HourlyRow {
-            hour_ms: row.get(0)?,
-            project: row.get(1)?,
-            model: row.get(2)?,
-            input_tokens: row.get(3)?,
-            output_tokens: row.get(4)?,
-            cache_read: row.get(5)?,
-            cache_creation: row.get(6)?,
-            reasoning: row.get(7)?,
-            message_count: row.get(8)?,
-        })
-    })?
+    .query_map([], HourlyRow::from_row)?
     .collect()
 }
 

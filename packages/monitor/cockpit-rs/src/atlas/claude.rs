@@ -1,13 +1,14 @@
 use super::model::{
     Ctx, FIVE_HOUR_MS, InternalLedgerRow, LedgerCostBasis, ModelUsage, Provider, ProviderUsage,
-    RATE_LIMITS_STALE_AFTER_MS, SEVEN_DAY_MS, UsageLimits, add_hourly_usage, add_model_usage,
-    add_nested_model_usage, build_usage_limit_window, display_path, empty_model_usage, fmt_date,
-    model_key, model_usage_total, now_ms, project_name,
+    RATE_LIMITS_STALE_AFTER_MS, SEVEN_DAY_MS, UsageLimits, add_hourly_usage,
+    add_nested_model_usage, add_usage_by_model, build_usage_limit_window, display_path,
+    empty_model_usage, fmt_date, local_day_hour, model_key, model_usage_total, now_ms,
+    project_name,
 };
 use super::{dedup, host, jsonl, paths, rollup_db, rollup_update};
 use crate::server::opencode::js_truthy;
 use indexmap::IndexMap;
-use jiff::{Timestamp, tz::TimeZone};
+use jiff::Timestamp;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -162,15 +163,11 @@ fn parse_history(now: i64) -> History {
 
 pub(crate) fn history_from(prompts: &[Prompt], now: i64) -> History {
     let mut history = History::default();
-    let tz = TimeZone::system();
     for prompt in prompts {
         let ts = prompt.ts_ms;
         if ts != 0
-            && let Ok(stamp) = Timestamp::from_millisecond(ts)
+            && let Some((weekday, hour)) = local_day_hour(ts)
         {
-            let local = stamp.to_zoned(tz.clone());
-            let weekday = local.weekday().to_sunday_zero_offset() as usize;
-            let hour = local.hour() as usize;
             history.week_hour_matrix[weekday][hour] += 1;
             let date = fmt_date(ts);
             let daily = history.daily_history.entry(date.clone()).or_default();
@@ -227,12 +224,7 @@ pub(crate) fn aggregate_hourly_rows<'a>(
             reasoning_output_tokens: Some(r.reasoning),
             ..Default::default()
         };
-        add_model_usage(
-            out.model_usage
-                .entry(r.model.clone())
-                .or_insert_with(empty_model_usage),
-            &usage,
-        );
+        add_usage_by_model(&mut out.model_usage, &r.model, &usage);
         if !r.project.is_empty() {
             add_nested_model_usage(&mut out.project_model_usage, &r.project, &r.model, &usage);
             *out.project_tokens.entry(r.project.clone()).or_insert(0) += model_usage_total(&usage);
@@ -371,13 +363,7 @@ pub fn load(ctx: &Ctx) -> anyhow::Result<ClaudeSource> {
 
 fn newer_rollup_schema(path: &Path) -> Option<NewerRollupSchema> {
     let db = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
-    let stored: String = db
-        .query_row(
-            "SELECT value FROM meta WHERE key = 'schema_version'",
-            [],
-            |row| row.get(0),
-        )
-        .ok()?;
+    let stored = rollup_db::get_meta(&db, "schema_version").ok()??;
     let database = stored.parse::<i64>().ok()?;
     (database > rollup_db::SCHEMA_VERSION).then_some(NewerRollupSchema {
         database,
@@ -404,7 +390,7 @@ pub(super) fn exportable_rate_limits() -> Option<Value> {
     Some(record)
 }
 
-pub fn read_usage_limits(_ctx: &Ctx) -> UsageLimits {
+pub fn read_usage_limits() -> UsageLimits {
     let now = now_ms();
     let (local, local_ms) = read_local_usage_limits(now);
     let Some(account) = current_account() else {
@@ -494,7 +480,7 @@ fn usage_limits_from_record(data: &Value, path: &Path, now: i64) -> (UsageLimits
     (limits, captured_at_ms)
 }
 
-pub fn source_json(ctx: &Ctx, src: &ClaudeSource) -> serde_json::Value {
+pub fn source_json(src: &ClaudeSource) -> serde_json::Value {
     json!({
         "usage": {
             "modelUsage": src.usage.model_usage,
@@ -507,7 +493,7 @@ pub fn source_json(ctx: &Ctx, src: &ClaudeSource) -> serde_json::Value {
         "transcriptFileCount": src.transcript_file_count,
         "statsCache": src.stats_cache,
         "history": src.history,
-        "usageLimits": read_usage_limits(ctx),
+        "usageLimits": read_usage_limits(),
     })
 }
 
@@ -694,26 +680,23 @@ mod tests {
         env.set("TOKEN_ATLAS_NOW_MS", NOW.to_string());
         let file = env.dir.path().join(".cache/token-atlas/rate-limits.json");
 
-        let missing = read_usage_limits(&ctx());
+        let missing = read_usage_limits();
         assert_eq!(missing.error.as_deref(), Some("missing"));
         assert_eq!(missing.path, "~/.cache/token-atlas/rate-limits.json");
         assert!(missing.stale);
 
         write(&file, "{nope");
-        let bad = read_usage_limits(&ctx());
+        let bad = read_usage_limits();
         assert!(bad.error.is_some_and(|e| e != "missing"));
 
         write(&file, "null");
-        assert_eq!(
-            read_usage_limits(&ctx()).error.as_deref(),
-            Some("unreadable")
-        );
+        assert_eq!(read_usage_limits().error.as_deref(), Some("unreadable"));
 
         write(
             &file,
             &format!(r#"{{"capturedAt":"x","capturedAtEpochMs":{}}}"#, NOW - 1000),
         );
-        let no_limits = read_usage_limits(&ctx());
+        let no_limits = read_usage_limits();
         assert_eq!(no_limits.error.as_deref(), Some("missing-rate-limits"));
         assert_eq!(no_limits.captured_at.as_deref(), Some("x"));
         assert!(!no_limits.stale);
@@ -726,7 +709,7 @@ mod tests {
                 NOW / 1000 + 3600
             ),
         );
-        let stale = read_usage_limits(&ctx());
+        let stale = read_usage_limits();
         assert!(stale.stale);
         assert_eq!(stale.error, None);
         let five = stale.five_hour.clone().unwrap();
@@ -740,9 +723,9 @@ mod tests {
             &file,
             &format!(r#"{{"capturedAtEpochMs":{}}}"#, NOW - 300_000),
         );
-        assert!(!read_usage_limits(&ctx()).stale);
+        assert!(!read_usage_limits().stale);
         write(&file, "{}");
-        assert!(read_usage_limits(&ctx()).stale);
+        assert!(read_usage_limits().stale);
     }
 
     fn limits_record(account: &str, captured_ms: i64, used: i64) -> String {
@@ -770,7 +753,7 @@ mod tests {
         let env = TestEnv::new();
         env.set("TOKEN_ATLAS_NOW_MS", NOW.to_string());
         let used = || {
-            read_usage_limits(&ctx())
+            read_usage_limits()
                 .five_hour
                 .and_then(|window| window.used_percent)
         };
@@ -788,7 +771,7 @@ mod tests {
             &limits_record("a:o", NOW - 2000, 20),
         );
         assert_eq!(used(), Some(30.0), "imported is newer");
-        assert!(!read_usage_limits(&ctx()).stale);
+        assert!(!read_usage_limits().stale);
 
         import_limits(Y, &limits_record("a:other", NOW - 10, 90));
         assert_eq!(used(), Some(30.0), "another organization");
@@ -829,7 +812,7 @@ mod tests {
         assert_eq!(src.transcript_file_count, 2);
         assert!(src.usage.model_usage.is_empty());
         assert!(src.ledger.is_empty());
-        let json = source_json(&ctx(), &src);
+        let json = source_json(&src);
         assert_eq!(json["statsCache"], json!({"version": 2, "extra": 1}));
         assert_eq!(json["transcriptFileCount"], json!(2));
         assert_eq!(json["usageLimits"]["error"], json!("missing"));

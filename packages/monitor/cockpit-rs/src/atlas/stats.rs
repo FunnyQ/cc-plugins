@@ -23,8 +23,6 @@ use std::time::{Duration, SystemTime};
 
 const USAGE: &str = "usage: cockpit atlas stats [--source claude|codex|opencode|pricing]";
 
-type ProjectModelUsage = IndexMap<String, IndexMap<String, ModelUsage>>;
-
 fn budget_config_path() -> PathBuf {
     paths::home().join(".config/cc-dashboard/budget.json")
 }
@@ -32,7 +30,7 @@ fn budget_config_path() -> PathBuf {
 pub async fn build(ctx: &Ctx, host: Option<&str>) -> anyhow::Result<Value> {
     let (pricing_load, codex_usage_limits) = tokio::join!(
         pricing::load_pricing_with_meta(ctx),
-        codex::read_codex_usage_limits(ctx)
+        codex::read_codex_usage_limits()
     );
     let pricing_load = pricing_load?;
     let ctx = ctx.clone();
@@ -79,9 +77,9 @@ fn load_sources(ctx: &Ctx) -> anyhow::Result<Loaded> {
     let claude = claude::load(ctx)?;
     let sessions = read_session_files();
     let budget = load_budget_config();
-    let usage_limits = claude::read_usage_limits(ctx);
-    let codex = codex::load(ctx)?;
-    let opencode = opencode::load(ctx)?;
+    let usage_limits = claude::read_usage_limits();
+    let codex = codex::load()?;
+    let opencode = opencode::load()?;
     Ok(loaded(
         claude,
         codex,
@@ -297,7 +295,7 @@ fn build_merged(
         opencode,
         read_session_files(),
         load_budget_config(),
-        claude::read_usage_limits(ctx),
+        claude::read_usage_limits(),
     );
     loaded.projects_from_usage = true;
     loaded.ledger_hosts = Some(holders);
@@ -764,13 +762,6 @@ fn serialize_hourly_usage(
     rows
 }
 
-#[derive(Debug, Default)]
-struct ProjectCosts {
-    project_cost: IndexMap<String, f64>,
-    claude_project_cost: IndexMap<String, f64>,
-    codex_project_cost: IndexMap<String, f64>,
-}
-
 fn merged_daily_activity(selected: &[&HostUsage], now_ms: i64) -> Vec<StatsCacheDailyActivity> {
     let mut groups: BTreeMap<usize, BTreeMap<String, DayActivity>> = BTreeMap::new();
     let mut members: BTreeMap<usize, Vec<&HostUsage>> = BTreeMap::new();
@@ -818,30 +809,6 @@ fn merged_daily_activity(selected: &[&HostUsage], now_ms: i64) -> Vec<StatsCache
         total.tool_call_count += day.tool_call_count;
     }
     totals.into_values().collect()
-}
-
-fn aggregate_project_costs(
-    claude_usage: &ProjectModelUsage,
-    codex_usage: &ProjectModelUsage,
-    claude_cost: impl Fn(&str, &ModelUsage) -> f64,
-    codex_cost: impl Fn(&str, &ModelUsage) -> f64,
-) -> ProjectCosts {
-    let mut costs = ProjectCosts::default();
-    for (path, by_model) in claude_usage {
-        let cost = by_model
-            .iter()
-            .fold(0.0, |sum, (model, usage)| sum + claude_cost(model, usage));
-        costs.claude_project_cost.insert(path.clone(), cost);
-        costs.project_cost.insert(path.clone(), cost);
-    }
-    for (path, by_model) in codex_usage {
-        let cost = by_model
-            .iter()
-            .fold(0.0, |sum, (model, usage)| sum + codex_cost(model, usage));
-        costs.codex_project_cost.insert(path.clone(), cost);
-        *costs.project_cost.entry(path.clone()).or_insert(0.0) += cost;
-    }
-    costs
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1093,21 +1060,14 @@ fn build_projects(loaded: &Loaded, table: &PricingTable) -> Vec<ProjectRow> {
     let claude = &loaded.claude;
     let codex = &loaded.codex;
     let opencode = &loaded.opencode;
-    let costs = aggregate_project_costs(
-        &claude.usage.project_model_usage,
-        &codex.usage.project_model_usage,
-        |model, usage| usage_cost(usage, model, table),
-        |model, usage| usage_cost(usage, raw_model_from_key(model), table),
-    );
-    let mut project_cost = costs.project_cost;
-    let mut open_code_project_cost: IndexMap<String, f64> = IndexMap::new();
-    for (path, by_model) in &opencode.usage.project_model_usage {
-        let cost = by_model.iter().fold(0.0, |sum, (model, usage)| {
-            sum + usage_cost(usage, raw_model_from_key(model), table)
-        });
-        open_code_project_cost.insert(path.clone(), cost);
-        *project_cost.entry(path.clone()).or_insert(0.0) += cost;
-    }
+    // Claude keys carry no provider prefix, so raw_model_from_key leaves them as they are.
+    let cost_of = |usage: &ProviderUsage, path: &str| {
+        usage.project_model_usage.get(path).map_or(0.0, |by_model| {
+            by_model.iter().fold(0.0, |sum, (model, usage)| {
+                sum + usage_cost(usage, raw_model_from_key(model), table)
+            })
+        })
+    };
 
     let mut project_paths: IndexSet<&str> = IndexSet::new();
     project_paths.extend(claude.history.by_project.keys().map(String::as_str));
@@ -1165,9 +1125,9 @@ fn build_projects(loaded: &Loaded, table: &PricingTable) -> Vec<ProjectRow> {
                 .get(path)
                 .copied()
                 .unwrap_or(0);
-            let claude_cost = costs.claude_project_cost.get(path).copied().unwrap_or(0.0);
-            let codex_cost = costs.codex_project_cost.get(path).copied().unwrap_or(0.0);
-            let open_code_cost = open_code_project_cost.get(path).copied().unwrap_or(0.0);
+            let claude_cost = cost_of(&claude.usage, path);
+            let codex_cost = cost_of(&codex.usage, path);
+            let open_code_cost = cost_of(&opencode.usage, path);
             let providers = Providers {
                 claude: ProviderProject {
                     messages: claude_activity.map_or(0, |a| a.message_count),
@@ -1211,7 +1171,7 @@ fn build_projects(loaded: &Loaded, table: &PricingTable) -> Vec<ProjectRow> {
                 claude_cost_usd: claude_cost,
                 codex_cost_usd: codex_cost,
                 open_code_cost_usd: open_code_cost,
-                cost_usd: project_cost.get(path).copied().unwrap_or(0.0),
+                cost_usd: claude_cost + codex_cost + open_code_cost,
                 providers,
                 models,
                 first_seen: first_seen.map(fmt_date).unwrap_or_default(),
@@ -1467,7 +1427,7 @@ fn assemble(loaded: Loaded, pricing_load: &PricingLoad, codex_usage_limits: Usag
     })
 }
 
-pub fn fingerprint(_ctx: &Ctx) -> String {
+pub fn fingerprint() -> String {
     let mut count = 0usize;
     let mut newest = 0f64;
     let mut note = |path: &Path| {
@@ -1511,24 +1471,22 @@ pub fn fingerprint(_ctx: &Ctx) -> String {
     format!("{count}:{newest}")
 }
 
-pub fn host_ids_in(stats: &Value) -> Vec<String> {
+fn column(stats: &Value, rows: &str, field: &str) -> Vec<String> {
     stats
-        .get("hosts")
+        .get(rows)
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter_map(|row| row.get("id").and_then(Value::as_str).map(str::to_owned))
+        .filter_map(|row| row.get(field).and_then(Value::as_str).map(str::to_owned))
         .collect()
 }
 
+pub fn host_ids_in(stats: &Value) -> Vec<String> {
+    column(stats, "hosts", "id")
+}
+
 pub fn models_in(stats: &Value) -> Vec<String> {
-    stats
-        .get("byModel")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|row| row.get("model").and_then(Value::as_str).map(str::to_owned))
-        .collect()
+    column(stats, "byModel", "model")
 }
 
 #[derive(Clone, Copy)]
@@ -1556,12 +1514,11 @@ fn parse_args(args: &[String]) -> Option<Option<Source>> {
 async fn produce(ctx: &Ctx, source: Option<Source>) -> anyhow::Result<serde_json::Value> {
     Ok(match source {
         None => build(ctx, None).await?,
-        Some(Source::Claude) => claude::source_json(ctx, &claude::load(ctx)?),
-        Some(Source::Codex) => codex::source_json(
-            &codex::load(ctx)?,
-            &codex::read_codex_usage_limits(ctx).await,
-        ),
-        Some(Source::Opencode) => opencode::source_json(&opencode::load(ctx)?),
+        Some(Source::Claude) => claude::source_json(&claude::load(ctx)?),
+        Some(Source::Codex) => {
+            codex::source_json(&codex::load()?, &codex::read_codex_usage_limits().await)
+        }
+        Some(Source::Opencode) => opencode::source_json(&opencode::load()?),
         Some(Source::Pricing) => pricing::source_json(&pricing::load_pricing_with_meta(ctx).await?),
     })
 }
@@ -1606,17 +1563,16 @@ mod tests {
     #[test]
     fn fingerprint_notes_the_hosts_state_file_and_the_atlas_config() {
         let env = TestEnv::new();
-        let ctx = Ctx::without_plugin_root();
-        let empty = fingerprint(&ctx);
+        let empty = fingerprint();
         let state = paths::hosts_dir().join("state.json");
         write(&state, "{}");
         set_mtime(&state, 4_000_000_000);
-        let pulled = fingerprint(&ctx);
+        let pulled = fingerprint();
         assert_ne!(pulled, empty);
         write(&state, "{\"x\":{}}");
         set_mtime(&state, 4_000_000_100);
         assert_ne!(
-            fingerprint(&ctx),
+            fingerprint(),
             pulled,
             "a rewritten state.json is a new fingerprint"
         );
@@ -1627,7 +1583,7 @@ mod tests {
             config.parent().unwrap(),
             env.dir.path().join("config/q-lab/token-atlas")
         );
-        assert_ne!(fingerprint(&ctx), pulled);
+        assert_ne!(fingerprint(), pulled);
     }
 
     fn args(list: &[&str]) -> Vec<String> {
@@ -1830,11 +1786,6 @@ mod tests {
         }
     }
 
-    fn by_path(path: &str, models: &[&str]) -> ProjectModelUsage {
-        let inner = models.iter().map(|m| (m.to_string(), usage(0))).collect();
-        IndexMap::from([(path.to_string(), inner)])
-    }
-
     #[test]
     fn illegal_source_is_rejected_before_any_module() {
         assert!(matches!(parse_args(&args(&[])), Some(None)));
@@ -1846,34 +1797,6 @@ mod tests {
             assert!(parse_args(&args(bad)).is_none(), "{bad:?}");
             assert_eq!(run_cli(&args(bad)), ExitCode::from(2));
         }
-    }
-
-    #[test]
-    fn project_costs_sum_per_model_per_provider() {
-        let claude_cost = |_: &str, _: &ModelUsage| 1.0;
-        let codex_cost = |_: &str, _: &ModelUsage| 10.0;
-        let costs = aggregate_project_costs(
-            &by_path("/p1", &["m1", "m2"]),
-            &by_path("/p1", &["o3"]),
-            claude_cost,
-            codex_cost,
-        );
-        assert_eq!(costs.claude_project_cost["/p1"], 2.0);
-        assert_eq!(costs.codex_project_cost["/p1"], 10.0);
-        assert_eq!(costs.project_cost["/p1"], 12.0);
-
-        let costs = aggregate_project_costs(
-            &by_path("/only-claude", &["m"]),
-            &by_path("/only-codex", &["o3"]),
-            claude_cost,
-            codex_cost,
-        );
-        assert_eq!(costs.project_cost["/only-claude"], 1.0);
-        assert_eq!(costs.project_cost["/only-codex"], 10.0);
-
-        let empty = IndexMap::new();
-        let costs = aggregate_project_costs(&empty, &empty, claude_cost, codex_cost);
-        assert!(costs.project_cost.is_empty());
     }
 
     #[test]
@@ -2325,19 +2248,15 @@ mod tests {
     fn fingerprint_moves_exactly_with_watched_files() {
         let env = TestEnv::new();
         env.set("COCKPIT_OPENCODE_DB", env.dir.path().join("oc/opencode.db"));
-        let ctx = Ctx {
-            now_ms: 0,
-            plugin_root: PathBuf::new(),
-        };
         let budget = budget_config_path();
         let rate_limits = paths::rate_limits_cache();
         write(&budget, "{}");
         write(&rate_limits, "{}");
         set_mtime(&budget, 1_000);
         set_mtime(&rate_limits, 1_000);
-        let base = fingerprint(&ctx);
+        let base = fingerprint();
         assert_eq!(base, "2:1000000");
-        assert_eq!(fingerprint(&ctx), base);
+        assert_eq!(fingerprint(), base);
 
         write(&paths::projects_dir().join("p/notes.txt"), "x");
         write(
@@ -2345,26 +2264,26 @@ mod tests {
             "{}",
         );
         write(&paths::opencode_storage_dir().join("session/x.txt"), "x");
-        assert_eq!(fingerprint(&ctx), base, "unrelated files must not move it");
+        assert_eq!(fingerprint(), base, "unrelated files must not move it");
 
         set_mtime(&budget, 2_000);
-        let touched = fingerprint(&ctx);
+        let touched = fingerprint();
         assert_ne!(touched, base);
 
         let transcript = paths::projects_dir().join("p/s.jsonl");
         write(&transcript, "{}\n");
         set_mtime(&transcript, 1_500);
-        let added = fingerprint(&ctx);
+        let added = fingerprint();
         assert_ne!(added, touched);
 
         std::fs::remove_file(&rate_limits).unwrap();
-        let deleted = fingerprint(&ctx);
+        let deleted = fingerprint();
         assert_ne!(deleted, added);
 
         let session = paths::opencode_storage_dir().join("session/s.json");
         write(&session, "{}");
         set_mtime(&session, 1_500);
-        assert_ne!(fingerprint(&ctx), deleted);
+        assert_ne!(fingerprint(), deleted);
     }
 
     #[test]

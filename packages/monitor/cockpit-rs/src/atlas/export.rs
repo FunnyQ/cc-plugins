@@ -1,7 +1,7 @@
 use super::claude::StatsCacheDailyActivity;
 use super::codex::{self, CodexTokenUsage, Thread};
 use super::host::{self, Config};
-use super::model::{Ctx, InternalLedgerRow, ProviderUsage, ledger_project_name, now_ms};
+use super::model::{InternalLedgerRow, ProviderUsage, ledger_project_name, now_ms};
 use super::rollup_db::{self, HourlyRow, REQUESTS_BACKFILL_PENDING, get_meta, open_rollup_db};
 use super::{claude, opencode, paths};
 use crate::process_alive;
@@ -402,7 +402,7 @@ enum Built {
     Body(Vec<u8>),
 }
 
-fn build_body(ctx: &Ctx, query: &ExportQuery, gzip: bool) -> anyhow::Result<Built> {
+fn build_body(query: &ExportQuery, gzip: bool) -> anyhow::Result<Built> {
     let mut conn = open_rollup_db(&paths::rollup_db_path())?;
     if get_meta(&conn, REQUESTS_BACKFILL_PENDING)?.as_deref() == Some("1") {
         return Ok(Built::BackfillPending);
@@ -412,7 +412,7 @@ fn build_body(ctx: &Ctx, query: &ExportQuery, gzip: bool) -> anyhow::Result<Buil
     let home = super::merge::local_home();
     let rollup = rollup_part(&conn, query, &host_id, &home)?;
     let (_, threads, _) = codex::load_threads(Some(&mut conn), now_ms());
-    let (opencode_usage, opencode_ledger) = opencode::load(ctx)
+    let (opencode_usage, opencode_ledger) = opencode::load()
         .map(|source| (source.usage, source.ledger))
         .unwrap_or_default();
     let (opencode_hourly, opencode_projects) = opencode_rows(&opencode_usage, &home);
@@ -447,7 +447,6 @@ fn build_body(ctx: &Ctx, query: &ExportQuery, gzip: bool) -> anyhow::Result<Buil
 }
 
 pub(super) async fn handle(
-    ctx: Ctx,
     headers: &HeaderMap,
     query: Option<&str>,
     nudge: fn() -> Option<Child>,
@@ -462,7 +461,7 @@ pub(super) async fn handle(
     let query = ExportQuery::parse(query);
     let gzip = static_files::accepts_gzip(headers);
     // serve runs a current-thread runtime: opening (and maybe migrating) rollup.db there would stall every route.
-    let built = tokio::task::spawn_blocking(move || build_body(&ctx, &query, gzip)).await;
+    let built = tokio::task::spawn_blocking(move || build_body(&query, gzip)).await;
     match built {
         Ok(Ok(Built::BackfillPending)) => {
             json_error(StatusCode::SERVICE_UNAVAILABLE, "backfill pending")
@@ -863,11 +862,7 @@ mod tests {
 
     fn status(headers: &HeaderMap, query: Option<&str>) -> (StatusCode, Value) {
         runtime().block_on(async {
-            let ctx = Ctx {
-                now_ms: 0,
-                plugin_root: "/x".into(),
-            };
-            let response = handle(ctx, headers, query, no_nudge).await;
+            let response = handle(headers, query, no_nudge).await;
             let status = response.status();
             let body = axum::body::to_bytes(response.into_body(), usize::MAX)
                 .await

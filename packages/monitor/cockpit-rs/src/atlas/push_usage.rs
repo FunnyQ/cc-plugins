@@ -3,7 +3,6 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use super::model::Ctx;
 use super::{claude, codex};
 
 const PUSH_TIMEOUT: Duration = Duration::from_secs(8);
@@ -14,20 +13,19 @@ pub fn run(_args: &[String]) -> ExitCode {
     if url.is_empty() {
         return ExitCode::SUCCESS;
     }
-    let ctx = Ctx::from_env().unwrap_or_else(|_| Ctx::without_plugin_root());
     let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
     else {
         return ExitCode::SUCCESS;
     };
-    runtime.block_on(push(&ctx, url));
+    runtime.block_on(push(url));
     ExitCode::SUCCESS
 }
 
-async fn push(ctx: &Ctx, url: &str) {
-    let claude = claude::read_usage_limits(ctx);
-    let codex = codex::read_codex_usage_limits(ctx).await;
+async fn push(url: &str) {
+    let claude = claude::read_usage_limits();
+    let codex = codex::read_codex_usage_limits().await;
     let captured_at = jiff::Timestamp::now().as_millisecond();
     let payload = json!({ "capturedAt": captured_at, "claude": claude, "codex": codex });
     let Ok(body) = serde_json::to_string(&payload) else {
