@@ -1,5 +1,6 @@
 import { store } from "../app.js";
 import { raiseAttention, clearAttention } from "./attention.js";
+import { esc } from "./html.js";
 
 // TTL ceiling: if neither an own-verdict success nor a `resolved` frame arrives,
 // the modal dims to a "possibly handled elsewhere" state, then auto-dismisses.
@@ -9,12 +10,6 @@ import { raiseAttention, clearAttention } from "./attention.js";
 const TTL_MS = 90_000;
 const TTL_DIM_MS = 4_000;
 const RESOLVED_LINGER_MS = 1_800;
-
-const esc = (t) =>
-  String(t ?? "").replace(
-    /[&<>"]/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
-  );
 
 let _tokenPromise = null;
 function getToken() {
@@ -52,7 +47,6 @@ export function createOverlay(rootEl) {
   const actionsEl = rootEl.querySelector(".perm-modal__actions");
 
   let isOpen = false;
-  let onCloseCb = null; // called whenever the overlay leaves the open state
 
   function renderActions(actions) {
     actionsEl.innerHTML = "";
@@ -63,7 +57,7 @@ export function createOverlay(rootEl) {
       btn.textContent = a.label;
       btn.addEventListener("click", () => {
         if (btn.disabled) return;
-        a.onClick?.(btn);
+        a.onClick?.();
       });
       actionsEl.appendChild(btn);
     }
@@ -93,9 +87,9 @@ export function createOverlay(rootEl) {
     rootEl.classList.toggle("is-dimmed", !!dimmed);
   }
 
-  function disableActions() {
+  function setActionsDisabled(disabled) {
     for (const btn of actionsEl.querySelectorAll(".perm-btn"))
-      btn.disabled = true;
+      btn.disabled = disabled;
   }
 
   function close() {
@@ -105,7 +99,6 @@ export function createOverlay(rootEl) {
     rootEl.hidden = true;
     rootEl.classList.remove("is-dimmed");
     actionsEl.innerHTML = "";
-    onCloseCb?.();
   }
 
   scrimEl.addEventListener("click", () => {
@@ -117,12 +110,9 @@ export function createOverlay(rootEl) {
     close,
     setNote,
     setDimmed,
-    disableActions,
+    setActionsDisabled,
     get isOpen() {
       return isOpen;
-    },
-    onClose(fn) {
-      onCloseCb = fn;
     },
   };
 }
@@ -164,21 +154,21 @@ export function initPermissionModal(rootEl) {
       ttlTimer = null;
       if (!overlay.isOpen) return;
       overlay.setDimmed(true);
-      overlay.disableActions();
+      overlay.setActionsDisabled(true);
       overlay.setNote("可能已在別處處理");
       dismissTimer = setTimeout(closeModal, TTL_DIM_MS);
     }, TTL_MS);
   }
 
-  async function submitVerdict(requestId, behavior, btn) {
+  async function submitVerdict(requestId, behavior) {
     if (submitting) return;
     submitting = true;
-    overlay.disableActions();
+    overlay.setActionsDisabled(true);
     const token = await getToken();
     if (!token) {
       overlay.setNote("無法連線 daemon，請稍後再試");
       submitting = false;
-      for (const b of rootEl.querySelectorAll(".perm-btn")) b.disabled = false;
+      overlay.setActionsDisabled(false);
       return;
     }
     try {
@@ -197,7 +187,7 @@ export function initPermissionModal(rootEl) {
     } catch (e) {
       overlay.setNote((e && e.message) || "送出失敗，請再試一次");
       submitting = false;
-      for (const b of rootEl.querySelectorAll(".perm-btn")) b.disabled = false;
+      overlay.setActionsDisabled(false);
     }
   }
 
@@ -216,12 +206,12 @@ export function initPermissionModal(rootEl) {
         {
           label: "Deny",
           kind: "deny",
-          onClick: (btn) => submitVerdict(frame.request_id, "deny", btn),
+          onClick: () => submitVerdict(frame.request_id, "deny"),
         },
         {
           label: "Allow",
           kind: "allow",
-          onClick: (btn) => submitVerdict(frame.request_id, "allow", btn),
+          onClick: () => submitVerdict(frame.request_id, "allow"),
         },
       ],
     });
@@ -232,7 +222,7 @@ export function initPermissionModal(rootEl) {
   function handleResolved(frame) {
     if (!overlay.isOpen || frame.request_id !== activeRequestId) return;
     clearTimers();
-    overlay.disableActions();
+    overlay.setActionsDisabled(true);
     if (frame.source === "elsewhere") {
       overlay.setDimmed(true);
       overlay.setNote("已在別處處理");

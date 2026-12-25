@@ -58,7 +58,6 @@ async function boot({ search = "", sessions = [], design }: Boot = {}) {
       return design ? design(project) : new Response("", { status: 404 });
     }
     if (url === "/api/sessions") return json({ sessions });
-    if (url === "/api/projects") return json({ projects: [] });
     return json({});
   };
   const mod = await import(appPath);

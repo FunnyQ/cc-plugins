@@ -116,8 +116,6 @@ body {
   border-color: color-mix(in oklch, var(--badge) 40%, var(--edge));
   background: color-mix(in oklch, var(--badge) 10%, transparent);
 }
-.viewport__legend,
-.viewport__status,
 .manifest__legend,
 .instrument__legend {
   font-family: var(--font-mono);
@@ -537,8 +535,7 @@ body {
   background: var(--idle);
   box-shadow: 0 0 0 3px color-mix(in oklch, var(--idle) 22%, transparent);
 }
-.status-led.active,
-.status-led.engine {
+.status-led.active {
   background: var(--engine);
   box-shadow: 0 0 0 3px color-mix(in oklch, var(--engine) 26%, transparent);
   animation: led-pulse 1.3s ease-in-out infinite;
@@ -1415,28 +1412,6 @@ body {
 }
 .decision-card.is-kind-caveat {
   border-left: 3px solid var(--danger);
-}
-.decision-card__source-badge {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  width: fit-content;
-  margin-bottom: 6px;
-  padding: 2px 8px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: uppercase;
-  color: color-mix(in oklch, var(--aurora) 82%, var(--starlight));
-  background: color-mix(in oklch, var(--aurora) 10%, var(--hull));
-  border: 1px solid color-mix(in oklch, var(--aurora) 36%, var(--edge));
-  border-radius: 999px;
-}
-.decision-card.is-lit .decision-card__source-badge {
-  color: var(--lit-ink);
-  background: color-mix(in oklch, var(--aurora) 12%, var(--lit-fill));
-  border-color: color-mix(in oklch, var(--aurora) 34%, var(--lit-edge));
 }
 .decision-card__head {
   display: flex;

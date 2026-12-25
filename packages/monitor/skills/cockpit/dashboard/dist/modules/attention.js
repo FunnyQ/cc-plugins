@@ -66,16 +66,7 @@ function stopFlash() {
   flashShowingAlert = false;
 }
 
-let faviconLink = null; // the <link rel="icon"> we manage
-let originalFaviconHref = null; // its href before we touched it
-let faviconInjected = false; // true if we created the link (remove on clear)
-
-function findFaviconLink() {
-  return (
-    document.querySelector('link[rel~="icon"]') ||
-    document.querySelector('link[rel="shortcut icon"]')
-  );
-}
+let faviconLink = null; // index.html has no icon link, so this one exists only while a badge shows
 
 function drawBadge(count) {
   const size = 64;
@@ -110,34 +101,16 @@ function showBadge(count) {
   const href = drawBadge(count);
   if (!href) return;
   if (!faviconLink) {
-    const existing = findFaviconLink();
-    if (existing) {
-      faviconLink = existing;
-      originalFaviconHref = existing.getAttribute("href");
-      faviconInjected = false;
-    } else {
-      faviconLink = document.createElement("link");
-      faviconLink.rel = "icon";
-      document.head.appendChild(faviconLink);
-      originalFaviconHref = null;
-      faviconInjected = true;
-    }
+    faviconLink = document.createElement("link");
+    faviconLink.rel = "icon";
+    document.head.appendChild(faviconLink);
   }
   faviconLink.setAttribute("href", href);
 }
 
-function restoreFavicon() {
-  if (!faviconLink) return;
-  if (faviconInjected) {
-    faviconLink.remove();
-  } else if (originalFaviconHref !== null) {
-    faviconLink.setAttribute("href", originalFaviconHref);
-  } else {
-    faviconLink.removeAttribute("href");
-  }
+function removeBadge() {
+  faviconLink?.remove();
   faviconLink = null;
-  originalFaviconHref = null;
-  faviconInjected = false;
 }
 
 function render() {
@@ -146,7 +119,7 @@ function render() {
     showBadge(pending.size);
   } else {
     stopFlash();
-    restoreFavicon();
+    removeBadge();
   }
 }
 

@@ -1,7 +1,7 @@
 import { store } from "../app.js";
 import { marked } from "../vendor/marked.esm.js";
-import DOMPurify from "../vendor/purify.es.mjs";
 import hljs from "../vendor/highlight.esm.js";
+import { DOMPurify } from "./html.js";
 import { createLatestIndicator } from "./latest-indicator.js";
 
 const STREAM_COLLAPSE_LINES = 10;
@@ -132,13 +132,6 @@ marked.use({
       return `<pre><code class="${cls}">${highlighted}</code></pre>`;
     },
   },
-});
-
-DOMPurify.addHook("afterSanitizeAttributes", (node) => {
-  if (node.tagName === "A") {
-    node.setAttribute("target", "_blank");
-    node.setAttribute("rel", "noopener noreferrer");
-  }
 });
 
 function sanitizeHtml(html) {
@@ -341,51 +334,35 @@ function claudeFileChangeSegment(part) {
   const input = part?.input;
   if (!input || typeof input !== "object") return null;
   const filePath = input.file_path ?? input.path ?? "";
-  if (name === "Edit") {
-    return {
-      kind: "file-change",
-      label: filePath ? `Edit · ${filePath}` : "Edit",
-      filePath,
-      diffText: [
-        `--- ${filePath || "before"}`,
-        `+++ ${filePath || "after"}`,
-        "@@",
-        ...unifiedLineDiff(input.old_string, input.new_string),
-      ].join("\n"),
-      toolUseId: part.id,
-    };
-  }
-  if (name === "MultiEdit" && Array.isArray(input.edits)) {
-    const lines = [`--- ${filePath || "before"}`, `+++ ${filePath || "after"}`];
-    for (const edit of input.edits) {
+  let lines;
+  if (name === "Write") {
+    lines = [
+      "--- /dev/null",
+      `+++ ${filePath || "new file"}`,
+      "@@",
+      ...String(input.content ?? "")
+        .split("\n")
+        .map((line) => `+${line}`),
+    ];
+  } else if (
+    name === "Edit" ||
+    (name === "MultiEdit" && Array.isArray(input.edits))
+  ) {
+    lines = [`--- ${filePath || "before"}`, `+++ ${filePath || "after"}`];
+    for (const edit of name === "Edit" ? [input] : input.edits) {
       lines.push("@@");
       lines.push(...unifiedLineDiff(edit.old_string, edit.new_string));
     }
-    return {
-      kind: "file-change",
-      label: filePath ? `MultiEdit · ${filePath}` : "MultiEdit",
-      filePath,
-      diffText: lines.join("\n"),
-      toolUseId: part.id,
-    };
+  } else {
+    return null;
   }
-  if (name === "Write") {
-    return {
-      kind: "file-change",
-      label: filePath ? `Write · ${filePath}` : "Write",
-      filePath,
-      diffText: [
-        "--- /dev/null",
-        `+++ ${filePath || "new file"}`,
-        "@@",
-        ...String(input.content ?? "")
-          .split("\n")
-          .map((line) => `+${line}`),
-      ].join("\n"),
-      toolUseId: part.id,
-    };
-  }
-  return null;
+  return {
+    kind: "file-change",
+    label: filePath ? `${name} · ${filePath}` : name,
+    filePath,
+    diffText: lines.join("\n"),
+    toolUseId: part.id,
+  };
 }
 
 function patchSegment(name, input) {
@@ -530,7 +507,7 @@ function contentSegments(content) {
       });
     } else if (part.type === "tool_result") {
       out.push(
-        resultSegment(part, part.fileLang ?? langForPath(part.file_path)),
+        resultSegment(part, langForPath(part.file_path)),
       );
     } else if (part.type === "image") {
       out.push({ kind: "code", text: "[image]" });
@@ -638,10 +615,7 @@ function renderStreamSegment(seg) {
     const summary = `${escapeHtml(seg.label || "output")} · ${lineCount} lines`;
     return `<details class="live-seg"><summary>${summary}</summary>${pre}</details>`;
   }
-  const label = seg.label
-    ? `<div class="live-seg-label">${escapeHtml(seg.label)}</div>`
-    : "";
-  return `<div class="live-seg">${label}${pre}</div>`;
+  return `<div class="live-seg">${pre}</div>`;
 }
 
 function buildEntryHtml(entry) {
@@ -702,8 +676,6 @@ function streamEntryRole(entry) {
   if (entry?.type === "response_item") {
     if (entry.payload?.type === "message")
       return entry.payload.role || "message";
-    if (entry.payload?.type === "function_call") return "tool";
-    if (entry.payload?.type === "function_call_output") return "tool result";
   }
   return entry.type || "unknown";
 }
@@ -779,6 +751,7 @@ export function initTranscript(rootEl) {
       }
     }
     const remove = new Set();
+    const changed = new Set();
     for (const e of entries) {
       const results = streamEntryToolResults(e);
       if (!results.length) continue;
@@ -789,10 +762,11 @@ export function initTranscript(rootEl) {
           ...(target.__toolResults || {}),
           [r.tool_use_id]: r,
         };
-        target.__html = buildEntryHtml(target);
+        changed.add(target);
       }
       remove.add(e.__key);
     }
+    for (const target of changed) target.__html = buildEntryHtml(target);
     if (remove.size) {
       entries = entries.filter((e) => !remove.has(e.__key));
     }
@@ -820,6 +794,7 @@ export function initTranscript(rootEl) {
       const prevTop = rootEl.scrollTop;
       const count = pendingNewCount;
       pendingNewCount = 0;
+      reconcileToolResults();
       paint();
       if (!pinned) rootEl.scrollTop = prevTop;
       latest.notify(pinned, count);
@@ -868,12 +843,11 @@ export function initTranscript(rootEl) {
     const tagged = tagEntry(entry);
     if (!tagged) return;
     entries.push(tagged);
-    reconcileToolResults();
     pendingNewCount += 1;
     scheduleRender();
   }
 
-  function open(_project, session, provider = "claude") {
+  function open(session, provider = "claude") {
     if (es) {
       es.close();
       es = null;
@@ -914,8 +888,6 @@ export function initTranscript(rootEl) {
     };
   }
 
-  store.subscribe((project, session, provider) =>
-    open(project, session, provider),
-  );
-  open(store.selectedProject, store.selectedSessionId, store.selectedProvider);
+  store.subscribe((_project, session, provider) => open(session, provider));
+  open(store.selectedSessionId, store.selectedProvider);
 }

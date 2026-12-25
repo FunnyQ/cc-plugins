@@ -1,9 +1,6 @@
 // petite-vue has no `watch`, so column modules subscribe to selection changes.
 import { createApp, reactive } from "./vendor/petite-vue.es.js";
-import {
-  defaultExpanded,
-  groupSessionsByProject,
-} from "./modules/project-rail.js";
+import { basename, groupSessionsByProject } from "./modules/project-rail.js";
 import { initDecisionLog } from "./modules/decision-log.js";
 import { initTranscript } from "./modules/transcript.js";
 import { initStarfield } from "./modules/starfield.js";
@@ -26,17 +23,26 @@ function getToken(force = false) {
   return _tokenPromise;
 }
 
-function sortActiveFirst(sessions) {
-  return [...sessions].sort((a, b) => {
-    if (a.status !== b.status) return a.status === "active" ? -1 : 1;
-    return 0;
-  });
-}
+const CONTROLS = {
+  codex: {
+    statusUrl: "/api/codex-control/status",
+    sendUrl: "/api/send-codex-message",
+    service: "Codex control",
+    target: "Codex thread",
+    retriesAuth: false,
+  },
+  opencode: {
+    statusUrl: "/api/opencode-control/status",
+    sendUrl: "/api/send-opencode-message",
+    service: "OpenCode bridge",
+    target: "OpenCode session",
+    retriesAuth: true,
+  },
+};
 
 // reactive() is idempotent, so `store` is the same proxy the template binds
 // to — column modules import it to stay in sync.
 export const store = reactive({
-  projects: [],
   sessions: [],
   selectedProject: null,
   selectedSessionId: null,
@@ -62,16 +68,11 @@ export const store = reactive({
   channelMessage: "",
   channelSending: false,
   channelError: "",
-  codexControl: {},
-  opencodeControl: {},
+  controls: {},
   relaunchCopied: false,
 
   get selectedProjectName() {
-    if (!this.selectedProject) return "";
-    return (
-      this.selectedProject.split("/").filter(Boolean).pop() ||
-      this.selectedProject
-    );
+    return basename(this.selectedProject);
   },
 
   get selectedSession() {
@@ -93,15 +94,6 @@ export const store = reactive({
     ).toUpperCase();
   },
 
-  get selectedStatus() {
-    const s = this.selectedSession;
-    return s ? s.status : "";
-  },
-
-  get statusLabel() {
-    return this.selectedStatus === "active" ? "Flying" : "Arrived";
-  },
-
   get selectedLiveStatus() {
     return this.selectedSession?.liveStatus || "ended";
   },
@@ -117,33 +109,15 @@ export const store = reactive({
   get canUseChannel() {
     const s = this.selectedSession;
     if (!s) return false;
-    if (s.provider === "codex") {
-      return s.status === "active" && this.selectedCodexControlReady;
-    }
-    if (s.provider === "opencode") {
-      return s.status === "active" && this.selectedOpenCodeControlReady;
+    if (CONTROLS[s.provider]) {
+      return s.status === "active" && this.selectedControl?.ready === true;
     }
     return s.provider === "claude" && s.channel === true;
   },
 
-  get selectedCodexControl() {
+  get selectedControl() {
     const s = this.selectedSession;
-    if (!s || s.provider !== "codex") return null;
-    return this.codexControl[this.codexControlKey(s)] || null;
-  },
-
-  get selectedCodexControlReady() {
-    return this.selectedCodexControl?.ready === true;
-  },
-
-  get selectedOpenCodeControl() {
-    const s = this.selectedSession;
-    if (!s || s.provider !== "opencode") return null;
-    return this.opencodeControl[this.controlKey(s)] || null;
-  },
-
-  get selectedOpenCodeControlReady() {
-    return this.selectedOpenCodeControl?.ready === true;
+    return (s && this.controls[this.controlKey(s)]) || null;
   },
 
   get channelDisabledTitle() {
@@ -153,21 +127,13 @@ export const store = reactive({
         ? "Session is not in cockpit manifest"
         : "Select a session";
     }
-    if (s.provider === "codex") {
-      if (s.status !== "active") return "Codex thread is not active";
-      const control = this.selectedCodexControl;
-      if (!control) return "Checking Codex control";
-      if (control.checking) return "Checking Codex control";
-      if (!control.ready) return control.error || "Codex control unavailable";
-      return "Send to Codex thread";
-    }
-    if (s.provider === "opencode") {
-      if (s.status !== "active") return "OpenCode session is not active";
-      const control = this.selectedOpenCodeControl;
-      if (!control) return "Checking OpenCode bridge";
-      if (control.checking) return "Checking OpenCode bridge";
-      if (!control.ready) return control.error || "OpenCode bridge unavailable";
-      return "Send to OpenCode session";
+    const { service, target } = CONTROLS[s.provider] ?? {};
+    if (service) {
+      if (s.status !== "active") return `${target} is not active`;
+      const control = this.selectedControl;
+      if (!control || control.checking) return `Checking ${service}`;
+      if (!control.ready) return control.error || `${service} unavailable`;
+      return `Send to ${target}`;
     }
     if (!s.channel) return "This session is not polling the cockpit";
     return "Send to Claude session";
@@ -176,11 +142,7 @@ export const store = reactive({
   get channelPlaceholder() {
     const s = this.selectedSession;
     if (!this.canUseChannel) return this.channelDisabledTitle;
-    return s?.provider === "codex"
-      ? "Message this Codex thread"
-      : s?.provider === "opencode"
-        ? "Message this OpenCode session"
-        : "Message this Claude session";
+    return `Message this ${CONTROLS[s?.provider]?.target ?? "Claude session"}`;
   },
 
   get channelSendDisabled() {
@@ -246,8 +208,7 @@ export const store = reactive({
   },
 
   isProjectExpanded(group) {
-    const o = this.expandedOverrides[group.project];
-    return o === undefined ? defaultExpanded() : o;
+    return this.expandedOverrides[group.project] ?? true;
   },
 
   openDesignSystem() {
@@ -296,114 +257,55 @@ export const store = reactive({
   },
 
   selectSession(s) {
-    const provider = s.provider || "claude";
-    if (
-      this.selectedSessionId === s.sessionId &&
-      this.selectedProvider === provider
-    )
-      return;
+    if (this.isSelected(s)) return;
     this.selectedSessionId = s.sessionId;
-    this.selectedProvider = provider;
+    this.selectedProvider = s.provider || "claude";
     this.selectedProject = s.project;
     this._notify();
-    this.ensureCodexControl(s);
-    this.ensureOpenCodeControl(s);
+    this.ensureControl(s);
   },
 
   controlKey(s) {
     return `${s.provider || "claude"}:${s.sessionId}`;
   },
 
-  codexControlKey(s) {
-    return this.controlKey(s);
-  },
-
-  async ensureCodexControl(s = this.selectedSession, force = false) {
-    if (!s || s.provider !== "codex") return;
-    const key = this.codexControlKey(s);
-    const existing = this.codexControl[key];
-    if (!force && (existing?.ready || existing?.checking)) return;
-    this.codexControl = {
-      ...this.codexControl,
-      [key]: { ready: false, checking: true, error: "" },
-    };
-    try {
-      const token = await getToken();
-      if (!token) throw new Error("token unavailable");
-      const params = new URLSearchParams({
-        session: s.sessionId,
-        token,
-      });
-      const r = await fetch(`/api/codex-control/status?${params}`);
-      if (!r.ok) throw new Error(`Codex control check failed: ${r.status}`);
-      const j = await r.json();
-      const error =
-        Array.isArray(j.errors) && j.errors.length ? j.errors.join("; ") : "";
-      this.codexControl = {
-        ...this.codexControl,
-        [key]: {
-          ready: j.ready === true,
-          checking: false,
-          error: j.ready === true ? "" : error || "Codex control unavailable",
-        },
-      };
-    } catch (e) {
-      this.codexControl = {
-        ...this.codexControl,
-        [key]: {
-          ready: false,
-          checking: false,
-          error: (e && e.message) || "Codex control unavailable",
-        },
-      };
-    }
-  },
-
-  async ensureOpenCodeControl(s = this.selectedSession, force = false) {
-    if (!s || s.provider !== "opencode") return;
+  async ensureControl(s) {
+    const config = CONTROLS[s?.provider];
+    if (!config) return;
+    const { statusUrl, service, retriesAuth } = config;
     const key = this.controlKey(s);
-    const existing = this.opencodeControl[key];
-    if (!force && (existing?.ready || existing?.checking)) return;
-    this.opencodeControl = {
-      ...this.opencodeControl,
-      [key]: { ready: false, checking: true, error: "" },
+    const existing = this.controls[key];
+    if (existing?.ready || existing?.checking) return;
+    const set = (control) => {
+      this.controls = { ...this.controls, [key]: control };
     };
+    set({ ready: false, checking: true, error: "" });
     try {
       const token = await getToken();
       if (!token) throw new Error("token unavailable");
-      const params = new URLSearchParams({
-        session: s.sessionId,
-        token,
-      });
-      let r = await fetch(`/api/opencode-control/status?${params}`);
-      if (r.status === 401) {
+      const params = new URLSearchParams({ session: s.sessionId, token });
+      let r = await fetch(`${statusUrl}?${params}`);
+      if (r.status === 401 && retriesAuth) {
         const freshToken = await getToken(true);
         if (!freshToken) throw new Error("token unavailable");
         params.set("token", freshToken);
-        r = await fetch(`/api/opencode-control/status?${params}`);
+        r = await fetch(`${statusUrl}?${params}`);
       }
-      if (!r.ok) throw new Error(`OpenCode bridge check failed: ${r.status}`);
+      if (!r.ok) throw new Error(`${service} check failed: ${r.status}`);
       const j = await r.json();
-      const error =
-        Array.isArray(j.errors) && j.errors.length ? j.errors.join("; ") : "";
-      this.opencodeControl = {
-        ...this.opencodeControl,
-        [key]: {
-          ready: j.ready === true,
-          checking: false,
-          error: j.ready === true ? "" : error || "OpenCode bridge unavailable",
-          serverUrl: j.serverUrl || "",
-        },
-      };
+      const ready = j.ready === true;
+      const error = Array.isArray(j.errors) ? j.errors.join("; ") : "";
+      set({
+        ready,
+        checking: false,
+        error: ready ? "" : error || `${service} unavailable`,
+      });
     } catch (e) {
-      this.opencodeControl = {
-        ...this.opencodeControl,
-        [key]: {
-          ready: false,
-          checking: false,
-          error: (e && e.message) || "OpenCode bridge unavailable",
-        },
-      };
+      set({
+        ready: false,
+        checking: false,
+        error: (e && e.message) || `${service} unavailable`,
+      });
     }
   },
 
@@ -416,24 +318,9 @@ export const store = reactive({
       let token = await getToken();
       if (!token) throw new Error("token unavailable");
       const endpoint =
-        this.selectedSession?.provider === "codex"
-          ? "/api/send-codex-message"
-          : this.selectedSession?.provider === "opencode"
-            ? "/api/send-opencode-message"
-            : "/api/send-message";
-      let r = await fetch(endpoint, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          session: this.selectedSessionId,
-          text,
-          token,
-        }),
-      });
-      if (r.status === 401) {
-        token = await getToken(true);
-        if (!token) throw new Error("token unavailable");
-        r = await fetch(endpoint, {
+        CONTROLS[this.selectedSession?.provider]?.sendUrl ?? "/api/send-message";
+      const send = () =>
+        fetch(endpoint, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
@@ -442,6 +329,11 @@ export const store = reactive({
             token,
           }),
         });
+      let r = await send();
+      if (r.status === 401) {
+        token = await getToken(true);
+        if (!token) throw new Error("token unavailable");
+        r = await send();
       }
       if (!r.ok) throw new Error(`send failed: ${r.status}`);
       this.channelMessage = "";
@@ -618,28 +510,13 @@ export const store = reactive({
     }
   },
 
-  async fetchProjects() {
-    try {
-      const r = await fetch("/api/projects");
-      const j = await r.json();
-      this.projects = j.projects || [];
-    } catch (e) {
-      console.error("cockpit: fetchProjects failed", e);
-    }
-  },
-
   async fetchSessions() {
     try {
       const r = await fetch("/api/sessions");
       const j = await r.json();
-      this.sessions = sortActiveFirst(j.sessions || []);
+      this.sessions = j.sessions || [];
       this._notifySessions();
-      if (this.selectedSession?.provider === "codex") {
-        this.ensureCodexControl(this.selectedSession);
-      }
-      if (this.selectedSession?.provider === "opencode") {
-        this.ensureOpenCodeControl(this.selectedSession);
-      }
+      this.ensureControl(this.selectedSession);
       if (!this.selectedSessionId && this.sessions.length) {
         this.selectSession(this.sessions[0]);
       }
@@ -690,7 +567,6 @@ if (deepLinkSession && deepLinkSessionOk) {
   store.selectedProject = deepLink.get("project") || null;
 }
 
-await store.fetchProjects();
 await store.fetchSessions();
 store.fetchAnswerHere();
 store.fetchScribe();
@@ -721,9 +597,7 @@ store._probeDesignSystem = designSystem && designSystem.probe;
 store.subscribe(() => store.refreshDesignAvailability());
 store.refreshDesignAvailability();
 
-store._permissionModal = initPermissionModal(
-  document.querySelector("#permission-modal"),
-);
+initPermissionModal(document.querySelector("#permission-modal"));
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && store.designSystemOpen) {

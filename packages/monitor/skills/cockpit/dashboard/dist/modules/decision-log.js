@@ -3,16 +3,9 @@
 // the transcript renderer.
 import { store } from "../app.js";
 import { marked } from "../vendor/marked.esm.js";
-import DOMPurify from "../vendor/purify.es.mjs";
+import { DOMPurify, esc } from "./html.js";
 import { createLatestIndicator } from "./latest-indicator.js";
 import { renderDiagram, openDiagramLightbox } from "./diagram.js";
-
-DOMPurify.addHook("afterSanitizeAttributes", (node) => {
-  if (node.tagName === "A") {
-    node.setAttribute("target", "_blank");
-    node.setAttribute("rel", "noopener noreferrer");
-  }
-});
 
 const HERO_RECOLLAPSE_MS = 60_000;
 
@@ -22,11 +15,6 @@ const md = (t) =>
   DOMPurify.sanitize(marked.parse(t || "", { gfm: true, breaks: true }));
 const mdInline = (t) =>
   DOMPurify.sanitize(marked.parseInline(t || "", { gfm: true }));
-const esc = (t) =>
-  String(t ?? "").replace(
-    /[&<>"]/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
-  );
 
 const FACET_GLYPHS = {
   PROBLEM: "?",

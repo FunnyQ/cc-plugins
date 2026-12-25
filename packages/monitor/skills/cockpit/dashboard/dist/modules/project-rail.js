@@ -43,7 +43,3 @@ export function orderProjects(groups) {
     return a.name.localeCompare(b.name);
   });
 }
-
-export function defaultExpanded() {
-  return true;
-}
