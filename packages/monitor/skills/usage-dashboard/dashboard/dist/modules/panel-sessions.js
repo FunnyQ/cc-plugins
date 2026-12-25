@@ -18,6 +18,7 @@ function displayRow(store, row) {
     modelName: modelLabel(row.model, row.provider),
     tokenLabel: formatTokens(row.tokens),
     cost: costLabel(row),
+    hostLabel: store.ledgerHostNames(row),
     open: store.canOpenLedgerRow(row),
   };
 }
@@ -39,9 +40,15 @@ export function SessionsPanel(store) {
     get matches() {
       const query = this.query.trim().toLowerCase();
       if (!query) return store.ledger;
-      return store.ledger.filter(row =>
-        [row.projectName, row.model, modelLabel(row.model, row.provider), row.id]
-          .some(value => value?.toLowerCase().includes(query)));
+      return store.ledger.filter((row) =>
+        [
+          row.projectName,
+          row.model,
+          modelLabel(row.model, row.provider),
+          row.id,
+          store.ledgerHostNames(row),
+        ].some((value) => value?.toLowerCase().includes(query)),
+      );
     },
     toggle(id) {
       this.preview = null;
@@ -74,7 +81,11 @@ export function SessionsPanel(store) {
       return store.ledgerAvailable;
     },
     get scopeLabel() {
-      return store.hostKey === "all" ? "this machine" : "";
+      const missing = store.hostsWithoutLedger;
+      return missing.length ? "without " + missing.join(", ") : "";
+    },
+    get showHosts() {
+      return store.hostKey === "all" && store.hosts.length > 1;
     },
 
     get chart() {

@@ -1,6 +1,7 @@
 <section class="panel panel-sessions">
   <article class="block" v-if="!sessions.available">
-    Sessions are kept for this machine only. Pick this machine or All hosts.
+    This host shares no session detail. Update monitor on it, or pick another
+    host.
   </article>
   <article class="block" v-else-if="!store.ledger.length">
     No sessions in this range.
@@ -104,6 +105,9 @@
           <div class="big">{{ item.cost }}</div>
           <b>{{ item.projectName }}</b>
           <span class="sub">{{ item.modelName }}</span>
+          <span class="sub" v-if="sessions.showHosts"
+            >{{ item.hostLabel }}</span
+          >
           <time class="num">{{ item.when }}</time>
           <dl>
             <div><dt>Tokens</dt><dd>{{ item.tokenLabel }}</dd></div>
@@ -127,8 +131,14 @@
       <table class="sessions-table" v-else>
         <thead>
           <tr>
-            <th>When</th><th>Project</th><th>Model</th><th class="n">Interactions</th>
-            <th class="n">Tools</th><th class="n">Tokens</th><th class="n">Cost</th>
+            <th>When</th>
+            <th>Project</th>
+            <th>Model</th>
+            <th v-if="sessions.showHosts">Host</th>
+            <th class="n">Interactions</th>
+            <th class="n">Tools</th>
+            <th class="n">Tokens</th>
+            <th class="n">Cost</th>
           </tr>
         </thead>
         <tbody>
@@ -139,6 +149,9 @@
             <td class="sessions-when">{{ row.when }}</td>
             <td><button @focus="sessions.preview = row.id" @blur="sessions.preview = null" :aria-pressed="row.id === sessions.pinned" :title="'Pin ' + row.projectName + ' · ' + row.when">{{ row.projectName }}</button></td>
             <td>{{ row.modelName }}</td>
+            <td v-if="sessions.showHosts" class="sessions-host">
+              {{ row.hostLabel }}
+            </td>
             <td class="n"><small>Interactions</small>{{ row.interactions }}</td>
             <td class="n"><small>Tools</small>{{ row.toolCalls }}</td>
             <td class="n"><small>Tokens</small>{{ row.tokenLabel }}</td>

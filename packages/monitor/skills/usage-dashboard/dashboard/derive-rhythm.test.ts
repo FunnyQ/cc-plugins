@@ -109,8 +109,12 @@ test("cold store bindings and tooltips are safe before start", () => {
   expect(panel.figure).toBe("");
   expect(panel.caption).toBe("");
   expect(panel.heat.rows).toEqual([]);
-  expect(panel.heatNote).toBe("Hourly detail is kept for this machine only.");
-  expect(panel.cellTip({ day: "Tue", hour: 14, count: 8 })).toBe("Tue 14:00 · 8 interactions");
+  expect(panel.heatNote).toBe(
+    "This host shares no hourly detail. Update monitor on it.",
+  );
+  expect(panel.cellTip({ day: "Tue", hour: 14, count: 8 })).toBe(
+    "Tue 14:00 · 8 interactions",
+  );
   const days = panel.weeks.weeks[25].cells;
   expect(panel.dayTip(days[0])).toBe("2026-12-21 · 0 interactions");
   expect(panel.dayTip(days[1])).toBe("");

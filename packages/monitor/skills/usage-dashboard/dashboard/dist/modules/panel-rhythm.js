@@ -1,4 +1,5 @@
 import { heatmap, calendar, headline } from "./derive-rhythm.js";
+import { providerLabel } from "./format.js";
 
 const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const hourLabel = hour => String(hour).padStart(2, "0") + ":00";
@@ -114,9 +115,21 @@ export function RhythmPanel(store) {
       return headline(this.heat).caption;
     },
     get heatNote() {
-      if (store.heatmapMatrix === null) return "Hourly detail is kept for this machine only.";
-      if (store.providerKey !== "all" && store.rangeKey !== "24h") return "all providers";
+      if (store.heatmapMatrix === null)
+        return "This host shares no hourly detail. Update monitor on it.";
+      if (store.providerKey !== "all" && store.rangeKey !== "24h")
+        return "all providers";
       return "";
+    },
+    get scope() {
+      const providers =
+        store.rangeKey === "24h" && store.providerKey !== "all"
+          ? providerLabel(store.providerKey)
+          : "All providers";
+      const missing = store.hostsWithoutLedger;
+      return (
+        providers + (missing.length ? " · without " + missing.join(", ") : "")
+      );
     },
     cellTip(cell) {
       const unit = store.rangeKey === "24h" ? "interactions" : "events";

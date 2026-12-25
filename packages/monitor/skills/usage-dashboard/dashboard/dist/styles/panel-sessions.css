@@ -182,7 +182,8 @@ svg.sessions-plot {
     padding: 0;
     text-align: left;
   }
-  .sessions-table tr > :nth-child(-n+3) {
+  .sessions-table tr > :nth-child(-n + 3),
+  .sessions-table .sessions-host {
     grid-column: 1/-1;
   }
   .sessions-table td:last-child {

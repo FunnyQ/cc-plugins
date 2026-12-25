@@ -68,7 +68,13 @@ test("scatter colours every point by its model, with all-time bounds and an inde
   const ledger = [row(1, 0), row(2, 0.003), row(3, 1), row(4, 10), row(5, 2), row(6, null)];
   const opened: typeof ledger = [];
   const panel = SessionsPanel({
-    ledger, ledgerAvailable: true, hostKey: "all", rangeKey: "all",
+    ledger,
+    ledgerAvailable: true,
+    hostKey: "all",
+    rangeKey: "all",
+    hosts: [],
+    hostsWithoutLedger: ["mac"],
+    ledgerHostNames: () => "",
     window: { fromMs: 0, toMs: 10, label: "All time", isHourly: false },
     modelColor: (key: string) => "color of " + key,
     canOpenLedgerRow: (item: (typeof ledger)[number]) => item === ledger[0],
@@ -85,7 +91,7 @@ test("scatter colours every point by its model, with all-time bounds and an inde
   expect(chart.points[0].open).toBe(true);
   expect(chart.points[1].open).toBe(false);
   expect(panel.legend).toHaveLength(5);
-  expect(panel.scopeLabel).toBe("this machine");
+  expect(panel.scopeLabel).toBe("without mac");
   expect(INITIAL_VISIBLE).toBe(5);
   expect(PAGE_SIZE).toBe(50);
   expect(panel.rows).toHaveLength(5);
@@ -110,9 +116,12 @@ test("hidden sessions bindings are safe before the first response", () => {
   const store = createStore(fakeDeps);
   expect(store.stats).toBeNull();
   const panel = SessionsPanel(store);
-  expect([panel.figure, panel.caption, panel.available, panel.scopeLabel]).toEqual([
-    "", "", false, "this machine",
-  ]);
+  expect([
+    panel.figure,
+    panel.caption,
+    panel.available,
+    panel.scopeLabel,
+  ]).toEqual(["", "", false, ""]);
   expect(panel.chart.points).toEqual([]);
   expect(panel.legend).toEqual([]);
   expect(panel.rows).toEqual([]);
@@ -125,6 +134,7 @@ test("preview overrides a pin temporarily, including sessions without a recorded
   const opened: string[] = [];
   const panel = SessionsPanel({
     ledger,
+    ledgerHostNames: () => "",
     window: { fromMs: 0, toMs: 5 },
     modelColor: () => "",
     canOpenLedgerRow: (r: { id: string }) => r.id === ledger[1].id,
@@ -149,7 +159,12 @@ test("preview overrides a pin temporarily, including sessions without a recorded
 
 test("search, tools order and paging apply to the same matches", () => {
   const ledger = Array.from({ length: 60 }, (_, i) => ({ ...row(i, i), toolCalls: 60 - i }));
-  const panel = SessionsPanel({ ledger, canOpenLedgerRow: () => false });
+  const panel = SessionsPanel({
+    ledger,
+    canOpenLedgerRow: () => false,
+    ledgerHostNames: (item: (typeof ledger)[number]) =>
+      item === ledger[8] ? "mac" : "here",
+  });
   panel.setSort("tools");
   expect(panel.rows[0].id).toBe(ledger[0].id);
   expect(panel.nextCount).toBe(50);
@@ -163,6 +178,8 @@ test("search, tools order and paging apply to the same matches", () => {
   expect(panel.matches).toEqual([ledger[27]]);
   panel.search("claude:31");
   expect(panel.matches).toEqual([ledger[31]]);
+  panel.search("mac");
+  expect(panel.matches).toEqual([ledger[8]]);
   panel.search("absent");
   expect(panel.rows).toEqual([]);
   expect(panel.hasMore).toBe(false);

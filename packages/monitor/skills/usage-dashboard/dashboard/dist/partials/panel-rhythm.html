@@ -3,7 +3,7 @@
     <div class="rhythm-map">
       <header>
         <h2>Weekday × hour</h2>
-        <span class="sub">{{ store.window.label }} · {{ store.window.isHourly ? 'This machine' : 'All providers' }}</span>
+        <span class="sub">{{ store.window.label }} · {{ rhythm.scope }}</span>
       </header>
       <p v-if="!heat.rows.length" class="sub">{{ rhythm.heatNote }}</p>
       <template v-else>

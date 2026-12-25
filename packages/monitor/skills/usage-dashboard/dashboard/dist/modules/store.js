@@ -568,8 +568,29 @@ export function createStore(deps) {
       return (
         !!this.stats &&
         (this.hostKey === "all" ||
-          this.hosts.some((host) => host.local && host.id === this.hostKey))
+          this.hosts.some(
+            (host) =>
+              host.id === this.hostKey && (host.local || host.sharesLedger),
+          ))
       );
+    },
+
+    get hostsWithoutLedger() {
+      if (this.hostKey !== "all") return [];
+      return this.hosts
+        .filter(
+          (host) =>
+            !host.local &&
+            !host.sharesLedger &&
+            !host.id.startsWith("unattributed:"),
+        )
+        .map((host) => host.name);
+    },
+
+    ledgerHostNames(row) {
+      return (row.hosts ?? [])
+        .map((id) => this.hosts.find((host) => host.id === id)?.name ?? id)
+        .join(", ");
     },
 
     get ledger() {
@@ -765,6 +786,8 @@ export function createStore(deps) {
 
     canOpenLedgerRow(row) {
       if (!this.cockpitUp) return false;
+      const local = this.hosts.find((host) => host.local);
+      if (row.hosts && !row.hosts.includes(local?.id)) return false;
       const id = ledgerId(row);
       if (!["claude", "codex"].includes(row.provider)) return !!id;
       return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(

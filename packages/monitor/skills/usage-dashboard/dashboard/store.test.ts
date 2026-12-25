@@ -426,6 +426,50 @@ test("hourly and daily comparisons, bounds, savings, costs and ledger availabili
   expect(s.heatmapMatrix).toBeNull();
 });
 
+test("a remote that shares its ledger opens Sessions but never cockpit", async () => {
+  const h = harness();
+  const { s } = h;
+  const id = "33333333-3333-4333-8333-333333333333";
+  const [remote, local] = hosts;
+  const row = {
+    id: "claude:" + id,
+    provider: "claude",
+    projectPath: "~/p",
+    timestampMs: now - 1,
+    interactions: 2,
+  };
+  await h.load({
+    hosts: [
+      { ...remote, name: "mac", sharesLedger: true },
+      { ...local, name: "here" },
+      { id: "C", name: "old", local: false },
+      { id: "unattributed:A,C", name: "both", local: false },
+    ],
+    ledger: [
+      { ...row, hosts: [remote.id] },
+      { ...row, hosts: [local.id, remote.id] },
+    ],
+  });
+  expect(s.ledger).toHaveLength(2);
+  expect(s.hostsWithoutLedger).toEqual(["old"]);
+  expect(s.ledgerHostNames(s.ledger[1])).toBe("here, mac");
+  s.cockpitUp = true;
+  expect(s.ledger.map((r: any) => s.canOpenLedgerRow(r))).toEqual([
+    false,
+    true,
+  ]);
+  const pick = s.setHost(remote.id);
+  h.requests
+    .at(-1)!
+    .reply({ hosts: s.hosts, ledger: [{ ...row, hosts: [remote.id] }] });
+  await pick;
+  expect(s.ledgerAvailable).toBe(true);
+  expect(s.hostsWithoutLedger).toEqual([]);
+  expect(
+    s.heatmapMatrix!.flat().reduce((a: number, b: number) => a + b, 0),
+  ).toBe(2);
+});
+
 test("current quota and calendar ignore offset, heatmap follows it", async () => {
   const h = harness();
   const { s } = h;

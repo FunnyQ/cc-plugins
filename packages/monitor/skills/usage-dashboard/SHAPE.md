@@ -90,11 +90,11 @@ The Spend by model table follows the selected time window and sorts by cost or t
 The scatter plots session cost over time on a logarithmic cost axis.
 Point size represents tool calls and colour represents the model.
 The ledger lists individual sessions, including unpriced entries omitted from the scatter.
-Search filters the plot and ledger by project, model or session ID. The detail card starts on the highest priced match.
+Search filters the plot and ledger by project, model, session ID or host name. The detail card starts on the highest priced match.
 Hover a point or row to preview it and select it to pin. Eligible sessions have an Open in Cockpit button in the card.
-Ledger rows carry no host.
-Sessions and the 24h Rhythm heatmap therefore cover only the local machine even under All hosts.
-A remote host pick shows a message explaining that data is unavailable for this host in each affected section.
+Under All hosts each row names every host that holds the session, and a session on two hosts is one row.
+Only a session this machine holds opens in cockpit.
+A host on an older monitor version shares no sessions. All hosts names it as missing, and picking it shows a message to update it.
 
 ### `rhythm` — #rhythm
 
@@ -104,7 +104,8 @@ The calendar covers the last 26 weeks across all providers. Its daily interactio
 Selecting a date shows its Monday-to-Sunday week and excludes future days from the total.
 Both maps support preview, pinning, arrow keys and Escape to clear a pin.
 All-history and daily-range heatmaps include sessions in temporary directories.
-The local 24h heatmap excludes those sessions.
+The 24h heatmap excludes those sessions.
+Every range covers all hosts under All hosts. A prompt on two synced hosts counts once.
 
 ### `system` — #system
 
