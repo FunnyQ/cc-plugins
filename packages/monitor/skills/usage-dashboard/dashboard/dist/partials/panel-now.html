@@ -73,18 +73,16 @@
           >
             {{ tick.short }}
           </text>
-          <g v-if="plot.live" class="current">
+          <g v-for="live in [plot.live].filter(Boolean)" class="current">
             <rect
               v-if="!plot.isRate"
-              :x="plot.live.x - plot.width / 2"
+              :x="live.x - plot.width / 2"
               :width="plot.width"
-              :y="plot.live.y - 5"
+              :y="live.y - 5"
               height="2.5"
               rx="1"
             />
-            <text :x="plot.live.x" :y="plot.b + 20" text-anchor="middle">
-              Now
-            </text>
+            <text :x="live.x" :y="plot.b + 20" text-anchor="middle">Now</text>
           </g>
         </svg>
         <div

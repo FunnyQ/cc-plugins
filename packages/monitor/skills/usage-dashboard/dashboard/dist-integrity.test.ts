@@ -541,3 +541,41 @@ test("Spend drops pending comparison bindings when a provider has no baseline", 
   expect(spend).not.toMatch(/metric\.change\.(sign|pct)/);
   expect(spend).toContain("spend.formatPercent(change.pct)");
 });
+
+const partials = () =>
+  readdirSync(join(dist, "partials")).map(
+    (name) => [name, read("partials/" + name)] as const,
+  );
+
+test("every template expression compiles", () => {
+  const broken: string[] = [];
+  for (const [name, html] of partials()) {
+    const expressions = [
+      ...[...html.matchAll(/\{\{([\s\S]*?)\}\}/g)].map((m) => m[1]),
+      ...[
+        ...html.matchAll(
+          /\s(?::[\w-]+|v-(?:if|else-if|show|roll|size|text|html))="([^"]*)"/g,
+        ),
+      ].map((m) => m[1]),
+      ...[...html.matchAll(/\sv-for="[^"]*?\s(?:in|of)\s([^"]*)"/g)].map(
+        (m) => m[1],
+      ),
+    ];
+    for (const expression of expressions)
+      try {
+        new Function("return (" + expression.replaceAll("&amp;", "&") + ")");
+      } catch (error) {
+        broken.push(name + ": " + expression.trim() + " — " + error);
+      }
+  }
+  expect(broken).toEqual([]);
+});
+
+// Petite Vue re-runs a block's inner effects before its v-if removes the block.
+test("no v-if guards a value that its own block then reads into", () => {
+  const unsafe: string[] = [];
+  for (const [name, html] of partials())
+    for (const [, path] of html.matchAll(/\sv-if="([\w.]+)"/g))
+      if (html.includes(path + ".")) unsafe.push(name + ": " + path);
+  expect(unsafe).toEqual([]);
+});

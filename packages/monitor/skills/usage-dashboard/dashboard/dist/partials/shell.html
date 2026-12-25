@@ -228,10 +228,10 @@
             >
               Even pace
             </text>
-            <g v-if="plot.dry" class="dry">
-              <line :x1="plot.dry.x" :x2="plot.r" :y1="plot.t" :y2="plot.t" />
+            <g v-for="dry in [plot.dry].filter(Boolean)" class="dry">
+              <line :x1="dry.x" :x2="plot.r" :y1="plot.t" :y2="plot.t" />
               <text :x="plot.r" :y="plot.t - 16" text-anchor="end">
-                {{ plot.dry.text }}
+                {{ dry.text }}
               </text>
             </g>
             <g

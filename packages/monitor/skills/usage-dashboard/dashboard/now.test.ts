@@ -418,3 +418,21 @@ test("quota errors and an unreadable budget are named", () => {
   expect(panel.quotaErrors).toEqual(["Codex quota: HTTP 401"]);
   expect(panel.month.budget).toBe("Unavailable");
 });
+
+test("usage from any host in this hour burns a quota without a local session", () => {
+  const used = (tMs: number, tokens: number) =>
+    panelFor([quota({}, { buckets: [{ tMs, tokens }] })], now + 60000).views[0]
+      .burning;
+  expect(used(now, 5)).toBe(true);
+  expect(used(now, 0)).toBe(false);
+  expect(used(now - hour, 5)).toBe(false);
+});
+
+test("a quota name near the floor stays clear of the axis labels", () => {
+  const panel = panelFor([
+    quota({ usedPercent: 90 }),
+    quota({ usedPercent: 1 }, { id: "codex-week" }),
+  ]);
+  const { lines, b } = panel.pace;
+  expect(lines.find((line: any) => !line.on).tag.y).toBeLessThan(b);
+});

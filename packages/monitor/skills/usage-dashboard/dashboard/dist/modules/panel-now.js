@@ -98,6 +98,17 @@ function urgency(view, clock) {
   return view.crossMs > clock ? 2 : 1;
 }
 
+function placeTag(on, head, right, floor) {
+  if (on) return { x: head.x - 14, y: head.y - 14, anchor: "end" };
+  const atEdge = head.x > right - 130;
+  const drop = atEdge ? 22 : 18;
+  return {
+    x: head.x + (atEdge ? -12 : 12),
+    y: head.y + drop < floor ? head.y + drop : head.y - 12,
+    anchor: atEdge ? "end" : "start",
+  };
+}
+
 function paceLabel(view, drift) {
   if (!view.hasUsage) return "Waiting for a reading";
   if (view.full) return "Nothing left";
@@ -149,7 +160,9 @@ function quotaView(entry, readTick, clock, sessions) {
         : hasUsage
           ? "Reset time unknown"
           : "Window has reset",
-    burning: sessions.some((s) => s.provider === provider && isBusy(s.status)),
+    burning:
+      sessions.some((s) => s.provider === provider && isBusy(s.status)) ||
+      entry.buckets.some((row) => row.tokens > 0 && row.tMs + HOUR > clock),
   };
   view.pace = paceLabel(view, usedPercent - elapsed);
   if (stale && hasUsage) view.pace += ", read " + view.age;
@@ -354,11 +367,7 @@ export function NowPanel(store) {
             ahead: "M" + head.x + " " + head.y + "L" + end.x + " " + end.y,
             head,
             end,
-            tag: on
-              ? { x: head.x - 14, y: head.y - 14, anchor: "end" }
-              : head.x > r - 130
-                ? { x: head.x - 12, y: head.y + 22, anchor: "end" }
-                : { x: head.x + 12, y: head.y + 18, anchor: "start" },
+            tag: placeTag(on, head, r, b),
             endLabel:
               view.crossMs || view.projected == null
                 ? null

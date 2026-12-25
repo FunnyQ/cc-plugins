@@ -63,10 +63,7 @@
         </option>
       </select>
     </div>
-    <p class="blank" v-if="!view.rows.length">
-      {{ allocation.query ? 'No project matches this search.' : 'No project has
-      usage yet.' }}
-    </p>
+    <p class="blank" v-if="!view.rows.length">{{ allocation.emptyNote }}</p>
     <ol class="rows">
       <li v-for="row in view.rows" :key="row.path" :data-open="!!row.detail">
         <button
@@ -122,22 +119,16 @@
                 <span class="share">{{ allocation.share(item.share) }}</span>
               </li>
             </ul>
-            <p v-if="detail.folded" class="folded">
-              {{ detail.folded.count }} more {{ detail.folded.count === 1 ?
-              'model' : 'models' }} · {{
-              allocation.formatUSD(detail.folded.costUSD) }}
+            <p v-for="rest in [detail.folded].filter(Boolean)" class="folded">
+              {{ allocation.restNote(rest, 'model') }}
             </p>
           </div>
         </div>
       </li>
     </ol>
-    <footer v-if="view.hidden">
+    <footer v-for="rest in [view.hidden].filter(Boolean)">
       <button class="btn" @click="allocation.more()">Show more</button>
-      <span
-        >{{ view.hidden.count.toLocaleString() }} more {{ view.hidden.count ===
-        1 ? 'project' : 'projects' }} · {{
-        allocation.formatUSD(view.hidden.costUSD) }}</span
-      >
+      <span>{{ allocation.restNote(rest, 'project') }}</span>
     </footer>
   </article>
 

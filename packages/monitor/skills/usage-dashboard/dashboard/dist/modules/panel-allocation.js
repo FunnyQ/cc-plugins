@@ -68,6 +68,21 @@ export function AllocationPanel(store) {
     shortLabel(label) {
       return label.split(" · ").at(-1);
     },
+    get emptyNote() {
+      return this.query
+        ? "No project matches this search."
+        : "No project has usage yet.";
+    },
+    restNote({ count, costUSD }, noun) {
+      return (
+        count.toLocaleString() +
+        " more " +
+        noun +
+        (count === 1 ? "" : "s") +
+        " · " +
+        formatUSD(costUSD)
+      );
+    },
     partTip(row, part) {
       return [row.name, part.label, formatUSD(part.costUSD)].join(" · ");
     },
