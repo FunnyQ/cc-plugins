@@ -14,6 +14,8 @@ import { join } from "node:path";
 const LAUNCH = join(import.meta.dir, "launch.ts");
 const ERROR =
   "tslsp: no TypeScript 7 found. Install it globally (npm install -g typescript@latest) or install typescript in this project.";
+// TypeScript 7.0 names its server typescript-go, 7.1 typescript.
+const SERVER_NAME = /"name":"typescript(-go)?"/;
 const WINDOWS = process.platform === "win32";
 
 const scratch = () => mkdtempSync(join(tmpdir(), "tslsp-"));
@@ -49,14 +51,14 @@ function launch(
 
 async function readUntil(
   stream: ReadableStream<Uint8Array>,
-  needle: string,
+  needle: string | RegExp,
   ms: number,
 ): Promise<string> {
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   let text = "";
   const deadline = Date.now() + ms;
-  while (!text.includes(needle) && Date.now() < deadline) {
+  while (text.search(needle) < 0 && Date.now() < deadline) {
     const chunk = await Promise.race([
       reader.read(),
       Bun.sleep(deadline - Date.now()).then(() => null),
@@ -205,8 +207,8 @@ test.skipIf(process.env.TSLSP_REQUIRE_TSC7 === undefined && !realTsc7())(
         `Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`,
       );
       await proc.stdin.flush();
-      expect(await readUntil(proc.stdout, "typescript-go", 10000)).toContain(
-        "typescript-go",
+      expect(await readUntil(proc.stdout, SERVER_NAME, 10000)).toMatch(
+        SERVER_NAME,
       );
       proc.kill("SIGTERM");
       expect(await exitsWithin(proc, 5000)).toBe(true);
@@ -256,8 +258,8 @@ test.skipIf(LOCAL_TS7 === "")(
         params: { processId: null, rootUri: null, capabilities: {} },
       });
       await proc.stdin.flush();
-      expect(await readUntil(proc.stdout, "typescript-go", 10000)).toContain(
-        "typescript-go",
+      expect(await readUntil(proc.stdout, SERVER_NAME, 10000)).toMatch(
+        SERVER_NAME,
       );
       send({ id: 2, method: "shutdown" });
       send({ method: "exit" });
@@ -309,6 +311,32 @@ test.skipIf(WINDOWS)(
     } finally {
       rmSync(project, { recursive: true, force: true });
       rmSync(emptyPath, { recursive: true, force: true });
+    }
+  },
+  15000,
+);
+
+test.skipIf(Bun.which("taskset") === null)(
+  "only with taskset: a SIGTERM sent as soon as the child starts still reaches it",
+  async () => {
+    const project = fakeProject(
+      "7.0.0",
+      "trap 'exit 0' TERM; kill -TERM $PPID; sleep 2 & wait; exit 9",
+    );
+    try {
+      for (let run = 0; run < 5; run++) {
+        const proc = Bun.spawn(
+          ["taskset", "-c", "0", process.execPath, LAUNCH],
+          {
+            env: { ...process.env, CLAUDE_PROJECT_DIR: project },
+            stdio: ["ignore", "ignore", "ignore"],
+          },
+        );
+        await proc.exited;
+        expect(proc.exitCode).toBe(0);
+      }
+    } finally {
+      rmSync(project, { recursive: true, force: true });
     }
   },
   15000,

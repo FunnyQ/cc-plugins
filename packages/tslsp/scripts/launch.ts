@@ -43,14 +43,14 @@ if ("error" in resolution) {
 if (resolution.warning !== undefined)
   process.stderr.write(resolution.warning + "\n");
 
+for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
+  process.on(signal, () => child.kill(signal));
+}
 const child = Bun.spawn([resolution.command, ...resolution.args], {
   cwd: projectDir,
   stdin: "inherit",
   stdout: "inherit",
   stderr: "inherit",
 });
-for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
-  process.on(signal, () => child.kill(signal));
-}
 const code = await child.exited;
 process.exit(child.signalCode !== null ? 1 : code);
