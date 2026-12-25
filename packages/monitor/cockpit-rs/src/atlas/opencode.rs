@@ -305,11 +305,9 @@ impl Ingest {
 
 fn read_db(
     db: &Path,
-    ingest: &mut Ingest,
     sessions_by_id: &mut HashMap<String, Value>,
     session_rows: &mut usize,
-    message_rows: &mut usize,
-) -> rusqlite::Result<()> {
+) -> rusqlite::Result<(Ingest, usize)> {
     let conn = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     // The 2.x binary freezes the legacy session/message tables after migrating
     // their rows, so reading them would double-count every pre-2.x session.
@@ -334,20 +332,21 @@ fn read_db(
     let mut stmt = conn.prepare(
         "select id, session_id, time_created, time_updated, type, data from session_message",
     )?;
-    let rows = stmt
-        .query_map([], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, f64>(2)?,
-                r.get::<_, f64>(3)?,
-                r.get::<_, String>(4)?,
-                r.get::<_, String>(5)?,
-            ))
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    *message_rows = rows.len();
-    for (id, session_id, created, updated, kind, data) in rows {
+    let rows = stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, f64>(2)?,
+            r.get::<_, f64>(3)?,
+            r.get::<_, String>(4)?,
+            r.get::<_, String>(5)?,
+        ))
+    })?;
+    let mut ingest = Ingest::default();
+    let mut message_rows = 0;
+    for row in rows {
+        let (id, session_id, created, updated, kind, data) = row?;
+        message_rows += 1;
         let Ok(parsed) = serde_json::from_str::<Value>(&data) else {
             continue;
         };
@@ -393,7 +392,7 @@ fn read_db(
             tool_calls,
         );
     }
-    Ok(())
+    Ok((ingest, message_rows))
 }
 
 fn read_json(path: &Path) -> Option<Value> {
@@ -411,20 +410,14 @@ pub fn load() -> anyhow::Result<OpenCodeSource> {
         walk_files(&root.join("message"), ".json", &mut message_files);
     }
 
-    let mut ingest = Ingest::default();
     let mut sessions_by_id: HashMap<String, Value> = HashMap::new();
     let mut session_rows = 0;
-    let mut message_rows = 0;
     let db = paths::opencode_db();
-    if db.exists() {
-        let _ = read_db(
-            &db,
-            &mut ingest,
-            &mut sessions_by_id,
-            &mut session_rows,
-            &mut message_rows,
-        );
-    }
+    let (mut ingest, message_rows) = if db.exists() {
+        read_db(&db, &mut sessions_by_id, &mut session_rows).unwrap_or_default()
+    } else {
+        Default::default()
+    };
 
     if session_rows == 0 {
         for file in &session_files {
@@ -724,6 +717,34 @@ mod tests {
         let src = load().unwrap();
         assert_eq!(src.open_code_session_row_count, 1);
         assert_eq!(src.open_code_message_row_count, 0);
+        assert_eq!(src.usage.model_usage["opencode:m"].input_tokens, 7);
+    }
+
+    #[test]
+    fn an_unreadable_message_row_discards_the_rows_before_it() {
+        let env = TestEnv::new();
+        let db = setup_db(&env, true);
+        legacy_message(&env);
+        insert_session(&db, "ses_x", "/w", 1_700_000_000_000);
+        insert_message(
+            &db,
+            "a1",
+            "ses_x",
+            1_700_000_000_000,
+            "assistant",
+            json!({"model": {"id": "flash"}, "tokens": {"input": 10}}),
+        );
+        Connection::open(&db)
+            .unwrap()
+            .execute(
+                "insert into session_message values ('a2', 'ses_x', 1, 1, 'assistant', null)",
+                [],
+            )
+            .unwrap();
+        let src = load().unwrap();
+        assert_eq!(src.open_code_session_row_count, 1);
+        assert_eq!(src.open_code_message_row_count, 0);
+        assert!(!src.usage.model_usage.contains_key("opencode:flash"));
         assert_eq!(src.usage.model_usage["opencode:m"].input_tokens, 7);
     }
 
