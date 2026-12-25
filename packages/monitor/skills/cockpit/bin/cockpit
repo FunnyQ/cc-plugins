@@ -55,10 +55,11 @@ if [ "${1:-}" = __download ]; then LIMIT=600; else LIMIT=30; fi
 DEADLINE=$(($(date +%s) + LIMIT))
 REASON='download failed'
 TEMP_DIR=
+LOCK=$BIN_DIR.lock
 LOCK_HELD=0
 cleanup() {
     if [ -n "$TEMP_DIR" ]; then rm -rf "$TEMP_DIR"; fi
-    if [ "$LOCK_HELD" = 1 ]; then rmdir "$BIN_DIR.lock" 2>/dev/null || :; fi
+    if [ "$LOCK_HELD" = 1 ]; then rm -f "$LOCK"; fi
 }
 trap cleanup EXIT
 trap 'exit 1' INT TERM
@@ -69,13 +70,16 @@ fetch() {
     curl -fsSL --max-time "$REMAINING" "$@" 2>/dev/null
 }
 
+# Ubuntu 26.04's mkdir (uutils 0.10.0) can succeed for two racing callers, so the shell's own O_EXCL takes the lock.
+acquire_lock() {
+    (set -C; : >"$LOCK") 2>/dev/null && LOCK_HELD=1
+}
+
 download() {
     mkdir -p "$(dirname "$BIN_DIR")" || return 1
-    if mkdir "$BIN_DIR.lock" 2>/dev/null; then
-        LOCK_HELD=1
-    elif [ -n "$(find "$BIN_DIR.lock" -maxdepth 0 -mmin +11 2>/dev/null)" ]; then
-        rmdir "$BIN_DIR.lock" 2>/dev/null || :
-        if mkdir "$BIN_DIR.lock" 2>/dev/null; then LOCK_HELD=1; fi
+    if ! acquire_lock && [ -n "$(find "$LOCK" -maxdepth 0 -mmin +11 2>/dev/null)" ]; then
+        rm -f "$LOCK"
+        acquire_lock || :
     fi
     while [ "$LOCK_HELD" = 0 ]; do
         [ ! -x "$BIN" ] || return 0
@@ -84,7 +88,7 @@ download() {
             return 1
         fi
         sleep 0.5
-        if mkdir "$BIN_DIR.lock" 2>/dev/null; then LOCK_HELD=1; fi
+        acquire_lock || :
     done
     # A competing installer may have finished between the cache check and lock acquisition.
     [ ! -x "$BIN" ] || return 0

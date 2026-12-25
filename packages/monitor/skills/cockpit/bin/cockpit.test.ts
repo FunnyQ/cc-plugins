@@ -325,6 +325,24 @@ test("Symlinked invocation", async () => {
   );
 });
 
+test("Concurrent lock holds when mkdir is not exclusive", async () => {
+  const f = fixture({ delay: 300 });
+  const stubs = join(f.root, "stubs");
+  mkdirSync(stubs);
+  writeFileSync(
+    join(stubs, "mkdir"),
+    `#!/bin/sh\nexec ${Bun.which("mkdir")} -p "$@"\n`,
+    { mode: 0o755 },
+  );
+  const PATH = `${stubs}:${process.env.PATH}`;
+  const results = await Promise.all([
+    f.run(undefined, { PATH }),
+    f.run(undefined, { PATH }),
+  ]);
+  for (const result of results) success(result, f.plugin);
+  expect(f.assets()).toBe(1);
+});
+
 test("Concurrent lock", async () => {
   const f = fixture({ delay: 300 });
   const results = await Promise.all([f.run(), f.run()]);
@@ -332,14 +350,14 @@ test("Concurrent lock", async () => {
   expect(f.assets()).toBe(1);
   rmSync(dirname(f.installed), { recursive: true });
   const lock = `${dirname(f.installed)}.lock`;
-  mkdirSync(lock);
+  writeFileSync(lock, "");
   const old = new Date(Date.now() - 720000);
   utimesSync(lock, old, old);
   success(await f.run(), f.plugin);
   expect(f.assets()).toBe(2);
   expect(existsSync(lock)).toBe(false);
   rmSync(dirname(f.installed), { recursive: true });
-  mkdirSync(lock);
+  writeFileSync(lock, "");
   const started = performance.now();
   const blocked = await f.run();
   expect(blocked).toEqual({
