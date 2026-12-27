@@ -40,32 +40,32 @@ Use a new directory for this walkthrough so copying the fixture cannot overwrite
    ```
 
    Open `http://127.0.0.1:5758` in a browser.
-   Keep the command running while inspecting the panels.
+   Keep the command running while inspecting the page.
    If the installed reader reports `--plan must contain a tasks/ directory` without naming `graph.json`, it predates graph support; use a graph-capable Dispatch build.
 
-4. Check the five panels below. Switch between the lanes and dependency graph views; expand a task or fleet row to inspect details.
+4. Make the five checks below. The task map is on the left and the reader is on the right. Select a task plate or a run log row to open its details, and press `Esc` to go back.
 
-   | Panel                | Check                                                                                                                                                                                                                                                                     | Regression symptom                                                                             |
-   | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-   | Lanes panel          | Read lanes as `scout`, `build`, `audit`; find both scout nodes, both build nodes, and the audit node under their respective lanes.                                                                                                                                        | Lanes are alphabetised as `audit`, `build`, `scout`, or nodes appear under the wrong lane.     |
-   | Dependency graph     | Find the crossover from `scout/01` to `build/01` and the edge from `build/01` to `build/02`.                                                                                                                                                                              | The cross-lane edge is missing.                                                                |
-   | State of each node   | Match every node to the state table below.                                                                                                                                                                                                                                | A node's displayed state contradicts its trail, such as the recovered scout remaining invalid. |
-   | Fleet table          | Find five agent rows: scout dev attempts 1 and 2, scout judge attempt 2, build dev attempt 1, and audit dev attempt 1. Inspect the judge's passing 4.5 score, threshold marker at 4 on the five-point scale (`>= 4` in the trail), and accuracy 5 / coverage 4 breakdown. | The retry row is missing, or the score verdict is absent.                                      |
-   | Counts in the header | Find total 5, done 1, in progress 1, ready 1, blocked 1, invalid 1.                                                                                                                                                                                                       | Invalid is omitted or the run is presented as complete.                                        |
+   | Where                | Check                                                                                                                                                                                                                                                | Regression symptom                                                                       |
+   | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+   | Task map             | Find five plates in three rows: `audit/01`, `scout/01` and `scout/02` on top, then `build/01`, then `build/02`.                                                                                                                                      | A plate is missing or sits above a task it depends on.                                   |
+   | Map edges            | Find the edge from `scout/01` to `build/01` and the edge from `build/01` to `build/02`.                                                                                                                                                              | The cross-lane edge is missing.                                                          |
+   | State of each task   | Match every plate to the state table below.                                                                                                                                                                                                          | A plate's state contradicts its trail, such as the recovered scout remaining unreadable. |
+   | Run log              | Find `build/01` dev in flight at the top, then four finished rows: scout dev attempts 1 and 2, scout judge attempt 2, and audit dev attempt 1. Open `scout/01` and expand its score: 4.50 clears the pass line of 4, with accuracy 5 and coverage 4. | The retry row is missing, or the score verdict is absent.                                |
+   | Counts in the header | Find 1 in flight, 1 ready, 1 blocked, 1 landed and 1 unreadable.                                                                                                                                                                                     | Unreadable is omitted or the run is presented as complete.                               |
 
    | Node                               | Displayed state           | Evidence                                                                        |
    | ---------------------------------- | ------------------------- | ------------------------------------------------------------------------------- |
-   | `scout/01` Inventory repository    | Complete (`done`)         | A later `done` declaration supersedes the first attempt's `failed` declaration. |
+   | `scout/01` Inventory repository    | Landed (`done`)           | A later `done` declaration supersedes the first attempt's `failed` declaration. |
    | `scout/02` Survey documentation    | Ready                     | No entries and no dependencies.                                                 |
    | `build/01` Draft repository guide  | In flight (`in-progress`) | Opening note with no closing note; upstream scout is complete.                  |
    | `build/02` Review repository guide | Blocked                   | Its prerequisite `build/01` is incomplete; no blocked state is declared.        |
-   | `audit/01` Check license evidence  | Invalid                   | Explicit `failed` declaration with a reason, followed by an agent end note.     |
+   | `audit/01` Check license evidence  | Unreadable (`invalid`)    | Explicit `failed` declaration with a reason, followed by an agent end note.     |
 
    Expect no historical token spend from this fabricated identifier and trail: the fixture ships no transcripts.
 
 ## B. Adapt it and actually run it
 
-Complete placement and the panel checks in A first.
+Complete placement and the checks in A first.
 Stop the foreground server with Ctrl-C when finished inspecting the fixture, or leave it running to watch the reset and new events live.
 
 5. Confirm that no workflow agents are running for this directory. Ask the run owner before touching any existing trail, including the demonstration trail. After approval, move the trail aside to an unused timestamped archive:
@@ -102,4 +102,4 @@ Stop the foreground server with Ctrl-C when finished inspecting the fixture, or 
    Keep announce/end identity values paired and retain the explicit success/failure state commands.
    The script gates the guide on a successful inventory and the guide review on a successful guide; unrelated documentation and license checks run in parallel.
 
-8. Start the server with step A.3's command if it has stopped. In a harness exposing the Workflow tool, submit the complete adapted `workflow.js` source to that tool for execution. Watch state changes and fleet rows arrive live. Each successful node appends `state done`; a failed inspection appends `state failed`. The script does not reproduce the fabricated retry and score: retain those saved events for dashboard testing, and add a judge/retry policy when adapting the real workflow if your job needs one. Inspect reports in the run directory when execution finishes.
+8. Start the server with step A.3's command if it has stopped. In a harness exposing the Workflow tool, submit the complete adapted `workflow.js` source to that tool for execution. Watch state changes and run log rows arrive live. Each successful node appends `state done`; a failed inspection appends `state failed`. The script does not reproduce the fabricated retry and score: retain those saved events for dashboard testing, and add a judge/retry policy when adapting the real workflow if your job needs one. Inspect reports in the run directory when execution finishes.

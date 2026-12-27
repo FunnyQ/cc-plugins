@@ -46,7 +46,7 @@ For blocked or failed work, change `--state done` to `--state blocked` or `--sta
 
 Keep development, verification, judging, and retries as roles and attempts against the same declared node. Give independently meaningful work its own node before the script exists. Creating a node for every agent call grows the graph during the run, forces the panel to lay it out again, and shifts every downstream node's depth under the reader.
 
-## 7. Use labels the fleet table can enrich
+## 7. Use labels the run log can enrich
 
 Follow the conventions parsed by [autopilot/scripts/fleet.ts](../../autopilot/scripts/fleet.ts):
 
