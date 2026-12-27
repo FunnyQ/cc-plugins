@@ -1,5 +1,13 @@
 # Changelog
 
+## [dispatch 5.13.1] - 2026-12-27
+
+_tracks tag `dispatch-v5.13.1`_
+
+### Fixed
+
+- The dashboard now shows tasks that an agent declared failed as "Failed" instead of "Unreadable", and includes them in the Failures count. Only the latest finished agent is marked, so earlier retries don't inflate the count.
+
 ## [monitor 9.7.2] - 2026-12-27
 
 _tracks tag `monitor-v9.7.2`_
