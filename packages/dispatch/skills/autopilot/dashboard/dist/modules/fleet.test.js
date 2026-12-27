@@ -1,190 +1,23 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
+  clock,
   elapsedByTask,
-  elapsedText,
-  isFleetCollapsed,
+  foldLog,
+  headline,
   isInFlight,
+  outcomeOf,
   rememberRationales,
-  renderFleet,
-  renderMessage,
+  roleOf,
   runElapsed,
-  tickElapsed,
-  tickGraphElapsed,
-  toggleFleet,
-  toggleRubric,
+  splitMessage,
 } from "./fleet.js";
-import { formatDuration } from "./format.js";
-
-const expandedKeys = new Set();
-
-function withStubDocument(fn) {
-  const originalDocument = globalThis.document;
-  globalThis.document = {
-    createElement() {
-      return { addEventListener() {}, className: "", innerHTML: "" };
-    },
-  };
-  try {
-    return fn();
-  } finally {
-    globalThis.document = originalDocument;
-  }
-}
-
-const rowHtml = (row) =>
-  withStubDocument(() => renderFleet([row], 1, true, "connected").innerHTML);
-
-const bodyAfterHeading = (html) => html.split("</header>")[1] ?? "";
-
-function isExpanded(rowKey) {
-  return withStubDocument(() => {
-    const root = renderFleet(
-      [
-        {
-          key: rowKey,
-          role: "dev",
-          ref: "ui/01",
-          status: "finished",
-          score: { breakdown: [{ name: "Correctness", score: 5, weight: 1 }] },
-        },
-      ],
-      1,
-      true,
-      "connected",
-    );
-    return bodyAfterHeading(root.innerHTML).includes('aria-expanded="true"');
-  });
-}
-
-function expand(rowKey) {
-  toggleRubric(rowKey);
-  expandedKeys.add(rowKey);
-}
-
-afterEach(() => {
-  for (const rowKey of expandedKeys) toggleRubric(rowKey);
-  expandedKeys.clear();
-});
-
-describe("formatDuration", () => {
-  test("formats sub-minute durations with one decimal place", () => {
-    expect(formatDuration(5_432)).toBe("5.4s");
-    expect(formatDuration(45_000)).toBe("45.0s");
-  });
-
-  test("formats durations at and above one minute", () => {
-    expect(formatDuration(60_000)).toBe("1m 0s");
-    expect(formatDuration(200_000)).toBe("3m 20s");
-  });
-
-  test("clamps negative durations to zero", () => {
-    expect(formatDuration(-1_000)).toBe("0.0s");
-  });
-});
-
-describe("elapsedText", () => {
-  const startedAt = "2026-01-01T00:00:00.000Z";
-  const now = Date.parse("2026-01-01T00:00:40.000Z");
-
-  test("ticks an in-flight row against the current time", () => {
-    expect(elapsedText({ status: "in-flight", startedAt }, now)).toBe("40.0s");
-    expect(elapsedText({ status: "abandoned", startedAt }, now)).toBe("");
-  });
-
-  test("prints the recorded duration of a finished row as given", () => {
-    expect(
-      elapsedText({ status: "finished", startedAt, elapsedMs: 30_000 }, now),
-    ).toBe("30.0s");
-  });
-
-  test("prints nothing without a start time or a duration", () => {
-    expect(elapsedText({ status: "finished" }, now)).toBe("");
-    expect(elapsedText({ status: "finished", startedAt }, now)).toBe("");
-  });
-});
-
-describe("tickElapsed", () => {
-  function stubRow(startedAt) {
-    const cell = { className: "-elapsed", textContent: "" };
-    return {
-      cell,
-      dataset: { startedAt },
-      querySelector: () => cell,
-    };
-  }
-
-  test("updates only the elapsed cell of a ticking row", () => {
-    const row = stubRow("2026-01-01T00:00:00.000Z");
-    const root = { querySelectorAll: () => [row] };
-
-    tickElapsed(root, Date.parse("2026-01-01T00:00:12.000Z"));
-
-    expect(row.cell.textContent).toBe("12.0s");
-  });
-
-  test("tolerates a missing mount and a row without an elapsed cell", () => {
-    expect(() => tickElapsed(null)).not.toThrow();
-    expect(() =>
-      tickElapsed({
-        querySelectorAll: () => [{ dataset: {}, querySelector: () => null }],
-      }),
-    ).not.toThrow();
-  });
-});
 
 describe("isInFlight", () => {
   test("returns true only for an in-flight row", () => {
     expect(isInFlight({ status: "in-flight" })).toBe(true);
     expect(isInFlight({ status: "finished" })).toBe(false);
     expect(isInFlight({ status: "abandoned" })).toBe(false);
-  });
-});
-
-describe("toggleRubric", () => {
-  test("adds a missing row key", () => {
-    expand("add-row");
-
-    expect(isExpanded("add-row")).toBe(true);
-  });
-
-  test("removes an existing row key", () => {
-    toggleRubric("remove-row");
-    toggleRubric("remove-row");
-
-    expect(isExpanded("remove-row")).toBe(false);
-  });
-
-  test("toggles the same row key on every call", () => {
-    toggleRubric("toggle-row");
-    expect(isExpanded("toggle-row")).toBe(true);
-
-    toggleRubric("toggle-row");
-    expect(isExpanded("toggle-row")).toBe(false);
-
-    expand("toggle-row");
-    expect(isExpanded("toggle-row")).toBe(true);
-  });
-
-  test("an expanded row shows the judge rationale beneath its meters", () => {
-    const row = {
-      key: "quiet-row",
-      role: "judge",
-      ref: "core/01",
-      status: "finished",
-      score: {
-        breakdown: [{ name: "Correctness", score: 5, weight: 3 }],
-        rationale: "Grounded in the gate: `kind.rs:68` <exit 2>.",
-      },
-    };
-
-    expect(rowHtml(row)).not.toContain('<div class="rationale">');
-    expand("quiet-row");
-    const html = rowHtml(row);
-    expect(html).toContain('<div class="rationale">');
-    expect(html).toContain("&lt;exit 2&gt;");
-    expect(html).toContain("<code>kind.rs:68</code>");
-    expect(html.indexOf("Correctness")).toBeLessThan(html.indexOf("rationale"));
   });
 });
 
@@ -212,6 +45,18 @@ describe("rememberRationales", () => {
     const payload = { rows: [{ key: "b" }] };
     expect(() => rememberRationales(payload)).not.toThrow();
     expect(payload.rows[0]).toEqual({ key: "b" });
+  });
+
+  test("keys a rationale exactly as scripts/events-api.ts does", () => {
+    const keyTemplate = (path) =>
+      readFileSync(new URL(path, import.meta.url), "utf-8").match(
+        /function rationaleKey\([^)]*\)\s*\{\s*return (`[^`]*`)/,
+      )?.[1];
+
+    expect(keyTemplate("./fleet.js")).toBeDefined();
+    expect(keyTemplate("./fleet.js")).toBe(
+      keyTemplate("../../../scripts/events-api.ts"),
+    );
   });
 });
 
@@ -328,446 +173,89 @@ describe("elapsedByTask", () => {
   });
 });
 
-describe("tickGraphElapsed", () => {
-  test("rewrites only the berths that stamped a start", () => {
-    const live = { dataset: { elapsedSince: "1000" }, textContent: "0.0s" };
-    const settled = { dataset: {}, textContent: "5.0s" };
-    const root = {
-      querySelectorAll: (selector) =>
-        selector === "[data-elapsed-since]" ? [live] : [settled],
-    };
+test("clock drops seconds once a run passes an hour", () => {
+  expect([0, 42_900, 252_000, 9_660_000].map(clock)).toEqual([
+    "0s",
+    "42s",
+    "4m 12s",
+    "2h 41m",
+  ]);
+});
 
-    tickGraphElapsed(root, 46_000);
-
-    expect(live.textContent).toBe("45.0s");
-    expect(settled.textContent).toBe("5.0s");
-  });
-
-  test("does nothing without a root", () => {
-    expect(() => tickGraphElapsed(null, 1_000)).not.toThrow();
+describe("outcomeOf", () => {
+  test.each([
+    [{ status: "in-flight", outcome: "failed" }, "flying"],
+    [{ status: "abandoned" }, "lost"],
+    [
+      { status: "finished", role: "judge", score: { hardFailed: true } },
+      "failed",
+    ],
+    [{ status: "finished", role: "verify", outcome: "passed" }, "passed"],
+    [
+      { status: "finished", role: "dev", score: { hardFailed: true } },
+      "finished",
+    ],
+  ])("%p reads %s", (row, expected) => {
+    expect(outcomeOf(row)).toBe(expected);
   });
 });
 
-describe("fleet collapse", () => {
-  const render = () =>
-    withStubDocument(() =>
-      renderFleet(
-        [{ key: "a", role: "dev", ref: "ui/01", status: "in-flight" }],
-        1,
-        true,
-        "connected",
-      ),
-    );
-
-  afterEach(() => {
-    if (isFleetCollapsed()) toggleFleet();
-  });
-
-  test("renders expanded with a toggle that says so", () => {
-    const root = render();
-
-    expect(root.className).not.toContain("-collapsed");
-    expect(root.innerHTML).toContain('class="fleet-toggle"');
-    expect(root.innerHTML).toContain('aria-expanded="true"');
-    expect(root.innerHTML).toContain("fleet-table");
-  });
-
-  test("drops the table but keeps the heading when collapsed", () => {
-    toggleFleet();
-    const root = render();
-
-    expect(root.className).toContain("-collapsed");
-    expect(root.innerHTML).toContain('aria-expanded="false"');
-    expect(root.innerHTML).toContain("Agent fleet");
-    expect(root.innerHTML).not.toContain("fleet-table");
-  });
-
-  test("keeps the collapsed choice across re-renders", () => {
-    toggleFleet();
-    render();
-    const second = render();
-
-    expect(second.className).toContain("-collapsed");
-    expect(isFleetCollapsed()).toBe(true);
-  });
+test("roleOf falls back to the role the log recorded", () => {
+  expect(roleOf({ role: "dev", identity: "a/01|dev|1" })).toBe("dev");
+  expect(roleOf({ role: "unknown", identity: "a/01|debrief|-" })).toBe(
+    "debrief",
+  );
 });
 
-describe("fleet sticky offsets", () => {
-  // The column header used to stick at a hardcoded 42px, guessed from the
-  // heading's rendered height. Adding a control to the heading grew it past 42
-  // and the ROLE bar slid over the panel title. Both offsets must now come from
-  // the same declaration, so neither can drift again.
-  const css = readFileSync(new URL("../style.css", import.meta.url), "utf-8");
-  const rule = (selector) =>
-    (
-      css.match(new RegExp(`\\${selector}[,\\s][^{]*\\{[^}]*\\}`, "g")) ?? []
-    ).join("\n");
-
-  test("the heading declares its own height", () => {
-    expect(rule(".fleet-heading")).toContain(
-      "block-size: var(--fleet-heading-height)",
-    );
-    expect(rule(".fleet-heading")).toContain("box-sizing: border-box");
+test("splitMessage lifts a leading verdict and leaves other prose alone", () => {
+  expect(splitMessage("PASS — all clean")).toEqual({
+    verdict: "PASS",
+    body: "all clean",
   });
-
-  test("the column header sticks at exactly that height", () => {
-    expect(rule(".fleet-columns")).toContain(
-      "inset-block-start: var(--fleet-heading-height)",
-    );
-    expect(rule(".fleet-columns")).not.toMatch(/inset-block-start:\s*\d+px/);
+  expect(splitMessage("Passed the baton")).toEqual({
+    verdict: "",
+    body: "Passed the baton",
   });
-
-  test("the heading stacks above the column header", () => {
-    const layer = (selector) =>
-      Number(rule(selector).match(/z-index:\s*(\d+)/)?.[1] ?? 0);
-
-    expect(layer(".fleet-heading")).toBeGreaterThan(layer(".fleet-columns"));
-  });
+  expect(splitMessage(undefined).body).toBe("");
 });
 
-describe("gate outcome colouring", () => {
-  test("marks a rejected verifier row", () => {
-    const html = rowHtml({
-      key: "verify:ui/01#1",
-      role: "verify",
-      ref: "ui/01",
-      status: "finished",
-      outcome: "failed",
-    });
-
-    expect(html).toContain("-rejected");
-  });
-
-  test("leaves a passing verifier row alone", () => {
-    const html = rowHtml({
-      key: "verify:ui/01#1",
-      role: "verify",
-      ref: "ui/01",
-      status: "finished",
-      outcome: "passed",
-    });
-
-    expect(html).not.toContain("-rejected");
-    expect(html).toContain("-finished");
-  });
-
-  test("never gives an abandoned row the finished look", () => {
-    const html = rowHtml({
-      key: "dev:ui/01#1",
-      role: "dev",
-      ref: "ui/01",
-      status: "abandoned",
-    });
-
-    expect(html).toContain("-abandoned");
-    expect(html).not.toContain("-finished");
-  });
-
-  test("keys a rationale exactly as scripts/events-api.ts does", () => {
-    const keyTemplate = (path) =>
-      readFileSync(new URL(path, import.meta.url), "utf-8").match(
-        /function rationaleKey\([^)]*\)\s*\{\s*return (`[^`]*`)/,
-      )?.[1];
-
-    expect(keyTemplate("./fleet.js")).toBeDefined();
-    expect(keyTemplate("./fleet.js")).toBe(
-      keyTemplate("../../../scripts/events-api.ts"),
-    );
-  });
-
-  test("keeps the hard-fail state distinct from a plain rejection", () => {
-    const html = rowHtml({
-      key: "judge:ui/01#1",
-      role: "judge",
-      ref: "ui/01",
-      status: "finished",
-      outcome: "failed",
-      score: { weighted: 1.2, passed: false, hardFailed: true, breakdown: [] },
-    });
-
-    expect(html).toContain("-failed");
-    expect(html).not.toContain("-rejected");
-    expect(html).toContain('<span class="failure">hard fail</span>');
-  });
-
-  test("names the dimensions that vetoed in the hard-fail label", () => {
-    const html = rowHtml({
-      key: "judge:ui/01#1",
-      role: "judge",
-      ref: "ui/01",
-      status: "finished",
-      outcome: "failed",
-      score: {
-        weighted: 4.6,
-        passed: false,
-        hardFailed: true,
-        vetoedBy: ["Correctness", "Security"],
-        breakdown: [],
-      },
-    });
-
-    expect(html).toContain(
-      '<span class="failure">hard fail: Correctness, Security</span>',
-    );
-  });
+test("foldLog folds neighbouring notes that never started, never two agents", () => {
+  const note = (key) => ({ key, identity: "a/01|debrief|-" });
+  const agent = (key) => ({ key, identity: "a/01|dev|1", startedAt: "t" });
+  const rows = [note("n1"), note("n2"), agent("d1"), agent("d2"), note("n3")];
+  expect(foldLog(rows).map(({ key, more }) => [key, more.length])).toEqual([
+    ["n1", 1],
+    ["d1", 0],
+    ["d2", 0],
+    ["n3", 0],
+  ]);
 });
 
-describe("renderMessage", () => {
-  test("lifts a leading PASS into a chip and drops the dash after it", () => {
-    expect(renderMessage("PASS — All verification commands succeeded")).toBe(
-      '<span class="msg-verdict -pass">PASS</span>All verification commands succeeded',
-    );
-  });
+describe("headline", () => {
+  const task = (ref, state, dependsOn = []) => ({ ref, state, dependsOn });
 
-  test("colours a FAIL chip as a failure, not as a pass", () => {
-    expect(renderMessage("FAIL — nope")).toContain(
-      '<span class="msg-verdict -fail">FAIL</span>',
-    );
-  });
-
-  test("marks the bare identifiers agents write without backticks", () => {
-    const html = renderMessage(
-      "db:prepare fails with ActiveRecord::InvalidMigrationTimestampError because 20260901000100 is in the future",
-    );
-
-    expect(html).toContain("<code>db:prepare</code>");
-    expect(html).toContain(
-      "<code>ActiveRecord::InvalidMigrationTimestampError</code>",
-    );
-    expect(html).toContain("<code>20260901000100</code>");
-  });
-
-  test("marks snake_case but leaves ordinary prose alone", () => {
-    const html = renderMessage(
-      "the cms_kit installation is complete and green",
-    );
-
-    expect(html).toContain("<code>cms_kit</code>");
-    expect(html).toContain("installation is complete and green");
-    expect(html).not.toContain("<code>installation</code>");
-  });
-
-  test("does not match across the space in `shas: 32b4ea0`", () => {
-    const html = renderMessage("committed shas: 32b4ea0");
-    expect(html).toContain("committed shas: ");
-    expect(html).toContain("<code>32b4ea0</code>");
-  });
-
-  test("escapes the text and never breaks an entity apart", () => {
-    const html = renderMessage("<script>alert('x')</script> & done");
-
-    expect(html).not.toContain("<script>");
-    expect(html).toContain("&lt;script&gt;");
-    expect(html).toContain("&amp;");
-    expect(html).not.toContain("<code>&");
-  });
-
-  test("renders an absent message as nothing at all", () => {
-    expect(renderMessage(undefined)).toBe("");
-    expect(renderMessage("")).toBe("");
-  });
-});
-
-describe("Tokens under the role chip", () => {
-  test("reads N/A, never 0, for a row with no matched transcript", () => {
-    const html = rowHtml({
-      key: "dev:ui/01#1",
-      role: "dev",
-      ref: "ui/01",
-      status: "finished",
+  test("names the unfinished task that holds up the most work", () => {
+    expect(
+      headline([
+        task("a/01", "in-progress"),
+        task("a/02", "in-progress"),
+        task("b/01", "blocked", ["a/02"]),
+        task("b/02", "blocked", ["b/01"]),
+      ]),
+    ).toEqual({
+      text: "2 tasks in flight.",
+      hold: "a/02",
+      waiting: "holds up 2 tasks.",
     });
+  });
 
-    expect(html).toContain(
-      '<span class="role-tokens" title="no transcript matched this agent">N/A</span>',
+  test("reports a finished run, a stalled one and an empty one", () => {
+    expect(headline([task("a/01", "done")], "2m 0s").text).toBe(
+      "All 1 task landed in 2m 0s.",
     );
-  });
-
-  test("renders fresh tokens, with the billed total and its parts in the title", () => {
-    const html = rowHtml({
-      key: "dev:ui/01#1",
-      role: "dev",
-      ref: "ui/01",
-      status: "finished",
-      usage: {
-        input: 352,
-        output: 3465,
-        cacheRead: 120_000,
-        cacheWrite: 8_000,
-      },
-    });
-
-    expect(html).toContain(
-      '<span class="role-tokens -normal" title="fresh 8000 · billed total 131817 (cache read 120000 · input 352 · output 3465)">8.0K</span>',
+    expect(headline([task("a/01", "ready")]).text).toBe(
+      "Nothing in flight, 1 ready to start.",
     );
-  });
-
-  test("carries the budget tier the fresh count falls in, unmoved by cache reads", () => {
-    const tierOf = (cacheWrite) =>
-      rowHtml({
-        key: "dev:ui/01#1",
-        role: "dev",
-        ref: "ui/01",
-        status: "finished",
-        usage: { input: 0, output: 0, cacheRead: 5_000_000, cacheWrite },
-      }).match(/class="role-tokens ([^"]+)"/)[1];
-
-    expect(tierOf(59_999)).toBe("-normal");
-    expect(tierOf(60_000)).toBe("-warn");
-    expect(tierOf(99_999)).toBe("-warn");
-    expect(tierOf(100_000)).toBe("-danger");
-  });
-
-  test("prints the external engine's spend as its own figure, never merged in", () => {
-    const html = rowHtml({
-      key: "dev:ui/01#1",
-      role: "dev",
-      ref: "ui/01",
-      status: "finished",
-      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 35_100 },
-      codexUsage: { input: 0, output: 500, cacheRead: 900, cacheWrite: 54_800 },
-    });
-
-    expect(html).toContain(">35.1K</span>");
-    expect(html).toContain(">54.8K</span>");
-    expect(html).not.toContain(">89.9K<");
-  });
-
-  test("labels a codex figure `codex` when the rollout reported no model", () => {
-    const html = rowHtml({
-      key: "dev:ui/01#1",
-      role: "dev",
-      ref: "ui/01",
-      status: "finished",
-      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 35_100 },
-      codexUsage: { input: 0, output: 500, cacheRead: 900, cacheWrite: 54_800 },
-    });
-
-    expect(html).toContain(
-      '<span class="role-model -codex" title="codex">codex</span>',
-    );
-  });
-
-  test("tiers the codex figure on the same thresholds as the Claude one", () => {
-    const tierOf = (cacheWrite) =>
-      rowHtml({
-        key: "dev:ui/01#1",
-        role: "dev",
-        ref: "ui/01",
-        status: "finished",
-        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-        codexUsage: { input: 0, output: 0, cacheRead: 0, cacheWrite },
-      }).match(/class="role-tokens -codex ([^"]+)"/)[1];
-
-    expect(tierOf(59_999)).toBe("-normal");
-    expect(tierOf(60_000)).toBe("-warn");
-    expect(tierOf(100_000)).toBe("-danger");
-  });
-
-  test("renders no codex figure for a row that drove no external engine", () => {
-    const html = rowHtml({
-      key: "dev:ui/01#1",
-      role: "dev",
-      ref: "ui/01",
-      status: "finished",
-      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 35_100 },
-    });
-
-    expect(html).not.toContain("-codex");
-  });
-
-  test("sits inside the role cell, not in a column of its own", () => {
-    const html = rowHtml({
-      key: "dev:ui/01#1",
-      role: "dev",
-      ref: "ui/01",
-      status: "finished",
-      usage: { input: 352, output: 3465, cacheRead: 0, cacheWrite: 0 },
-    });
-
-    expect(html).not.toContain("fleet-cell -tokens");
-    expect(html).toContain(
-      '<span class="role-badge">dev</span><span class="role-tokens',
-    );
-  });
-
-  test("keeps the column header count in step with the row cell count", () => {
-    const html = rowHtml({
-      key: "dev:ui/01#1",
-      role: "dev",
-      ref: "ui/01",
-      status: "finished",
-    });
-    const headerCount = (html.match(/role="columnheader"/g) ?? []).length;
-    const cellCount = (html.match(/class="fleet-cell/g) ?? []).length;
-
-    expect(headerCount).toBe(cellCount);
-  });
-});
-
-describe("Model chip under the role chip", () => {
-  test("renders the Claude family word, before the token chip", () => {
-    const html = rowHtml({
-      key: "dev:ui/01#1",
-      role: "dev",
-      ref: "ui/01",
-      status: "finished",
-      models: ["claude-opus-5"],
-      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 8_000 },
-    });
-
-    expect(html).toContain(
-      '<span class="role-model" title="claude-opus-5">opus</span><span class="role-tokens',
-    );
-  });
-
-  test("renders the codex chip with the -codex class, before the codex token chip", () => {
-    const html = rowHtml({
-      key: "dev:ui/01#1",
-      role: "dev",
-      ref: "ui/01",
-      status: "finished",
-      codexUsage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 54_800 },
-      codexModels: ["gpt-6-astra"],
-    });
-
-    expect(html).toContain(
-      '<span class="role-model -codex" title="gpt-6-astra">gpt 6 astra</span><span class="role-tokens -codex',
-    );
-  });
-
-  test("dedupes several raw ids into one chip and carries all of them in the title", () => {
-    const html = rowHtml({
-      key: "dev:ui/01#1",
-      role: "dev",
-      ref: "ui/01",
-      status: "finished",
-      models: ["claude-opus-5", "claude-opus-5-1"],
-      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    });
-
-    expect(html).toContain(
-      '<span class="role-model" title="claude-opus-5, claude-opus-5-1">opus</span>',
-    );
-  });
-
-  test("renders nothing at all when the list is absent or empty", () => {
-    const absent = rowHtml({
-      key: "dev:ui/01#1",
-      role: "dev",
-      ref: "ui/01",
-      status: "finished",
-      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    });
-    const empty = rowHtml({
-      key: "dev:ui/01#1",
-      role: "dev",
-      ref: "ui/01",
-      status: "finished",
-      models: [],
-      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    });
-
-    expect(absent).not.toContain("role-model");
-    expect(empty).not.toContain("role-model");
+    expect(headline([]).text).toBe("No tasks in this plan yet.");
   });
 });

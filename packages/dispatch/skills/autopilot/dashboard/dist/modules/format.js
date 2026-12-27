@@ -79,25 +79,8 @@ export function percent(value, maximum = SCORE_MAX) {
   return `${(number / maximum) * 100}%`;
 }
 
-export function scoreClass(score) {
-  if (score.hardFailed) return "-failed";
-  if (score.passed) return "-passed";
-  return "-pending";
-}
-
 export function formatScore(score) {
   return Number(score).toFixed(2);
-}
-
-/**
- * Lives here rather than in fleet.js, where it started, because the fleet row,
- * the run header, and the berth plate all print it and a formatter shared three
- * ways is a formatter, not a fleet concern.
- */
-export function formatDuration(elapsedMs) {
-  const seconds = Math.max(0, elapsedMs) / 1_000;
-  if (seconds < 60) return `${seconds.toFixed(1)}s`;
-  return `${Math.floor(seconds / 60)}m ${Math.floor(seconds % 60)}s`;
 }
 
 export function waveHint(waves) {
@@ -151,7 +134,7 @@ function renderDimensions(breakdown) {
 
 const INLINE_MARKUP = /(`[^`\n]+`|\*\*[^*\n]+\*\*|\*[^*\n]+\*)/g;
 
-function renderInline(text) {
+export function renderInline(text) {
   return (
     text
       .split(INLINE_MARKUP)

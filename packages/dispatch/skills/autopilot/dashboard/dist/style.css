@@ -1,1634 +1,1601 @@
+@font-face {
+  font-family: "Mona Sans";
+  font-weight: 200 900;
+  font-display: swap;
+  src: url("./fonts/mona-sans-latin-ext.woff2") format("woff2");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+    U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+@font-face {
+  font-family: "Mona Sans";
+  font-weight: 200 900;
+  font-display: swap;
+  src: url("./fonts/mona-sans-latin.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
+
 :root {
-  --ground: #0e1114;
-  --surface: #171b20;
-  --surface-2: #1e242b;
-  --rule: #262c33;
-  --text: #d2d8df;
-  --muted: #7c8794;
-  --faint: #4c555f;
-  --state-flight: #c3843f;
-  --state-done: #5fa249;
-  --state-ready: #4e97a1;
-  --state-blocked: #4f5b69;
-  --state-alert: #fa6b66;
+  color-scheme: light dark;
 
-  --font-mono:
-    ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --text-xs: 11px;
-  --text-sm: 12px;
-  --text-md: 13px;
-  --text-lg: 16px;
-  --text-xl: 22px;
-  --text-reading: 14px;
+  --ground: light-dark(oklch(0.905 0.024 232), oklch(0.232 0.028 236));
+  --ground-far: light-dark(oklch(0.955 0.014 232), oklch(0.285 0.032 234));
+  --sheet: light-dark(oklch(0.993 0.002 232), oklch(0.272 0.022 240));
+  --raised: light-dark(oklch(1 0 0), oklch(0.325 0.024 240));
+  --sunken: light-dark(oklch(0.958 0.008 232), oklch(0.236 0.021 240));
+  --hover: light-dark(oklch(0.968 0.009 232), oklch(0.305 0.024 240));
 
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-6: 24px;
-  --space-8: 32px;
-  --radius-sm: 2px;
-  --radius-md: 4px;
+  --ink: light-dark(oklch(0.255 0.03 245), oklch(0.945 0.008 230));
+  --ink-2: light-dark(oklch(0.435 0.03 242), oklch(0.79 0.016 232));
+  --ink-3: light-dark(oklch(0.52 0.026 240), oklch(0.69 0.02 234));
+  --line: color-mix(in oklab, var(--ink) 11%, transparent);
 
-  --border-width: 1px;
-  --token-normal: var(--text);
-  --token-warn: var(--state-flight);
-  --token-danger: var(--state-alert);
-  --token-codex: var(--state-ready);
-  --header-min-height: 64px;
-  --ring-size: 32px;
-  --ring-stroke: 2px;
-  --focus-width: 2px;
-  --focus-offset: 2px;
-  --motion-duration: 150ms;
-  --flight-duration: 2s;
+  --flight: light-dark(oklch(0.545 0.135 55), oklch(0.82 0.125 74));
+  --done: light-dark(oklch(0.49 0.09 168), oklch(0.79 0.095 168));
+  --ready: light-dark(oklch(0.5 0.115 246), oklch(0.79 0.085 238));
+  --blocked: var(--ink-3);
+  --alert: light-dark(oklch(0.53 0.185 26), oklch(0.755 0.135 26));
+
+  --shade-1: light-dark(
+    oklch(0.42 0.06 245 / 0.1),
+    oklch(0.09 0.02 240 / 0.34)
+  );
+  --shade-2: light-dark(
+    oklch(0.42 0.06 245 / 0.14),
+    oklch(0.09 0.02 240 / 0.46)
+  );
+  --rim: light-dark(oklch(1 0 0 / 0.9), oklch(1 0 0 / 0.075));
+  --lift-1: 0 1px 2px var(--shade-2), inset 0 1px 0 var(--rim);
+  --lift-2:
+    0 1px 2px var(--shade-1), 0 5px 12px -3px var(--shade-2),
+    inset 0 1px 0 var(--rim);
+  --lift-3:
+    0 2px 4px var(--shade-1), 0 10px 18px -4px var(--shade-1),
+    0 26px 38px -10px var(--shade-2), inset 0 1px 0 var(--rim);
+  --lift-sheet:
+    0 2px 6px var(--shade-1), 0 18px 40px -8px var(--shade-1),
+    0 44px 90px -20px var(--shade-2), inset 0 1px 0 var(--rim);
+  --press: inset 0 1px 3px var(--shade-2), 0 1px 0 var(--rim);
+
+  --out: cubic-bezier(0.16, 1, 0.3, 1);
+  --sans: "Mona Sans", "Noto Sans TC", "PingFang TC", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+
+  accent-color: var(--ready);
+  scrollbar-color: color-mix(in oklab, var(--ink) 22%, transparent) transparent;
+  scrollbar-width: thin;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+}
+[v-cloak] {
+  visibility: hidden;
+}
+html,
+body {
+  block-size: 100%;
+}
+body {
+  overflow: hidden;
+  background: linear-gradient(200deg, var(--ground-far), var(--ground) 70%);
+  color: var(--ink);
+  font: 400 0.9063rem / 1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+::selection {
+  background: color-mix(in oklab, var(--ready) 32%, transparent);
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+button {
+  border: 0;
+  padding: 0;
+  background: none;
+  text-align: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:disabled {
+  cursor: default;
+}
+:focus-visible {
+  outline: 2px solid var(--ready);
+  outline-offset: 2px;
+}
+ol,
+ul {
+  padding: 0;
+  list-style: none;
+}
+time,
+.c-run-gauges dd,
+.foot,
+.time,
+.meta,
+.c-recorder-strip,
+.c-agent-pager,
+.figure,
+.c-score-rubric .score {
+  font-variant-numeric: tabular-nums;
+}
+.c-icon-sprite {
+  position: absolute;
+  inline-size: 0;
+  block-size: 0;
+}
+.icon {
+  display: block;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.c-sky-canvas {
+  position: fixed;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+  transition: opacity 700ms var(--out);
+}
+:root[data-sky] .c-sky-canvas {
+  opacity: 1;
+}
+
+.c-flight-deck {
+  --sheet-size: clamp(27rem, 43vw, 42rem);
+  position: fixed;
+  inset: 0;
+}
+
+/* Map */
+
+.c-map-pane {
+  position: absolute;
+  inset: 0 calc(var(--sheet-size) + 0.875rem) 0 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  transition: opacity 260ms var(--out);
+}
+.c-plan-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.75rem 2rem;
+  padding: 1.5rem 2rem 0.5rem;
+
+  h1 {
+    font-size: 1.375rem;
+    font-weight: 650;
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+  p {
+    color: var(--ink-2);
+  }
+}
+.c-run-gauges {
+  display: grid;
+  grid-auto-flow: column;
+  justify-content: start;
+  gap: 1.5rem;
+
+  div {
+    display: grid;
+    justify-items: end;
+  }
+  dd {
+    font-size: 1.0625rem;
+    font-weight: 600;
+    line-height: 1.6;
+  }
+  dt {
+    color: var(--ink-2);
+    font-size: 0.8125rem;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+}
+.c-state-tally {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-inline-start: -0.5rem;
+
+  button {
+    display: grid;
+    grid-auto-flow: column;
+    justify-content: start;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.25rem 0.75rem 0.25rem 0.375rem;
+    border-radius: 0.625rem;
+    color: var(--ink-2);
+    transition:
+      background 160ms,
+      box-shadow 220ms var(--out),
+      scale 160ms var(--out);
+  }
+  strong {
+    color: var(--ink);
+    font-weight: 650;
+  }
+  button:hover {
+    background: color-mix(in oklab, var(--sheet) 55%, transparent);
+  }
+  button:active {
+    scale: 0.97;
+  }
+  button[aria-pressed="true"] {
+    background: var(--raised);
+    box-shadow: var(--lift-2);
+  }
+}
+
+.c-state-badge {
+  --tone: var(--ink-3);
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border-radius: 0.5rem;
+  background: color-mix(in oklab, var(--tone) 15%, transparent);
+  color: var(--tone);
+
+  .icon {
+    inline-size: 1rem;
+    block-size: 1rem;
+    stroke-width: 1.8;
+  }
+}
+.-in-progress > .c-state-badge,
+.-flying > .c-state-badge,
+.-in-progress .top .c-state-badge,
+.c-state-badge.-in-progress {
+  --tone: var(--flight);
+}
+.-done > .c-state-badge,
+.-passed > .c-state-badge,
+.-done .top .c-state-badge {
+  --tone: var(--done);
+}
+.-ready > .c-state-badge,
+.-ready .top .c-state-badge {
+  --tone: var(--ready);
+}
+.-failed > .c-state-badge,
+.-lost > .c-state-badge,
+.-invalid > .c-state-badge,
+.-invalid .top .c-state-badge {
+  --tone: var(--alert);
+}
+
+.c-task-map {
+  overflow: auto;
+  padding: 1.75rem 2rem 3.5rem;
+  mask-image: linear-gradient(
+    transparent,
+    #000 1.5rem,
+    #000 calc(100% - 3rem),
+    transparent
+  );
+}
+.c-map-field {
+  position: relative;
+  margin-inline: auto;
+}
+.c-map-notice {
+  max-inline-size: 38rem;
+  margin: 0 auto 1.5rem;
+  padding: 0.875rem 1.125rem;
+  border-radius: 0.875rem;
+  background: var(--raised);
+  box-shadow: var(--lift-2);
+
+  strong {
+    color: var(--alert);
+  }
+}
+
+.c-map-edges {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+  fill: none;
+  pointer-events: none;
+
+  path {
+    stroke: color-mix(in oklab, var(--ink) 20%, transparent);
+    stroke-width: 1.5;
+    transition:
+      stroke 240ms,
+      stroke-width 240ms var(--out),
+      opacity 240ms;
+  }
+  .-cleared {
+    stroke: color-mix(in oklab, var(--done) 34%, transparent);
+  }
+  .-feeding {
+    stroke: var(--flight);
+    stroke-dasharray: 2.5 2.5;
+    animation: feed 1.4s linear infinite;
+  }
+  .-lit {
+    stroke: var(--ink);
+    stroke-width: 2.25;
+  }
+  .-dim {
+    opacity: 0.22;
+  }
+}
+@keyframes feed {
+  to {
+    stroke-dashoffset: -10;
+  }
+}
+
+.c-task-plate {
+  position: absolute;
+  inline-size: 188px;
+  block-size: 94px;
+  border-radius: 0.875rem;
+  translate: var(--x) var(--y);
+  perspective: 600px;
+  transition:
+    translate 560ms var(--out),
+    opacity 240ms;
+
+  .face {
+    --height: 0px;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    block-size: 100%;
+    padding: 0.5rem 0.625rem 0.5rem;
+    border-radius: inherit;
+    background: var(--raised);
+    box-shadow: var(--lift-1);
+    transform: translateY(var(--height)) rotateX(var(--tilt-x, 0deg))
+      rotateY(var(--tilt-y, 0deg));
+    transition:
+      transform 420ms var(--out),
+      box-shadow 420ms var(--out),
+      background 420ms;
+  }
+  .top {
+    display: grid;
+    grid-template-columns: auto auto 1fr;
+    align-items: center;
+    gap: 0.4375rem;
+  }
+  .c-state-badge {
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    border-radius: 0.4375rem;
+  }
+  .c-state-badge .icon {
+    inline-size: 0.875rem;
+    block-size: 0.875rem;
+    stroke-width: 2.2;
+  }
+  .ref {
+    color: var(--ink-2);
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+  .tries {
+    justify-self: end;
+  }
+  .name {
+    display: -webkit-box;
+    align-self: center;
+    overflow: hidden;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.25;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .foot {
+    display: grid;
+    grid-auto-flow: column;
+    justify-content: space-between;
+    min-block-size: 1.125rem;
+    color: var(--ink-3);
+    font-size: 0.75rem;
+  }
+
+  &.-ready .face {
+    box-shadow: var(--lift-2);
+  }
+  &.-blocked .face {
+    background: var(--sunken);
+    box-shadow: var(--press);
+  }
+  &.-blocked .name {
+    color: var(--ink-2);
+    font-weight: 500;
+  }
+  &.-in-progress .face {
+    --height: -6px;
+    box-shadow: var(--lift-3);
+    animation: hold-altitude 5s ease-in-out infinite;
+  }
+  &.-in-progress .foot {
+    color: var(--flight);
+    font-weight: 550;
+  }
+
+  &:hover,
+  &:focus-visible {
+    z-index: 2;
+  }
+  &:hover .face {
+    --height: -4px;
+    background: var(--raised);
+    box-shadow: var(--lift-3);
+    transition-duration: 160ms;
+  }
+  &.-in-progress:hover .face {
+    --height: -8px;
+  }
+  &:active .face {
+    --height: 0px;
+    box-shadow: var(--lift-1);
+    transition-duration: 80ms;
+  }
+  &[data-dim] {
+    opacity: 0.38;
+  }
+  &[data-selected] {
+    z-index: 1;
+    outline: 2px solid var(--ink);
+    outline-offset: 4px;
+  }
+  &[data-landed] .face {
+    animation: touch-down 1.1s var(--out);
+  }
+  &[data-landed] .c-state-badge .icon {
+    stroke-dasharray: 20;
+    animation: draw 700ms 260ms var(--out) backwards;
+  }
+}
+@keyframes hold-altitude {
+  50% {
+    translate: 0 -3px;
+  }
+}
+@keyframes touch-down {
+  0% {
+    transform: translateY(-14px);
+    box-shadow: var(--lift-3);
+  }
+  45% {
+    transform: translateY(2px) scale(0.985);
+    box-shadow: var(--lift-1);
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 20;
+  }
+}
+.tries {
+  padding-inline: 0.375rem;
+  border-radius: 0.375rem;
+  background: color-mix(in oklab, var(--flight) 15%, transparent);
+  color: var(--flight);
+  font-size: 0.75rem;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.c-deck-dock {
+  display: grid;
+  grid-auto-flow: column;
+  justify-content: start;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0 2rem 1.25rem;
+}
+.c-sky-switch {
+  display: grid;
+  grid-auto-flow: column;
+  justify-content: start;
+  align-items: center;
+  gap: 0.5rem;
+  block-size: 2.25rem;
+  padding-inline: 0.625rem 0.5rem;
+  border-radius: 0.75rem;
+  background: var(--raised);
+  box-shadow: var(--lift-2);
+  font-weight: 550;
+
+  .track {
+    inline-size: 2.125rem;
+    block-size: 1.25rem;
+    padding: 0.1875rem;
+    border-radius: 1rem;
+    background: var(--sunken);
+    box-shadow: var(--press);
+    transition: background 240ms;
+  }
+  .thumb {
+    display: block;
+    inline-size: 0.875rem;
+    block-size: 0.875rem;
+    border-radius: 1rem;
+    background: var(--ink-3);
+    transition:
+      translate 260ms var(--out),
+      inline-size 180ms var(--out),
+      background 240ms;
+  }
+  &[aria-checked="true"] .track {
+    background: color-mix(in oklab, var(--ready) 38%, var(--sunken));
+  }
+  &[aria-checked="true"] .thumb {
+    translate: 0.875rem;
+    background: var(--ink);
+  }
+  &:active .thumb {
+    inline-size: 1.0625rem;
+  }
+  &[aria-checked="true"]:active .thumb {
+    translate: 0.6875rem;
+  }
+  &:disabled {
+    opacity: 0.55;
+  }
+}
+.link {
+  color: var(--ink-2);
+}
+
+.c-segment-control {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: repeat(var(--of), minmax(0, 1fr));
+  padding: 0.1875rem;
+  border-radius: 0.75rem;
+  background: var(--sunken);
+  box-shadow: var(--press);
+
+  &::before {
+    position: absolute;
+    inset-block: 0.1875rem;
+    inset-inline-start: 0.1875rem;
+    inline-size: calc((100% - 0.375rem) / var(--of));
+    border-radius: 0.5625rem;
+    background: var(--raised);
+    box-shadow: var(--lift-2);
+    content: "";
+    translate: calc(var(--at) * 100%);
+    transition: translate 320ms var(--out);
+  }
+  button {
+    position: relative;
+    display: grid;
+    grid-auto-flow: column;
+    justify-content: center;
+    align-items: center;
+    gap: 0.375rem;
+    block-size: 1.875rem;
+    padding-inline: 0.875rem;
+    border-radius: 0.5625rem;
+    color: var(--ink-2);
+    font-weight: 550;
+    transition: color 160ms;
+  }
+  button:hover,
+  button[aria-pressed="true"] {
+    color: var(--ink);
+  }
+  .count {
+    color: var(--ink-3);
+    font-weight: 450;
+  }
+  &.-icons button {
+    padding-inline: 0.5rem;
+  }
+}
+
+/* Reader */
+
+.c-reader-sheet {
+  position: absolute;
+  inset-block: 0.875rem;
+  inset-inline-end: 0.875rem;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  inline-size: var(--sheet-size);
+  overflow: hidden;
+  border-radius: 1.375rem;
+  background: var(--sheet);
+  box-shadow: var(--lift-sheet);
+  transition: inline-size 460ms var(--out);
+}
+.-wide .c-reader-sheet {
+  inline-size: calc(100vw - 1.75rem);
+}
+.-wide .c-map-pane {
+  opacity: 0;
+  visibility: hidden;
+}
+.c-reader-bar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 0.875rem;
+}
+.c-tool-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border-radius: 0.6875rem;
+  color: var(--ink-2);
+  transition:
+    background 160ms,
+    color 160ms,
+    scale 160ms var(--out);
+
+  &:hover,
+  &[aria-pressed="true"] {
+    background: var(--hover);
+    color: var(--ink);
+  }
+  &:active {
+    scale: 0.93;
+  }
+}
+.c-reader-trail {
+  display: grid;
+  grid-auto-flow: column;
+  justify-content: start;
+  align-items: center;
+  gap: 0.25rem;
+  min-inline-size: 0;
+  grid-column: 2;
+  color: var(--ink-3);
+
+  button {
+    padding: 0.25rem 0.5rem;
+    border-radius: 0.5rem;
+    color: var(--ink-2);
+    font-weight: 550;
+    white-space: nowrap;
+  }
+  button:hover:enabled {
+    background: var(--hover);
+    color: var(--ink);
+  }
+  button:disabled {
+    color: var(--ink);
+  }
+}
+.c-search-box {
+  display: grid;
+  grid-column: 3;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  inline-size: 15rem;
+  align-items: center;
+  gap: 0.375rem;
+  block-size: 2.25rem;
+  padding-inline: 0.625rem 0.4375rem;
+  border-radius: 0.6875rem;
+  background: var(--sunken);
+  box-shadow: var(--press);
+  color: var(--ink-3);
+  transition: inline-size 320ms var(--out);
+
+  &:focus-within {
+    inline-size: 19rem;
+    outline: 2px solid var(--ready);
+  }
+  input {
+    inline-size: 100%;
+    min-inline-size: 0;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: var(--ink);
+  }
+  input::placeholder {
+    color: var(--ink-3);
+    opacity: 1;
+  }
+  input::-webkit-search-cancel-button {
+    display: none;
+  }
+  &:focus-within kbd {
+    display: none;
+  }
+}
+kbd {
+  flex: none;
+  padding: 0 0.4375rem;
+  border-radius: 0.375rem;
+  background: var(--raised);
+  box-shadow: var(--lift-1);
+  color: var(--ink-2);
+  font: 500 0.75rem / 1.375rem var(--sans);
+}
+.c-reader-scroll {
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scroll-padding-block-start: 7.5rem;
+}
+.c-reader-page {
+  max-inline-size: 60rem;
+  margin-inline: auto;
+  padding: 0.5rem 1.5rem 3rem;
+  animation: arrive 320ms var(--out);
+}
+.c-page-view {
+  display: grid;
+  gap: 1.25rem;
+
+  > * {
+    min-inline-size: 0;
+  }
+}
+.-deeper {
+  --from: 1.5rem;
+}
+.-shallower {
+  --from: -1.5rem;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: var(--from, 0) 0;
+  }
+}
+
+.headline {
+  max-inline-size: 34ch;
+  font-size: 1.3125rem;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  text-wrap: pretty;
+}
+.inline {
+  color: var(--ready);
+  font-weight: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.2em;
+  transition: text-decoration-color 160ms;
+
+  &:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+.c-flying-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.75rem;
+
+  button {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.625rem;
+    inline-size: 100%;
+    overflow: hidden;
+    padding: 0.75rem 0.875rem;
+    border-radius: 0.875rem;
+    background: var(--raised);
+    box-shadow: var(--lift-2);
+    transition:
+      translate 260ms var(--out),
+      box-shadow 260ms var(--out);
+  }
+  button:hover {
+    translate: 0 -2px;
+    box-shadow: var(--lift-3);
+  }
+  button:active {
+    translate: 0 0;
+    box-shadow: var(--lift-1);
+  }
+  button::after {
+    position: absolute;
+    inset: auto 0 0;
+    block-size: 2px;
+    background: linear-gradient(90deg, transparent, var(--flight), transparent);
+    content: "";
+    animation: pass 2.6s ease-in-out infinite;
+  }
+  .time {
+    color: var(--flight);
+    font-weight: 550;
+  }
+}
+@keyframes pass {
+  from {
+    translate: -100%;
+  }
+  to {
+    translate: 100%;
+  }
+}
+.who {
+  color: var(--ink-2);
+
+  strong {
+    color: var(--ink);
+    font-weight: 620;
+  }
+}
+
+.c-page-view > .c-segment-control {
+  justify-self: start;
+}
+.c-agent-log {
+  display: grid;
+  margin-inline: -0.75rem;
+
+  li {
+    animation: arrive 360ms var(--out);
+  }
+}
+.c-log-entry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.125rem 0.75rem;
+  inline-size: 100%;
+  padding: 0.6875rem 0.75rem;
+  border-radius: 0.875rem;
+  transition:
+    background 140ms,
+    box-shadow 220ms var(--out);
+
+  &:hover {
+    background: var(--hover);
+  }
+  &:active {
+    box-shadow: var(--press);
+  }
+  .c-state-badge {
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+    border-radius: 0.5625rem;
+  }
+  .what {
+    display: grid;
+    gap: 0.125rem;
+  }
+  .who {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.4375rem;
+  }
+  .gist {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--ink-2);
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .meta {
+    display: grid;
+    align-content: start;
+    justify-items: end;
+    color: var(--ink-3);
+    font-size: 0.8125rem;
+    line-height: 1.375rem;
+  }
+}
+.meta .-warn {
+  color: var(--ink-2);
+}
+.meta .-danger {
+  color: var(--ink);
+  font-weight: 600;
+}
+.word {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.-passed .word {
+  color: var(--done);
+}
+.-failed .word,
+.-lost .word {
+  color: var(--alert);
+}
+.-flying .word {
+  color: var(--flight);
+}
+.gist code,
+.prose code {
+  padding: 0.05em 0.3em;
+  border-radius: 0.3em;
+  background: color-mix(in oklab, var(--ink) 8%, transparent);
+  font: 0.88em var(--mono);
+  overflow-wrap: anywhere;
+}
+.c-empty-note {
+  padding: 1.5rem;
+  border-radius: 1rem;
+  background: var(--sunken);
+  box-shadow: var(--press);
+  color: var(--ink-2);
+  text-align: center;
+}
+
+.c-page-heading {
+  display: grid;
+  gap: 0.375rem;
+
+  h2 {
+    font-size: 1.3125rem;
+    font-weight: 650;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+  .quiet {
+    color: var(--ink-2);
+    font-weight: 450;
+  }
+}
+.state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.875rem;
+  color: var(--ink-2);
+
+  .c-state-badge {
+    margin-inline-end: -0.375rem;
+  }
+}
+.c-task-facts {
+  display: grid;
+  gap: 0.5rem;
+
+  div {
+    display: grid;
+    grid-template-columns: 7.5rem minmax(0, 1fr);
+    align-items: baseline;
+  }
+  dt {
+    color: var(--ink-2);
+  }
+  dd {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    font-weight: 550;
+  }
+}
+.chip {
+  padding: 0.125rem 0.625rem;
+  border-radius: 0.5rem;
+  background: var(--raised);
+  box-shadow: var(--lift-1);
+  transition:
+    translate 200ms var(--out),
+    box-shadow 200ms var(--out);
+
+  &:hover {
+    translate: 0 -1px;
+    box-shadow: var(--lift-2);
+  }
+  &:active {
+    translate: 0 0;
+    box-shadow: var(--press);
+  }
+}
+.c-attempt-group h3,
+.c-agent-report h3 {
+  margin-block: 0.5rem 0.375rem;
+  font-size: 0.9375rem;
+  font-weight: 620;
+}
+
+.turn {
+  flex: none;
+  color: var(--ink-3);
+  transition: rotate 240ms var(--out);
+}
+[aria-expanded="true"] > .turn,
+details[open] > summary > .turn {
+  rotate: 90deg;
+}
+summary {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  cursor: pointer;
+  list-style: none;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+}
+.c-score-card {
+  border-radius: 1rem;
+  background: var(--raised);
+  box-shadow: var(--lift-2);
+
+  summary {
+    padding: 0.75rem 1rem;
+    border-radius: inherit;
+  }
+  .figure {
+    font-size: 1.125rem;
+    font-weight: 650;
+  }
+  .figure.-passed {
+    color: var(--done);
+  }
+  .figure.-failed {
+    color: var(--alert);
+  }
+}
+.c-score-rubric {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.25rem 1rem 1.125rem;
+  animation: unfold 260ms var(--out);
+
+  .dimension {
+    display: grid;
+    grid-template-columns: minmax(8rem, 13rem) minmax(0, 1fr) 2.5rem;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .label {
+    color: var(--ink-2);
+  }
+  .bar {
+    display: block;
+    block-size: 0.375rem;
+    border-radius: 1rem;
+    background: var(--sunken);
+    box-shadow: var(--press);
+  }
+  .fill {
+    display: block;
+    block-size: 100%;
+    border-radius: inherit;
+    background: var(--done);
+    transform-origin: left;
+    animation: fill 620ms var(--out);
+  }
+  .score {
+    background: none;
+    box-shadow: none;
+    font-weight: 600;
+    text-align: end;
+  }
+  .rationale {
+    margin-block-start: 0.75rem;
+  }
+}
+@keyframes fill {
+  from {
+    scale: 0 1;
+  }
+}
+@keyframes unfold {
+  from {
+    opacity: 0;
+    translate: 0 -0.5rem;
+  }
+}
+
+.prose,
+.rationale {
+  max-inline-size: 68ch;
+  font-size: 0.9688rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+
+  > * + * {
+    margin-block-start: 0.625rem;
+  }
+  h3,
+  h4,
+  h5,
+  h6 {
+    margin-block-start: 1.125rem;
+    font-size: 1rem;
+    font-weight: 640;
+  }
+  ul {
+    list-style: disc;
+  }
+  ol {
+    list-style: decimal;
+  }
+  ul,
+  ol {
+    padding-inline-start: 1.25rem;
+  }
+  li + li {
+    margin-block-start: 0.25rem;
+  }
+  hr {
+    border: 0;
+    border-block-start: 1px solid var(--line);
+  }
+}
+pre {
+  overflow: auto;
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.75rem;
+  background: var(--sunken);
+  box-shadow: var(--press);
+  font: 0.7813rem / 1.6 var(--mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.outcome {
+  color: var(--ink);
+}
+
+.c-flight-recorder {
+  position: sticky;
+  inset-block-start: -1px;
+  z-index: 3;
+  display: grid;
+  gap: 0.75rem;
+  margin-inline: -1.5rem;
+  padding: 0.75rem 1.5rem 0.875rem;
+  background: var(--sheet);
+  box-shadow: 0 10px 14px -12px var(--shade-2);
+
+  p {
+    color: var(--ink-3);
+    font-size: 0.8125rem;
+  }
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+.c-recorder-strip {
+  display: flex;
+  gap: 3px;
+  block-size: 1.75rem;
+
+  button {
+    display: flex;
+    flex: var(--weight) 1 0;
+    align-items: end;
+    gap: 1px;
+    min-inline-size: 4px;
+    overflow: hidden;
+    border-radius: 0.3125rem;
+    background: var(--sunken);
+    transition:
+      background 160ms,
+      flex-grow 320ms var(--out);
+  }
+  span {
+    flex: 1;
+    block-size: 34%;
+    background: color-mix(in oklab, var(--ink) 22%, transparent);
+    transition: block-size 220ms var(--out);
+  }
+  .-error {
+    block-size: 100%;
+    background: var(--alert);
+  }
+  button.-error {
+    background: var(--sunken);
+  }
+  .-running {
+    background: var(--flight);
+  }
+  button:hover span {
+    block-size: 62%;
+  }
+  .-here {
+    background: color-mix(in oklab, var(--ready) 32%, var(--sunken));
+  }
+  .-here span:not(.-error) {
+    block-size: 62%;
+    background: var(--ready);
+  }
+}
+
+.c-transcript-body {
+  display: grid;
+  gap: 1.5rem;
+
+  > * {
+    min-inline-size: 0;
+  }
+  &.-skim {
+    gap: 0.875rem;
+  }
+}
+.c-agent-brief {
+  color: var(--ink-2);
+
+  summary {
+    grid-template-columns: auto 1fr;
+    font-weight: 550;
+  }
+  .turn {
+    order: -1;
+  }
+  pre {
+    max-block-size: 24rem;
+    margin-block-start: 0.625rem;
+    animation: unfold 260ms var(--out);
+  }
+}
+.c-transcript-chapter {
+  display: grid;
+  gap: 0.5rem;
+
+  > * {
+    min-inline-size: 0;
+  }
+  > time {
+    color: var(--ink-3);
+    font-size: 0.8125rem;
+    line-height: 1.2;
+  }
+  .first {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .rest {
+    color: var(--ink-2);
+  }
+  .rest > * + * {
+    margin-block-start: 0.5rem;
+  }
+}
+.-skim .c-transcript-chapter > time {
+  display: none;
+}
+.-skim .c-transcript-chapter .first {
+  font-weight: 500;
+}
+.evidence {
+  display: inline-grid;
+  grid-auto-flow: column;
+  justify-content: start;
+  align-items: center;
+  justify-self: start;
+  gap: 0.375rem;
+  margin-inline-start: -0.375rem;
+  padding: 0.125rem 0.625rem 0.125rem 0.25rem;
+  border-radius: 0.5rem;
+  color: var(--ink-3);
+  font-size: 0.8438rem;
+  transition:
+    background 160ms,
+    color 160ms;
+
+  &:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+}
+.errors {
+  color: var(--alert);
+  font-weight: 600;
+}
+.c-step-list {
+  display: grid;
+  gap: 1px;
+  overflow: hidden;
+  border-radius: 0.875rem;
+  background: var(--line);
+  box-shadow: var(--lift-1);
+  animation: unfold 240ms var(--out);
+}
+.c-tool-step {
+  min-inline-size: 0;
+  background: var(--raised);
+}
+.call {
+  display: grid;
+  grid-template-columns: auto 3.25rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.625rem;
+  inline-size: 100%;
+  padding: 0.4375rem 0.625rem 0.4375rem 0.875rem;
+  font-size: 0.8438rem;
+  transition: background 140ms;
+
+  &:hover {
+    background: var(--hover);
+  }
+  &:focus-visible {
+    outline-offset: -2px;
+    border-radius: 0.75rem;
+  }
+  .dot {
+    inline-size: 0.4375rem;
+    block-size: 0.4375rem;
+    border-radius: 1rem;
+    background: var(--done);
+  }
+  .tool-name {
+    color: var(--ink-3);
+  }
+  .title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+.c-tool-step.-error .dot {
+  background: var(--alert);
+}
+.c-tool-step.-error .title {
+  color: var(--alert);
+}
+.c-tool-step.-running .dot {
+  background: var(--flight);
+  animation: beat 1.4s ease-in-out infinite;
+}
+@keyframes beat {
+  50% {
+    opacity: 0.35;
+    scale: 0.75;
+  }
+}
+.body {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.25rem 0.875rem 0.875rem;
+  animation: unfold 220ms var(--out);
+
+  pre {
+    max-block-size: 22rem;
+  }
+  p {
+    display: grid;
+    grid-auto-flow: column;
+    justify-content: start;
+    gap: 1rem;
+    font-size: 0.8438rem;
+    font-weight: 550;
+  }
+  ins,
+  del {
+    text-decoration: none;
+  }
+  ins {
+    color: var(--done);
+  }
+  del {
+    color: var(--alert);
+  }
+}
+.c-agent-report {
+  padding: 1rem 1.125rem 1.125rem;
+  border-radius: 1rem;
+  background: var(--raised);
+  box-shadow: var(--lift-2);
+
+  h3 {
+    margin-block-start: 0;
+  }
+  dl {
+    display: grid;
+    gap: 0.75rem;
+  }
+  dt {
+    color: var(--ink-2);
+    font-size: 0.8438rem;
+  }
+  dd {
+    display: grid;
+    gap: 0.375rem;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+}
+.c-agent-report code {
+  font: 0.88em var(--mono);
+}
+.working {
+  display: grid;
+  grid-auto-flow: column;
+  justify-content: start;
+  align-items: center;
+  gap: 0.625rem;
+  color: var(--flight);
+  font-weight: 550;
+
+  span {
+    inline-size: 0.5rem;
+    block-size: 0.5rem;
+    border-radius: 1rem;
+    background: currentColor;
+    animation: beat 1.4s ease-in-out infinite;
+  }
+}
+.c-loading-skeleton {
+  display: grid;
+  gap: 0.75rem;
+
+  span {
+    block-size: 3.5rem;
+    border-radius: 0.875rem;
+    background: var(--sunken);
+    animation: beat-soft 1.6s ease-in-out infinite;
+  }
+  span:nth-child(2) {
+    inline-size: 82%;
+    animation-delay: 120ms;
+  }
+  span:nth-child(3) {
+    inline-size: 64%;
+    animation-delay: 240ms;
+  }
+}
+@keyframes beat-soft {
+  50% {
+    opacity: 0.5;
+  }
+}
+.c-latest-button {
+  position: absolute;
+  inset-block-end: 4.25rem;
+  inset-inline-start: 50%;
+  z-index: 4;
+  display: grid;
+  grid-auto-flow: column;
+  justify-content: start;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.4375rem 0.875rem 0.4375rem 0.625rem;
+  border-radius: 0.75rem;
+  background: var(--raised);
+  box-shadow: var(--lift-3);
+  font-weight: 550;
+  translate: -50%;
+  animation: rise 280ms var(--out);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: -50% 0.75rem;
+  }
+}
+.c-agent-pager {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 0.5rem 0.875rem;
+  box-shadow: 0 -10px 14px -12px var(--shade-2);
+  color: var(--ink-3);
+
+  button {
+    display: grid;
+    grid-auto-flow: column;
+    justify-content: start;
+    align-items: center;
+    justify-self: start;
+    gap: 0.5rem;
+    padding: 0.375rem 0.625rem;
+    border-radius: 0.6875rem;
+    color: var(--ink-2);
+    font-weight: 550;
+    transition:
+      background 160ms,
+      color 160ms;
+  }
+  button:last-child {
+    justify-self: end;
+  }
+  button:hover:enabled {
+    background: var(--hover);
+    color: var(--ink);
+  }
+  button:disabled {
+    color: var(--ink-3);
+    font-weight: 450;
+  }
+  .flip {
+    rotate: 180deg;
+  }
+}
+
+@media (max-width: 60rem) {
+  .c-flight-deck {
+    display: grid;
+    grid-template-rows: minmax(0, 44fr) minmax(0, 56fr);
+  }
+  .c-map-pane {
+    position: static;
+    min-block-size: 0;
+  }
+  .c-plan-header {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 1rem 1rem 0.25rem;
+  }
+  .c-run-gauges {
+    display: none;
+  }
+  .c-task-map {
+    padding: 1.25rem 1rem 2rem;
+  }
+  .c-deck-dock {
+    display: none;
+  }
+  .c-reader-sheet {
+    position: static;
+    inline-size: auto;
+    border-radius: 1.375rem 1.375rem 0 0;
+  }
+  .-wide {
+    grid-template-rows: 0 minmax(0, 1fr);
+  }
+  .-wide .c-reader-sheet {
+    inline-size: auto;
+    border-radius: 0;
+  }
+  .c-reader-page {
+    padding-inline: 1rem;
+  }
+  .c-flight-recorder {
+    margin-inline: -1rem;
+    padding-inline: 1rem;
+  }
+  .c-search-box kbd {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    animation: none !important;
-    transition: none !important;
-  }
-}
-
-html {
-  background: var(--ground);
-  color: var(--text);
-  font-family: var(--font-mono);
-  font-size: var(--text-md);
-}
-
-html,
-body {
-  margin: 0;
-  min-height: 100%;
-  overflow-x: hidden;
-}
-
-body {
-  min-width: 0;
-}
-
-button {
-  color: inherit;
-  font: inherit;
-}
-
-#app {
-  display: grid;
-  grid-template-rows: auto minmax(40vh, 1fr) 1fr;
-  height: 100vh;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.deck-header {
-  align-items: center;
-  background: var(--surface);
-  border-block-end: var(--border-width) solid var(--rule);
-  box-shadow: 0 var(--border-width) 0 var(--rule);
-  display: grid;
-  gap: var(--space-4);
-  grid-template-columns: minmax(0, 1fr) auto auto auto auto auto auto;
-  min-height: var(--header-min-height);
-  padding: var(--space-2) var(--space-4);
-  position: sticky;
-  top: 0;
-  z-index: 1;
-}
-
-.plan-identity {
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.eyebrow,
-.plan-counts dt {
-  color: var(--muted);
-  font-size: var(--text-xs);
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-}
-
-.plan-identity > h1 {
-  font-size: var(--text-lg);
-  line-height: 1;
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.slug {
-  color: var(--muted);
-  font-size: var(--text-xs);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.repo {
-  color: var(--text);
-
-  &::after {
-    color: var(--faint);
-    content: "/";
-    margin-inline: var(--space-1);
-  }
-}
-
-.plan-waves {
-  display: grid;
-  gap: var(--space-1);
-  justify-items: end;
-
-  > .label {
-    color: var(--muted);
-    font-size: var(--text-xs);
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
-  }
-
-  > .value {
-    align-items: baseline;
-    color: var(--state-ready);
-    display: grid;
-    font-size: var(--text-lg);
-    font-variant-numeric: tabular-nums;
-    grid-auto-flow: column;
-  }
-
-  .current {
-    color: var(--muted);
-    font-size: var(--text-xs);
-
-    &::after {
-      color: var(--faint);
-      content: "·";
-      margin-inline: var(--space-1);
-    }
-  }
-
-  &.-stalled > .value {
-    color: var(--state-alert);
-  }
-}
-
-.plan-elapsed {
-  display: grid;
-  gap: var(--space-1);
-  justify-items: end;
-
-  > .label {
-    color: var(--muted);
-    font-size: var(--text-xs);
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
-  }
-
-  > .value {
-    align-items: center;
-    display: grid;
-    font-size: var(--text-lg);
-    font-variant-numeric: tabular-nums;
-    gap: var(--space-2);
-    grid-auto-flow: column;
-  }
-
-  &.-live > .value {
-    color: var(--state-flight);
-  }
-}
-
-.plan-tokens {
-  display: grid;
-  gap: var(--space-1);
-  justify-items: end;
-
-  > .label {
-    color: var(--muted);
-    font-size: var(--text-xs);
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
-  }
-
-  > .value {
-    font-size: var(--text-lg);
-    font-variant-numeric: tabular-nums;
-  }
-}
-
-.plan-progress {
-  align-items: center;
-  display: grid;
-  grid-template-columns: auto auto;
-  gap: var(--space-2);
-  white-space: nowrap;
-}
-
-.progress-ring {
-  height: var(--ring-size);
-  overflow: visible;
-  transform: rotate(-90deg);
-  width: var(--ring-size);
-}
-
-.progress-ring > circle {
-  fill: none;
-  stroke-width: var(--ring-stroke);
-}
-
-.progress-ring > .track {
-  stroke: var(--rule);
-}
-
-.progress-ring > .value {
-  stroke: var(--state-done);
-  stroke-linecap: butt;
-  transition: stroke var(--motion-duration);
-}
-
-.plan-counts {
-  display: grid;
-  gap: var(--space-3);
-  grid-auto-flow: column;
-  margin: 0;
-}
-
-.plan-counts > div {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.plan-counts dd {
-  font-size: var(--text-sm);
-  line-height: 1.2;
-  margin: 0;
-}
-
-.plan-counts .-done dd {
-  color: var(--state-done);
-}
-
-.plan-counts .-flight dd {
-  color: var(--state-flight);
-}
-
-.plan-counts .-ready dd {
-  color: var(--state-ready);
-}
-
-.plan-counts .-blocked dd {
-  color: var(--state-blocked);
-}
-
-.plan-counts .-invalid dd {
-  color: var(--state-alert);
-}
-
-.status-dot {
-  animation: flight-pulse var(--flight-duration) ease-in-out infinite;
-  background: var(--state-flight);
-  border-radius: var(--radius-sm);
-  display: inline-block;
-  height: var(--space-1);
-  margin-inline-end: var(--space-1);
-  transition: background-color var(--motion-duration);
-  vertical-align: middle;
-  width: var(--space-1);
-}
-
-.view-toggle {
-  border: var(--border-width) solid var(--rule);
-  border-radius: var(--radius-sm);
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  overflow: hidden;
-}
-
-.view-toggle > button {
-  background: var(--surface);
-  border: 0;
-  cursor: pointer;
-  font-size: var(--text-sm);
-  padding: var(--space-2) var(--space-3);
-  transition: color var(--motion-duration);
-}
-
-.view-toggle > button + button {
-  border-inline-start: var(--border-width) solid var(--rule);
-}
-
-.view-toggle > button[aria-pressed="true"] {
-  background: var(--surface-2);
-  color: var(--text);
-}
-
-.view-toggle > button[aria-pressed="false"] {
-  color: var(--muted);
-}
-
-.view-toggle > button:focus-visible {
-  outline: var(--focus-width) solid var(--state-flight);
-  outline-offset: calc(var(--focus-offset) * -1);
-}
-
-.header-state {
-  background: var(--surface-2);
-  border-block-start: var(--border-width) solid var(--rule);
-  color: var(--muted);
-  display: grid;
-  gap: var(--space-2);
-  grid-column: 1 / -1;
-  margin-inline: calc(var(--space-4) * -1);
-  margin-block-end: calc(var(--space-2) * -1);
-  padding: var(--space-2) var(--space-4);
-}
-
-.header-state.-alert {
-  color: var(--state-alert);
-}
-
-.header-state > ul {
-  display: grid;
-  gap: var(--space-1);
-  margin: 0;
-  padding-inline-start: var(--space-6);
-}
-
-.deck-top,
-.deck-fleet {
-  background: var(--ground);
-  min-height: 0;
-  min-width: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-}
-
-.deck-top {
-  border-block-end: var(--border-width) solid var(--rule);
-}
-
-.c-dependency-graph {
-  align-content: safe center;
-  block-size: 100%;
-  display: grid;
-  justify-content: safe center;
-  min-inline-size: 0;
-  overflow: auto;
-  padding: var(--space-2);
-
-  /* The panel fits the pane by compressing its gaps, but a long enough plan
-     still outruns the floor. Past it the pane scrolls, and the scrollbar is the
-     only thing telling the reader a berth exists off the right edge — so it is
-     drawn from the palette rather than left to the browser, which would ship a
-     control belonging to no design system.
-
-     The two syntaxes are mutually exclusive, not layered: Chromium drops every
-     ::-webkit-scrollbar rule as soon as the standard properties are set, and
-     `scrollbar-width` alone leaves macOS's overlay bar, which fades out while
-     idle — measured, it consumed 0px of the pane and showed nothing at rest.
-     So the pseudo-elements own Chromium, where they force a bar that is always
-     present, and the standard properties are fenced off for engines that have
-     no pseudo-elements to use. */
-  @supports not selector(::-webkit-scrollbar) {
-    scrollbar-color: var(--rule) transparent;
-    scrollbar-width: thin;
-  }
-
-  &::-webkit-scrollbar {
-    block-size: var(--space-2);
-    inline-size: var(--space-2);
-  }
-
-  &::-webkit-scrollbar-thumb {
-    background: var(--rule);
-    border-radius: var(--radius-sm);
-  }
-
-  &::-webkit-scrollbar-thumb:hover {
-    background: var(--state-blocked);
-  }
-
-  &::-webkit-scrollbar-track {
-    background: transparent;
-  }
-}
-
-.dependency-graph {
-  /* Lit, base, unlit — one hue, three values. A signalling panel does not fill
-     a segment, it lights one, and the approved comps light at #4dc74c / #0fa804
-     against the pinned #5fa249. Value alone carries it, so this needs no
-     gradient and no glow, both of which Hangar's anti-goals forbid. */
-  --lit-done: color-mix(in oklab, var(--state-done) 78%, white);
-  --lit-flight: color-mix(in oklab, var(--state-flight) 78%, white);
-  --lit-ready: color-mix(in oklab, var(--state-ready) 70%, white);
-  --lit-alert: color-mix(in oklab, var(--state-alert) 72%, white);
-  --unlit: color-mix(in oklab, var(--state-blocked) 45%, var(--ground));
-  /* A berth one step above the rail it sits on. The two shared a value at first
-     and a blocked task vanished outright — the panel's whole job at 2am is to
-     answer "what is holding this up", and the answer was invisible. PRODUCT.md
-     has blocked recede into slate *without disappearing*. */
-  --unlit-berth: color-mix(in oklab, var(--state-blocked) 75%, var(--ground));
-  --graph-flow-dash: 26px;
-  --graph-flow-gap: 82px;
-  --graph-flow-duration: 1.25s;
-
-  display: block;
-  min-inline-size: 100%;
-
-  .graph-road > .rail {
-    stroke: var(--unlit);
-    stroke-linecap: butt;
-  }
-
-  .graph-road-name {
-    fill: var(--muted);
-    font-family: var(--font-mono);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-
-  .graph-road-name.-left {
-    text-anchor: end;
-  }
-
-  .graph-road-name.-right {
-    text-anchor: start;
-  }
-
-  /* A berth is a plate standing on the road, carrying its own ref and token.
-     State is still lit rather than filled — the leading edge takes the full lit
-     value and the plate body a held-down wash of the same hue, so a road reads
-     as a row of records whose left edges are the signal. A plate filled solid
-     at the lit value would put white-on-green text at the one contrast the
-     panel cannot afford at 2am.
-
-     `--berth-state` is the one variable each state sets. Everything downstream
-     mixes off it, so a new state is one declaration, not four. */
-  .graph-berth {
-    --berth-state: var(--unlit-berth);
-  }
-
-  .graph-berth > .segment {
-    fill: color-mix(in oklab, var(--berth-state) 22%, var(--ground));
-    stroke: color-mix(in oklab, var(--berth-state) 45%, var(--ground));
-    stroke-width: var(--border-width);
-    transition:
-      fill var(--motion-duration),
-      stroke var(--motion-duration);
-  }
-
-  .graph-berth > .status {
-    fill: var(--berth-state);
-    transition: fill var(--motion-duration);
-  }
-
-  .graph-berth.-done {
-    --berth-state: var(--lit-done);
-  }
-  .graph-berth.-in-progress {
-    --berth-state: var(--lit-flight);
-  }
-  .graph-berth.-ready {
-    --berth-state: var(--lit-ready);
-  }
-  .graph-berth.-blocked {
-    --berth-state: var(--unlit-berth);
-  }
-  .graph-berth.-alert,
-  .graph-berth.-invalid,
-  .graph-berth.-cyclic {
-    --berth-state: var(--lit-alert);
-  }
-
-  /* The pulse rides the leading edge alone. On the whole plate it dragged the
-     ref and the token in and out of legibility once a second. */
-  .graph-berth.-in-progress > .status {
-    animation: flight-pulse var(--flight-duration) ease-in-out infinite;
-  }
-
-  .graph-crossover {
-    fill: none;
-    stroke: var(--unlit);
-    stroke-linejoin: miter;
-    transition:
-      stroke var(--motion-duration),
-      opacity var(--motion-duration);
-  }
-
-  .graph-crossover.-cleared {
-    stroke: color-mix(in oklab, var(--state-done) 50%, var(--ground));
-  }
-
-  .graph-link {
-    stroke: var(--unlit);
-    stroke-linecap: butt;
-    transition:
-      stroke var(--motion-duration),
-      opacity var(--motion-duration);
-  }
-
-  /* Signal heads: the housing is a backplate the rail runs behind, so it takes
-     the ground rather than a surface — a head lighter than the track would read
-     as a label on it. Every head carries all three lamps and lights exactly one;
-     the two dark ones are what make the lit one legible as an aspect. */
-  .graph-signal > .housing {
-    fill: var(--ground);
-    stroke: var(--rule);
-    stroke-width: var(--border-width);
-  }
-
-  .graph-signal > .lamp {
-    fill: color-mix(in oklab, var(--state-blocked) 30%, var(--ground));
-  }
-
-  .graph-signal.-clear > .lamp.-clear {
-    fill: var(--lit-done);
-  }
-  .graph-signal.-caution > .lamp.-caution {
-    fill: var(--lit-flight);
-  }
-  .graph-signal.-danger > .lamp.-danger {
-    fill: var(--lit-alert);
-  }
-
-  .graph-ref,
-  .graph-tokens,
-  .graph-elapsed,
-  .graph-cycle-label,
-  .graph-cycle-note,
-  .graph-empty {
-    fill: var(--text);
-    font-family: var(--font-mono);
-    text-anchor: middle;
-  }
-
-  .graph-ref {
-    font-weight: 600;
-    text-anchor: start;
-  }
-
-  .graph-tokens {
-    fill: var(--muted);
-    font-weight: 700;
-    letter-spacing: 0.03em;
-    text-anchor: start;
-  }
-
-  /* Quieter than the tokens: the wall clock is the secondary reading of the
-     two, and it ticks — a figure changing once a second at full weight pulls
-     the eye off the route the reader is actually tracing. */
-  .graph-elapsed {
-    fill: var(--muted);
-    font-weight: 500;
-    letter-spacing: 0.03em;
-    opacity: 0.8;
-    text-anchor: end;
-  }
-
-  .graph-cycle-label {
-    fill: var(--state-alert);
-    letter-spacing: 0.08em;
-  }
-
-  .graph-cycle-note {
-    fill: var(--state-alert);
-    font-size: var(--text-xs);
-  }
-
-  .graph-empty {
-    font-size: var(--text-md);
-    fill: var(--muted);
-  }
-
-  /* THE SET ROUTE. Hovering a berth darkens the whole panel and lights one
-     lineage end to end — the approved hover comp. Everything off the route
-     drops to the panel's own dark rather than fading out, because an unlit
-     segment is a real state on this instrument, not an absence. */
-  &.-focus .graph-berth:not(.-lit) > :is(.segment, .status),
-  &.-focus :is(.graph-crossover, .graph-link):not(.-lit) {
-    opacity: 0.18;
-  }
-
-  &.-focus
-    .graph-berth:not(.-lit)
-    :is(.graph-ref, .graph-tokens, .graph-elapsed),
-  &.-focus .graph-berth:not(.-lit) .graph-signal {
-    opacity: 0.22;
-  }
-
-  &.-focus :is(.graph-crossover, .graph-link).-lit {
-    stroke: var(--lit-done);
-  }
-
-  /* Current running through a set route.
-     Drawn only while a route is set, and only on the segments in it. The base rail
-     stays solid underneath — a dashed rail would say the track is broken, which is
-     the opposite of what a lit route means — so the flow is a second, narrower
-     stroke laid inside it.
-     Discrete segments travelling, not a gradient sweeping: the panel's contract is
-     "segments light, never fade", and a dash pattern marching along the path is the
-     only way to show direction that obeys it. Negative dashoffset carries them along
-     the path's own direction, which is always source -> dependent, so the light runs
-     downstream to the end of the lineage no matter which berth is hovered.
-     The global prefers-reduced-motion rule stops the march; the route stays lit. */
-  .graph-flow {
-    fill: none;
-    stroke: transparent;
-    stroke-linecap: butt;
-  }
-
-  &.-focus .graph-flow.-lit {
-    animation: graph-flow-run var(--graph-flow-duration) linear infinite;
-    stroke: color-mix(in oklab, var(--lit-done) 22%, white);
-    stroke-dasharray: var(--graph-flow-dash) var(--graph-flow-gap);
-  }
-
-  &.-focus .graph-berth.-self > .segment {
-    stroke: var(--text);
-    stroke-width: calc(var(--border-width) * 2);
-  }
-
-  .graph-berth,
-  .graph-crossover,
-  .graph-link,
-  .graph-signal {
-    transition: opacity var(--motion-duration) ease;
-  }
-}
-
-.c-task-lanes {
-  --task-lanes-lane-min: calc(var(--space-8) * 8);
-  --task-lanes-lane-max: calc(var(--space-8) * 10);
-  --task-lanes-status-size: 6px;
-  --task-lanes-meter-height: var(--space-1);
-
-  block-size: 100%;
-  container-type: inline-size;
-  min-inline-size: 0;
-
-  > .empty {
-    color: var(--muted);
-    display: grid;
-    margin: 0;
-    min-block-size: 100%;
-    place-items: center;
-    padding: var(--space-6);
-  }
-
-  > .strip {
-    align-items: start;
-    block-size: 100%;
-    display: grid;
-    gap: var(--space-3);
-    grid-auto-columns: minmax(
-      var(--task-lanes-lane-min),
-      var(--task-lanes-lane-max)
-    );
-    grid-auto-flow: column;
-    justify-content: start;
-    min-inline-size: 0;
-    overflow-x: auto;
-    overflow-y: hidden;
-    padding: var(--space-3);
-  }
-
-  .c-task-lane {
-    background: var(--surface);
-    border: var(--border-width) solid var(--rule);
-    border-radius: var(--radius-md);
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
-    max-block-size: 100%;
-    min-inline-size: 0;
-    overflow: hidden;
-
-    > .heading {
-      align-items: center;
-      background: var(--surface-2);
-      border-block-end: var(--border-width) solid var(--rule);
-      display: grid;
-      gap: var(--space-2);
-      grid-template-columns: minmax(0, 1fr) auto;
-      padding: var(--space-2) var(--space-3);
-    }
-
-    > .heading > h2 {
-      font-size: var(--text-sm);
-      letter-spacing: 0.02em;
-      margin: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      text-transform: uppercase;
-      white-space: nowrap;
-    }
-
-    > .heading > span {
-      color: var(--muted);
-      font-size: var(--text-xs);
-    }
-
-    > .stack {
-      display: grid;
-      gap: var(--space-2);
-      overflow-y: auto;
-      padding: var(--space-2);
-    }
-
-    .lane-empty {
-      color: var(--faint);
-      font-size: var(--text-xs);
-      margin: 0;
-      padding: var(--space-4) var(--space-2);
-      text-align: center;
-    }
-  }
-
-  .c-task-card {
-    background: var(--surface);
-    border: var(--border-width) solid var(--rule);
-    border-radius: var(--radius-md);
-    display: grid;
-    overflow: hidden;
-
-    > .summary {
-      background: transparent;
-      border: 0;
-      cursor: default;
-      display: grid;
-      gap: var(--space-2);
-      inline-size: 100%;
-      padding: var(--space-3);
-      text-align: start;
-    }
-
-    > .summary.-expandable {
-      cursor: pointer;
-    }
-
-    > .summary.-expandable:hover {
-      background: var(--surface-2);
-    }
-
-    > .summary:disabled {
-      color: inherit;
-    }
-
-    > .summary:focus-visible {
-      outline: var(--focus-width) solid var(--state-flight);
-      outline-offset: calc(var(--focus-offset) * -1);
-    }
-
-    > .summary > .identity {
-      align-items: center;
-      display: grid;
-      gap: var(--space-2);
-      grid-template-columns: auto minmax(0, 1fr);
-    }
-
-    > .summary .status {
-      border-radius: var(--radius-sm);
-      block-size: var(--task-lanes-status-size);
-      inline-size: var(--task-lanes-status-size);
-    }
-
-    > .summary .ref {
-      color: var(--muted);
-      font-size: var(--text-xs);
-    }
-
-    > .summary .state-label {
-      block-size: var(--border-width);
-      clip-path: inset(50%);
-      inline-size: var(--border-width);
-      overflow: hidden;
-      position: absolute;
-      white-space: nowrap;
-    }
-
-    > .summary > .title {
-      color: var(--text);
-      font-family: var(--font-sans);
-      font-size: var(--text-md);
-      line-height: 1.4;
-    }
-
-    > .summary > .badges {
-      display: grid;
-      gap: var(--space-1);
-      grid-template-columns: repeat(auto-fit, minmax(min-content, max-content));
-    }
-
-    > .summary .badge {
-      border: var(--border-width) solid currentColor;
-      border-radius: var(--radius-sm);
-      color: var(--muted);
-      font-size: var(--text-xs);
-      letter-spacing: 0.02em;
-      padding: var(--space-1) var(--space-2);
-      text-transform: uppercase;
-    }
-
-    > .summary > .token-figure {
-      justify-self: end;
-    }
-
-    &.-done > .summary .status {
-      background: var(--state-done);
-    }
-
-    &.-done > .summary .badge {
-      color: var(--state-done);
-    }
-
-    &.-in-progress > .summary .status {
-      background: var(--state-flight);
-    }
-
-    &.-in-progress > .summary .badge {
-      color: var(--state-flight);
-    }
-
-    &.-ready > .summary .status {
-      background: var(--state-ready);
-    }
-
-    &.-ready > .summary .badge {
-      color: var(--state-ready);
-    }
-
-    &.-blocked > .summary .status {
-      background: var(--state-blocked);
-    }
-
-    &.-blocked > .summary .badge {
-      color: var(--state-blocked);
-    }
-
-    &.-invalid > .summary .status {
-      background: var(--state-alert);
-    }
-
-    &.-invalid > .summary .badge {
-      color: var(--state-alert);
-    }
-  }
-
-  .c-score-meter {
-    align-items: center;
-    display: grid;
-    gap: var(--space-2);
-    grid-template-columns: minmax(0, 1fr) auto;
-
-    > .track {
-      background: var(--surface-2);
-      block-size: var(--task-lanes-meter-height);
-      position: relative;
-    }
-
-    > .track > .fill {
-      block-size: 100%;
-      display: block;
-    }
-
-    > .track > .fill.-passed {
-      background: var(--state-done);
-    }
-
-    > .track > .fill.-failed {
-      background: var(--state-alert);
-    }
-
-    > .track > .fill.-pending {
-      background: var(--state-flight);
-    }
-
-    > .track > .threshold {
-      background: var(--text);
-      block-size: 100%;
-      inline-size: var(--border-width);
-      position: absolute;
-      inset-block-start: 0;
-    }
-
-    > .value {
-      color: var(--text);
-      font-family: var(--font-mono);
-      font-size: var(--text-xs);
-    }
-  }
-
-  /* The well itself is the scrollport here, unlike the fleet's, where the prose
-     scrolls inside a still well. petite-vue owns this element's innerHTML and
-     re-sets it on every frame, which destroys anything scrolling inside it and
-     sends the reader back to line one — but the element it is setting survives,
-     and a surviving scrollport keeps its offset. So the port has to be the part
-     petite-vue does not replace. The meters scroll away with the prose, which is
-     the price: a lane card is one column of a strip and has no room to pin them.
-     Capped because a rationale runs to hundreds of words and a card that grew to
-     fit one would stretch its whole lane. */
-  .c-rubric-breakdown {
-    background: var(--surface-2);
-    border-block-start: var(--border-width) solid var(--rule);
-    display: grid;
-    gap: var(--space-2);
-    max-block-size: 24lh;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding: var(--space-3);
-
-    > .dimension {
-      align-items: center;
-      display: grid;
-      gap: var(--space-2);
-      grid-template-columns:
-        minmax(calc(var(--space-8) * 3), 1fr) minmax(0, 2fr)
-        auto;
-    }
-
-    > .dimension > .label {
-      color: var(--muted);
-      font-size: var(--text-xs);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    > .dimension > .bar {
-      background: var(--rule);
-      block-size: var(--task-lanes-meter-height);
-      display: block;
-    }
-
-    > .dimension > .bar > .fill {
-      background: var(--state-ready);
-      block-size: 100%;
-      display: block;
-    }
-
-    > .dimension > .score {
-      color: var(--muted);
-      font-size: var(--text-xs);
-    }
-
-    > .rationale {
-      max-block-size: none;
-      overflow: visible;
-    }
-  }
-
-  @container (inline-size < 600px) {
-    > .strip {
-      grid-auto-columns: minmax(
-        var(--task-lanes-lane-min),
-        calc(100cqi - var(--space-6))
-      );
-    }
-  }
-}
-
-.deck-fleet {
-  background: var(--surface);
-}
-
-.c-fleet {
-  /* Role and verdict are held to their own ink and nothing more: the role cell
-     heads a short badge over a two-column table of engine and spend, and the score
-     meter reads fine at half the width it used to take. Every pixel they give back
-     goes to the message, which is the only column whose content has no natural end.
-
-     The role floor is the measured max-content of the widest real line — a codex
-     engine name beside its figure, 121px. It was 80px while the cell stacked one
-     item per row, and holding it there after the pairing spilled that line into the
-     task column below the container's 690px threshold, where the floors are all a
-     column gets. The table is already wider than that 690px minimum at those sizes
-     and scrolls, so the 44px is paid in scroll distance, not in another column. */
-  --fleet-columns: 18px minmax(124px, 0.4fr) minmax(72px, 0.6fr) 48px 76px
-    minmax(104px, 0.45fr) minmax(200px, 3fr);
-  --fleet-meter-height: var(--space-1);
-  /* The heading is pinned to this height and the column header sticks exactly
-     below it. One declaration for both, because the two used to be a rendered
-     height and a guess at it — and the guess lost the moment the heading grew. */
-  --fleet-heading-height: 44px;
-
-  container-type: inline-size;
-  font-size: var(--text-sm);
-  min-inline-size: 0;
-}
-
-.fleet-heading {
-  align-items: center;
-  background: var(--surface);
-  block-size: var(--fleet-heading-height);
-  border-block-end: var(--border-width) solid var(--rule);
-  box-sizing: border-box;
-  display: grid;
-  gap: var(--space-3);
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
-  padding: 0 var(--space-4);
-  position: sticky;
-  inset-block-start: 0;
-  z-index: 2;
-}
-
-.fleet-heading > h2 {
-  font-family: var(--font-sans);
-  font-size: var(--text-md);
-  margin: 0;
-}
-
-.fleet-toggle {
-  align-items: center;
-  background: none;
-  border: 0;
-  cursor: pointer;
-  display: grid;
-  gap: var(--space-2);
-  grid-auto-flow: column;
-  justify-content: start;
-  padding: 0;
-
-  > .chevron {
-    border-inline-start: 5px solid currentColor;
-    border-block: 4px solid transparent;
-    block-size: 0;
-    color: var(--muted);
-    inline-size: 0;
-    rotate: 90deg;
-    transition: rotate var(--motion-duration);
-  }
-
-  &[aria-expanded="false"] > .chevron {
-    rotate: 0deg;
-  }
-
-  &:focus-visible {
-    outline: var(--focus-width) solid var(--state-ready);
-    outline-offset: var(--focus-offset);
-  }
-}
-
-#app:has(.c-fleet.-collapsed) {
-  grid-template-rows: auto minmax(40vh, 1fr) auto;
-}
-
-.connection,
-.entry-count,
-.row-count,
-.hidden-count {
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-
-.connection::before {
-  background: currentColor;
-  border-radius: var(--radius-sm);
-  content: "";
-  display: inline-block;
-  block-size: 6px;
-  inline-size: 6px;
-  margin-inline-end: var(--space-1);
-}
-
-.connection.-live {
-  color: var(--state-done);
-}
-
-.connection.-waiting {
-  color: var(--state-ready);
-}
-
-.connection.-reconnecting {
-  color: var(--state-flight);
-}
-
-.fleet-table {
-  min-inline-size: 690px;
-}
-
-.fleet-row,
-.fleet-columns {
-  /* Top, not centre: the message note is the tallest thing in the row, and centring
-     against it floats the status dot and the role badge into the middle of nowhere. */
-  align-items: start;
-  border-block-end: var(--border-width) solid var(--rule);
-  display: grid;
-  gap: var(--space-2);
-  grid-template-columns: var(--fleet-columns);
-  line-height: 1.2;
-  min-inline-size: 0;
-  padding: var(--space-2) var(--space-3);
-}
-
-.fleet-columns {
-  background: var(--surface-2);
-  color: var(--muted);
-  font-size: var(--text-xs);
-  letter-spacing: 0.02em;
-  position: sticky;
-  inset-block-start: var(--fleet-heading-height);
-  text-transform: uppercase;
-  z-index: 1;
-}
-
-.fleet-row.-expandable {
-  cursor: pointer;
-}
-
-.fleet-row.-expandable:hover,
-.fleet-row.-expandable:focus-visible {
-  background: var(--surface-2);
-}
-
-.fleet-row:focus-visible {
-  outline: var(--focus-width) solid var(--state-flight);
-  outline-offset: calc(var(--focus-offset) * -1);
-}
-
-.fleet-cell {
-  min-inline-size: 0;
-}
-
-.fleet-status {
-  background: var(--state-done);
-  border-radius: var(--radius-sm);
-  display: block;
-  block-size: 6px;
-  inline-size: 6px;
-}
-
-.fleet-row.-flight .fleet-status {
-  animation: flight-pulse var(--flight-duration) ease-in-out infinite;
-  background: var(--state-flight);
-}
-
-.fleet-row.-failed .fleet-status {
-  background: var(--state-alert);
-}
-
-.fleet-row.-rejected .fleet-status {
-  background: var(--state-alert);
-}
-
-.fleet-row.-abandoned .fleet-status {
-  background: var(--state-blocked);
-}
-
-/* A two-column table, not a stack. Column one names the engine, column two prints what
-   that engine spent, so each line answers one question about one engine and the two
-   figures form a column that can be compared without being read. Stacked, the same five
-   children made a codex row nearly twice the height of a Claude row and split one
-   reading unit — this model, this spend — across two lines.
-
-   The tracks are content-sized, so the second column starts right after the longest
-   model name in this row. Rhythm is the contrast between the two gaps: 4px down, 8px
-   across, tight enough that the two engine lines read as one group under the badge. */
-.fleet-cell.-role {
-  align-items: center;
-  column-gap: var(--space-2);
-  display: grid;
-  grid-template-columns: max-content max-content;
-  justify-items: start;
-  row-gap: var(--space-1);
-}
-
-.fleet-cell.-role > .role-badge,
-.fleet-cell.-role > .raw-label {
-  grid-column: 1 / -1;
-}
-
-/* Pinned, not auto-placed. A row whose Claude transcript reported no model renders no
-   chip for it, and auto-placement then slid the Claude figure into column one and pulled
-   the codex model up beside it — one line claiming the other engine's name. Naming the
-   column keeps the figures under each other whichever chips are present. */
-.fleet-cell.-role > .role-tokens {
-  grid-column: 2;
-}
-
-.fleet-cell.-role:not(:has(.role-model)) {
-  column-gap: 0;
-}
-
-.role-badge {
-  border: var(--border-width) solid currentColor;
-  border-radius: var(--radius-sm);
-  color: var(--state-done);
-  font-size: var(--text-xs);
-  letter-spacing: 0.02em;
-  padding: var(--space-1) var(--space-2);
-  text-transform: uppercase;
-}
-
-.fleet-row.-flight .role-badge {
-  color: var(--state-flight);
-}
-
-.fleet-row.-failed .role-badge {
-  color: var(--state-alert);
-}
-
-.fleet-row.-rejected .role-badge {
-  color: var(--state-alert);
-}
-
-.fleet-row.-abandoned .role-badge {
-  color: var(--state-blocked);
-}
-
-/* Quiet on purpose: no border, no uppercase, muted ink — the eye lands on role,
-   then model, then tokens, and a chip competing with .role-badge would reverse that. */
-.role-model {
-  color: var(--muted);
-  font-size: var(--text-xs);
-  letter-spacing: 0.02em;
-}
-
-.role-model.-codex {
-  color: var(--token-codex);
-}
-
-.fleet-row.-rejected .fleet-cell.-message {
-  color: var(--text);
-}
-
-/* One rule for every token figure on the deck: the fleet's under-chip count and
-   the lane card's. Tabular figures so a stack of them lines up on the decimal,
-   and --text-sm rather than --text-xs — this stopped being a caption the moment
-   it started carrying a warning. */
-.role-tokens,
-.token-figure {
-  color: var(--token-ink, var(--token-normal));
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.role-tokens.-warn {
-  --token-ink: var(--token-warn);
-}
-
-.role-tokens.-danger {
-  --token-ink: var(--token-danger);
-}
-
-.role-tokens:not(.-normal, .-warn, .-danger),
-.token-figure.-absent {
-  --token-ink: var(--muted);
-}
-
-.role-tokens.-codex {
-  font-size: var(--text-xs);
-}
-
-.token-figure.-codex {
-  --token-ink: var(--token-codex);
-  font-size: var(--text-xs);
-}
-
-.raw-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The message is a note pinned in the row, not a clipped cell. It used to truncate
-   to one line ("not caused by thi…"), which cut the half that said whose fault it
-   was; a two-line clamp only moved the cut. It now carries the whole text.
-
-   `pre-wrap`, so a message an agent wrote across several lines keeps them.
-   `:not(:empty)`, so the many rows with no message render no empty card.
-
-   Held inside its own column rather than spanning the row: a full-width note would
-   double every row's height and break the column alignment that makes the table
-   scannable. The surface is what sets it apart, not its width. */
-.fleet-cell.-message:not(:empty) {
-  background: var(--surface-2);
-  border-inline-start: var(--space-1) solid var(--rule);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-  padding: var(--space-2);
-  white-space: pre-wrap;
-}
-
-/* PASS / FAIL leads the message often enough to be structure rather than prose,
-   so it reads as a chip and the eye can skip the sentence when the verdict is all
-   it wanted. The em dash that followed it is dropped — the chip is the separator. */
-.msg-verdict {
-  border: var(--border-width) solid currentColor;
-  border-radius: var(--radius-sm);
-  font-size: var(--text-xs);
-  letter-spacing: 0.02em;
-  margin-inline-end: var(--space-1);
-  padding: 0 var(--space-1);
-}
-
-.msg-verdict.-pass {
-  color: var(--state-done);
-}
-
-.msg-verdict.-fail {
-  color: var(--state-alert);
-}
-
-/* Identifiers the agents write bare — cms_kit, db:prepare, a migration timestamp,
-   a commit sha. Tinted rather than boxed: a row can hold several, and a background
-   on each would turn the sentence into a row of buttons. */
-.fleet-cell.-message code {
-  color: var(--state-ready);
-  font-family: var(--font-mono);
-  font-size: inherit;
-}
-
-.raw-label {
-  color: var(--muted);
-  font-size: var(--text-xs);
-  max-inline-size: 100%;
-}
-
-.c-fleet-score {
-  align-items: center;
-  display: grid;
-  gap: var(--space-2);
-  grid-template-columns: minmax(40px, 1fr) auto auto;
-}
-
-.c-fleet-score > .track {
-  background: var(--surface-2);
-  block-size: var(--fleet-meter-height);
-  position: relative;
-}
-
-.c-fleet-score > .track > .fill {
-  background: var(--state-flight);
-  block-size: 100%;
-  display: block;
-}
-
-.c-fleet-score.-passed > .track > .fill {
-  background: var(--state-done);
-}
-
-.c-fleet-score.-failed > .track > .fill {
-  background: var(--state-alert);
-}
-
-.c-fleet-score > .track > .threshold {
-  background: var(--text);
-  block-size: 100%;
-  inline-size: var(--border-width);
-  position: absolute;
-  inset-block-start: 0;
-}
-
-.c-fleet-score > .value,
-.c-fleet-score > .failure {
-  font-size: var(--text-xs);
-}
-
-.c-fleet-score > .failure {
-  color: var(--state-alert);
-}
-
-.c-fleet-rubric {
-  background: var(--surface-2);
-  border-block-end: var(--border-width) solid var(--rule);
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-8);
-}
-
-.c-fleet-rubric > .dimension {
-  align-items: center;
-  display: grid;
-  gap: var(--space-2);
-  grid-template-columns: minmax(96px, 1fr) minmax(0, 2fr) 40px;
-}
-
-.c-fleet-rubric .label,
-.c-fleet-rubric .score {
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-
-.c-fleet-rubric .bar {
-  background: var(--rule);
-  block-size: var(--fleet-meter-height);
-  display: block;
-}
-
-.c-fleet-rubric .fill {
-  background: var(--state-ready);
-  block-size: 100%;
-  display: block;
-}
-
-.c-fleet-rubric > .rationale {
-  max-block-size: 32lh;
-}
-
-/* ── The judge's rationale ──────────────────────────────────────────────────
-   The deck's one reading surface. Everything else here is set to be scanned
-   down a column; this is set to be read start to finish, so it takes the sans
-   face, the reading size, a loose leading, and full-strength ink — muted at
-   text-xs was a caption's treatment applied to four hundred words of evidence.
-   `renderRationale` in modules/format.js builds the markup it styles. */
-.rationale {
-  border-block-start: var(--border-width) solid var(--rule);
-  color: var(--text);
-  font-family: var(--font-sans);
-  font-size: var(--text-reading);
-  line-height: 1.65;
-  margin: 0;
-  max-inline-size: 78ch;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding-block: var(--space-3) var(--space-2);
-}
-
-.rationale > :first-child {
-  margin-block-start: 0;
-}
-
-.rationale > :last-child {
-  margin-block-end: 0;
-}
-
-.rationale p,
-.rationale ul,
-.rationale ol,
-.rationale pre {
-  margin-block: 0 0.9em;
-}
-
-.rationale h3,
-.rationale h4,
-.rationale h5,
-.rationale h6 {
-  color: var(--text);
-  font-size: var(--text-lg);
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  line-height: 1.35;
-  margin-block: 1.5em 0.5em;
-}
-
-.rationale h4,
-.rationale h5,
-.rationale h6 {
-  color: var(--muted);
-  font-size: var(--text-sm);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.rationale strong {
-  color: var(--text);
-  font-weight: 600;
-}
-
-/* The judge's own emphasis, which lands mid-sentence — italic alone, because a
-   second bold weight in a paragraph that already has one would flatten both. */
-.rationale em {
-  font-style: italic;
-}
-
-.rationale ul,
-.rationale ol {
-  padding-inline-start: var(--space-6);
-}
-
-.rationale li {
-  margin-block-end: 0.35em;
-}
-
-.rationale li::marker {
-  color: var(--faint);
-}
-
-.rationale hr {
-  border: 0;
-  border-block-start: var(--border-width) solid var(--rule);
-  margin-block: 1.4em;
-}
-
-/* Tinted rather than boxed, the same way the fleet message cell marks the
-   identifiers agents write bare — a paragraph can hold several, and a
-   background on each would turn the sentence into a row of buttons. */
-.rationale code {
-  color: var(--state-ready);
-  font-family: var(--font-mono);
-  font-size: var(--text-md);
-}
-
-/* A block does get a box: it is a quoted artefact, not a word in a sentence,
-   and the reader has to be able to tell where the judge's prose stops. */
-.rationale pre {
-  background: var(--ground);
-  border: var(--border-width) solid var(--rule);
-  border-radius: var(--radius-md);
-  line-height: 1.5;
-  overflow-x: auto;
-  padding: var(--space-3);
-}
-
-.rationale pre code {
-  color: var(--text);
-  font-size: var(--text-sm);
-}
-
-.fleet-empty,
-.hidden-count {
-  margin: 0;
-  padding: var(--space-4);
-}
-
-.visually-hidden {
-  block-size: 1px;
-  clip-path: inset(50%);
-  inline-size: 1px;
-  overflow: hidden;
-  position: absolute;
-  white-space: nowrap;
-}
-
-@container (inline-size < 690px) {
-  .fleet-table {
-    overflow-x: auto;
-  }
-
-  /* `overflow-x: auto` forces `overflow-y` to `auto` — the pair cannot be split
-     — so the table becomes a scroll container and the column header's nearest
-     scrollport stops being `.deck-fleet` and becomes the table itself. Its
-     offset was measured to clear the heading, which is outside that scrollport,
-     so it stopped clearing anything and simply pushed the header 44px down,
-     leaving a blank band under the title bar.
-
-     The header cannot stick here in any case: the table has no height of its
-     own, so its scrollport never moves vertically and there is nothing for
-     `sticky` to react to. Pinning it to 0 costs a behaviour that this width had
-     already lost, and buys back the band. */
-  .fleet-columns {
-    inset-block-start: 0;
-  }
-}
-
-@keyframes flight-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-
-  50% {
-    opacity: 0.45;
-  }
-}
-
-@media (max-width: 899px) {
-  #app {
-    grid-template-rows: auto minmax(40vh, auto) minmax(40vh, auto);
-    height: auto;
-    min-height: 100vh;
-    overflow: visible;
-  }
-
-  .deck-header {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .plan-identity {
-    grid-column: 1 / -1;
-  }
-
-  .plan-counts {
-    grid-column: 1 / -1;
-    grid-auto-flow: row;
-    grid-template-columns: repeat(5, 1fr);
-  }
-
-  .deck-top,
-  .deck-fleet {
-    overflow: visible;
-  }
-
-  .deck-top {
-    min-block-size: 40vh;
-    overflow: hidden;
-  }
-}
-
-@keyframes graph-flow-run {
-  from {
-    stroke-dashoffset: 0;
-  }
-  to {
-    stroke-dashoffset: calc(
-      (var(--graph-flow-dash) + var(--graph-flow-gap)) * -1
-    );
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -145,7 +145,7 @@ describe("createServer", () => {
     );
 
     expect(rootResponse.status).toBe(200);
-    expect(await rootResponse.text()).toContain("<title>Hangar</title>");
+    expect(await rootResponse.text()).toContain("<title>Flightdeck</title>");
     expect(missingResponse.status).toBe(404);
     expect(server.hostname).toBe("127.0.0.1");
     expect(readRecord()).toEqual({

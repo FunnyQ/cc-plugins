@@ -1,15 +1,19 @@
 import { isAbsolute, join, resolve } from "node:path";
 import { removeRecord, writeRecord } from "./daemon-record";
-import { runLogPath } from "../../flightplan/scripts/lib/flightlog";
+import { readLog, runLogPath } from "../../flightplan/scripts/lib/flightlog";
 import { detectSource, loadGraph, loadGraphPlan } from "./graph-source";
-import { eventsHandler } from "./events-api";
+import { eventsHandler, readRunId } from "./events-api";
+import { aggregateFleet } from "./fleet";
 import {
   main as launchMain,
   parseArgs as parsePlanArgs,
   validatePlanDir,
 } from "./launch";
 import { serveStatic } from "./static-serve";
+import { createTranscriptReader, isLocalHost } from "./transcript";
 import { buildTreePayload, loadPlan } from "./tree-api";
+import { attributeUsage } from "./usage-attribute";
+import { createTranscriptSource } from "./usage-source";
 
 const distRoot = resolve(import.meta.dir, "..", "dashboard", "dist");
 
@@ -64,6 +68,24 @@ export async function createServer(
     );
   }
 
+  const graphRepoRoot = async () =>
+    deckSource === "graph"
+      ? (await loadGraph(plan)).repoRoot || undefined
+      : undefined;
+
+  let transcripts: ReturnType<typeof createTranscriptSource> | undefined;
+  const readTranscript = createTranscriptReader(async () => {
+    const runId = deckSource === "graph" ? readRunId(plan) : undefined;
+    if (deckSource === "graph" && runId === undefined) return new Map();
+    transcripts ??= createTranscriptSource(
+      plan,
+      projectsRoot,
+      await graphRepoRoot(),
+    );
+    const rows = aggregateFleet(await readLog(runLogPath(plan)));
+    return attributeUsage(rows, transcripts.read(runId)).files;
+  });
+
   let server: Bun.Server<unknown>;
 
   try {
@@ -92,15 +114,17 @@ export async function createServer(
         }
 
         if (url.pathname === "/api/events") {
-          const repoRoot =
-            deckSource === "graph"
-              ? (await loadGraph(plan)).repoRoot || undefined
-              : undefined;
           return eventsHandler(request, runLogPath(plan), plan, {
             projectsRoot,
-            repoRoot,
+            repoRoot: await graphRepoRoot(),
             deckSource,
           });
+        }
+
+        if (url.pathname === "/api/transcript") {
+          return isLocalHost(request.headers.get("Host"))
+            ? readTranscript(request)
+            : new Response("Forbidden", { status: 403 });
         }
 
         return serveStatic(distRoot, url.pathname);

@@ -1,12 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 import {
   PER_AGENT_TOKEN_DANGER,
   PER_AGENT_TOKEN_WARN,
   SCORE_MAX,
   allHarnessTokens,
   formatModel,
-  formatDuration,
   formatModelList,
   formatTokens,
   freshTokens,
@@ -18,8 +16,6 @@ import {
   totalTokens,
   waveHint,
 } from "./format.js";
-
-const source = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
 
 describe("formatTokens", () => {
   test("reports missing measurements as unavailable, never zero", () => {
@@ -325,40 +321,6 @@ describe("formatModelList", () => {
     expect(formatModelList(undefined)).toBe("");
     expect(formatModelList(null)).toBe("");
     expect(formatModelList([])).toBe("");
-  });
-});
-
-describe("shared score rendering", () => {
-  test("keeps SCORE_MAX on the 0-5 rubric scale ScoreEntry.weighted uses", () => {
-    expect(SCORE_MAX).toBe(5);
-    expect(percent(5)).toBe("100%");
-  });
-
-  test("fleet and lanes import the score meter from here and define no copy", () => {
-    for (const panel of ["./fleet.js", "./lanes.js"]) {
-      const text = source(panel);
-      const imports =
-        text.match(/import \{([^}]*)\} from "\.\/format\.js"/)?.[1] ?? "";
-      for (const name of ["percent", "formatScore", "scoreClass"]) {
-        expect(imports).toContain(name);
-        expect(text).not.toMatch(new RegExp(`(function|const|let) ${name}\\b`));
-      }
-      expect(text).not.toMatch(/SCORE_MAX\s*=/);
-    }
-  });
-});
-
-describe("formatDuration", () => {
-  test("keeps a decimal under a minute and drops it past one", () => {
-    expect(formatDuration(4_200)).toBe("4.2s");
-    expect(formatDuration(59_900)).toBe("59.9s");
-    expect(formatDuration(61_000)).toBe("1m 1s");
-  });
-
-  test("stays within the seven characters a berth plate reserves", () => {
-    for (const ms of [0, 59_900, 600_000, 3_599_000]) {
-      expect(formatDuration(ms).length).toBeLessThanOrEqual(7);
-    }
   });
 });
 
