@@ -5,7 +5,7 @@ better than prose: a flow, a state machine, a sequence, a dependency graph, a
 fan-out, a before/after comparison, or a decision tree. Pass the Mermaid
 source as one argument. Use a heredoc to preserve newlines.
 
-The dashboard renders diagrams inline as Night Flight-themed SVG. Rendering is
+The dashboard renders diagrams inline as SVG in the page's own theme. Rendering is
 sandboxed: the SVG profile is sanitized, and it allows no scripts or HTML
 labels. If the source cannot parse in the dashboard, the card shows the
 source as text instead of breaking.
@@ -156,7 +156,7 @@ instrument, not a wiring schematic.
 - **Edge budget: ~12.** Past that limit, delete edges until only the main
   narrative remains. Or split the insight into two entries.
 
-## Night Flight node colours
+## Node colours
 
 Colour nodes by meaning with `:::class` markers. The renderer predefines the
 palette. Do not write your own `classDef`.
@@ -165,9 +165,9 @@ Append the class to a node, e.g. `B[has env]:::ok`.
 
 - `:::ok` — green, success/healthy path
 - `:::bad` — red, failure/error path
-- `:::fix` — amber, the fix or action to take
-- `:::info` — cyan, a neutral note
-- `:::warn` — dim amber, a softer caution
+- `:::fix` — orange, the fix or action to take
+- `:::info` — blue, a neutral note
+- `:::warn` — amber, a softer caution
 - `:::start` — grey, a neutral entry
 
 Tag only the nodes that carry meaning; leave plumbing nodes untagged.

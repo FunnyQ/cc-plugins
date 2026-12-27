@@ -1,13 +1,13 @@
-// Without a class every flowchart node reads as the same accent. Fill is the
-// stroke's hue at low alpha so the tint reads over the dark card. Concrete hex, not
+// Without a class every flowchart node reads as the same accent. Mid-tones,
+// with the fill at low alpha, so one set reads on both the day and night card. Concrete hex, not
 // the OKLCH tokens, because this CSS rides inside a downloaded SVG too.
 export const SEMANTIC_NODES = {
-  start: { stroke: "#777988", fill: "#22253766" }, // neutral entry — --ink-faint
-  info: { stroke: "#2ad7d7", fill: "#2ad7d71f" }, // cool note — --aurora
-  ok: { stroke: "#4fd6a3", fill: "#4fd6a31f" }, // success path — aurora-green badge
-  bad: { stroke: "#e5605f", fill: "#e5605f1f" }, // failure path — --danger
-  fix: { stroke: "#feb354", fill: "#feb3541f" }, // the fix / action — --signal
-  warn: { stroke: "#feb354", fill: "#feb35414" }, // softer caution — --signal, dimmer
+  start: { stroke: "#7f8d99", fill: "#7f8d991f" }, // neutral entry
+  info: { stroke: "#3a93c8", fill: "#3a93c81f" }, // cool note
+  ok: { stroke: "#329a72", fill: "#329a721f" }, // success path
+  bad: { stroke: "#d14a63", fill: "#d14a631f" }, // failure path
+  fix: { stroke: "#e2622a", fill: "#e2622a1f" }, // the fix or action
+  warn: { stroke: "#c08a1e", fill: "#c08a1e1f" }, // softer caution
 };
 
 // pele puts a `:::name` marker on the node's <g> and paints shapes through
@@ -43,8 +43,8 @@ function ensureLightbox() {
   overlay.className = "diagram-lightbox";
   overlay.hidden = true;
   overlay.innerHTML = `
-    <button type="button" class="diagram-lightbox__download">SVG ⤓</button>
-    <button type="button" class="diagram-lightbox__close" aria-label="Close">✕</button>
+    <button type="button" class="diagram-lightbox__download">Download SVG</button>
+    <button type="button" class="diagram-lightbox__close" >Close</button>
     <div class="diagram-lightbox__stage" role="dialog" aria-modal="true" aria-label="Enlarged diagram">
       <div class="diagram-lightbox__canvas"></div>
     </div>`;
@@ -73,8 +73,7 @@ export const PELE_VARS = [
   ...Array.from({ length: 8 }, (_, i) => `--pele-series-${i + 1}`),
 ];
 
-// A downloaded file loses the page CSS variables its colours come from, and on
-// a white page the Night Flight ink would be unreadable.
+// A downloaded file loses the page CSS variables its colours come from.
 function standaloneSvg(svg, live) {
   const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
   const root = doc.documentElement;
@@ -87,7 +86,7 @@ function standaloneSvg(svg, live) {
       if (value) root.style.setProperty(name, value);
     }
   }
-  root.style.backgroundColor = "#0e101f"; // --space
+  root.style.backgroundColor = root.style.getPropertyValue("--pele-bg");
   return new XMLSerializer().serializeToString(root);
 }
 

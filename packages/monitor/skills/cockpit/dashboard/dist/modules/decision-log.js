@@ -5,9 +5,8 @@ import { store } from "../app.js";
 import { marked } from "../vendor/marked.esm.js";
 import { DOMPurify, esc } from "./html.js";
 import { createLatestIndicator } from "./latest-indicator.js";
+import { relTime } from "./time.js";
 import { renderDiagram, openDiagramLightbox } from "./diagram.js";
-
-const HERO_RECOLLAPSE_MS = 60_000;
 
 const KINDS = ["decision", "rationale", "learning", "caveat"];
 
@@ -16,34 +15,10 @@ const md = (t) =>
 const mdInline = (t) =>
   DOMPurify.sanitize(marked.parseInline(t || "", { gfm: true }));
 
-const FACET_GLYPHS = {
-  PROBLEM: "?",
-  CONSTRAINT: "⊏",
-  REJECTED: "✕",
-  ASSUMPTION: "≈",
-  RISK: "△",
-  PRIORART: "⊚",
-  RECOMMEND: "★",
-  OPTION: "◈",
+const sentenceCase = (label) => {
+  const text = String(label || "").toLowerCase();
+  return text.charAt(0).toUpperCase() + text.slice(1);
 };
-function facetGlyph(label) {
-  const key = String(label || "")
-    .toUpperCase()
-    .replace(/[^A-Z]/g, "");
-  return FACET_GLYPHS[key] || "◇";
-}
-
-function relTime(iso) {
-  const ms = Date.now() - new Date(iso).getTime();
-  if (!Number.isFinite(ms)) return "";
-  const s = Math.floor(ms / 1000);
-  if (s < 60) return `${Math.max(s, 0)}s ago`;
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m ago`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
-  return `${Math.floor(h / 24)}d ago`;
-}
 
 // Stable dedupe key — NOT receive order. New records carry ids; old JSONL logs
 // fall back to content-derived keys so reconnects still avoid duplicate cards.
@@ -83,28 +58,6 @@ export function splitAnswer(answer) {
     : null;
 }
 
-export function createHeroCollapse(store, delayMs = HERO_RECOLLAPSE_MS) {
-  let timer = null;
-  const cancel = () => {
-    if (timer) clearTimeout(timer);
-    timer = null;
-  };
-  return {
-    cancel,
-    raise() {
-      cancel();
-      store.setHeroCollapsed(false);
-    },
-    schedule() {
-      cancel();
-      timer = setTimeout(() => {
-        timer = null;
-        if (!store.awaitingCall) store.setHeroCollapsed(true);
-      }, delayMs);
-    },
-  };
-}
-
 export function initDecisionLog(rootEl) {
   if (!rootEl) return;
 
@@ -112,18 +65,7 @@ export function initDecisionLog(rootEl) {
   const seen = new Set(); // dedupe reconnect resends by stable record key
   let lastOpenCall = null; // most recent unresolved needs_your_call card
   let currentSession = null;
-  const instrumentsEl = rootEl.closest(".instruments");
-  const decisionInstrumentEl = rootEl.closest(".instrument");
-  const mobileLayout = window.matchMedia("(max-width: 1100px)");
-  let touchStartY = 0;
-  let decisionExpanded = false;
-  let lastScrollTop = 0;
-  let backlogReplayed = false;
-
-  const hero = createHeroCollapse(store);
-  const raiseHeroForCall = hero.raise;
-  const scheduleHeroCollapse = hero.schedule;
-
+  let live = false;
   // Only the selected session's *active* status makes a call answerable —
   // an ended/idle session has no live `cockpit wait` to wake.
   const sessionActive = () => {
@@ -138,135 +80,9 @@ export function initDecisionLog(rootEl) {
   const cardsEl = rootEl.querySelector(".decision-log__cards");
   const emptyEl = rootEl.querySelector(".decision-log__empty");
   const latest = createLatestIndicator(rootEl, {
-    single: "New",
+    single: "New decision",
     plural: "new",
   });
-
-  function updateCompactDecisionSize() {
-    if (!decisionInstrumentEl || !mobileLayout.matches) return;
-    const latestCard = cardsEl.lastElementChild;
-    if (!latestCard) {
-      instrumentsEl?.style.removeProperty("--decision-row-block-size");
-      return;
-    }
-
-    const headEl = decisionInstrumentEl.querySelector(".instrument__head");
-    const rootStyle = getComputedStyle(rootEl);
-    const cardsStyle = getComputedStyle(cardsEl);
-    const padding =
-      parseFloat(rootStyle.paddingBlockStart || rootStyle.paddingTop || "0") +
-      parseFloat(rootStyle.paddingBlockEnd || rootStyle.paddingBottom || "0");
-    const gap = parseFloat(cardsStyle.rowGap || cardsStyle.gap || "0") || 0;
-    const headHeight = headEl?.getBoundingClientRect().height || 0;
-    const cardHeight = latestCard.getBoundingClientRect().height;
-    const reserve = instrumentsEl
-      ? parseFloat(
-          getComputedStyle(instrumentsEl).getPropertyValue(
-            "--transcript-mobile-reserve",
-          ),
-        ) || 0
-      : 0;
-    const min = 230;
-    const containerCap = instrumentsEl
-      ? instrumentsEl.getBoundingClientRect().height - reserve
-      : 0;
-    const max = Math.max(min, Math.min(window.innerHeight * 0.5, containerCap));
-    const next = Math.min(
-      max,
-      Math.max(min, headHeight + padding + gap + cardHeight),
-    );
-    instrumentsEl?.style.setProperty(
-      "--decision-row-block-size",
-      `${Math.round(next)}px`,
-    );
-  }
-
-  function setDecisionExpanded(expanded) {
-    decisionExpanded = expanded && mobileLayout.matches;
-    instrumentsEl?.classList.toggle("is-decision-expanded", decisionExpanded);
-    if (!decisionExpanded) requestAnimationFrame(updateCompactDecisionSize);
-  }
-
-  function expandDecisionPanel() {
-    lastScrollTop = rootEl.scrollTop;
-    setDecisionExpanded(true);
-  }
-
-  function atLayoutBottom() {
-    return rootEl.scrollHeight - rootEl.scrollTop - rootEl.clientHeight <= 2;
-  }
-
-  function pinDecisionToBottom(duration = 320) {
-    const end = performance.now() + duration;
-    const pin = () => {
-      rootEl.scrollTop = rootEl.scrollHeight;
-      lastScrollTop = rootEl.scrollTop;
-      if (performance.now() < end) requestAnimationFrame(pin);
-    };
-    requestAnimationFrame(pin);
-  }
-
-  function collapseDecisionPanelToBottom() {
-    updateCompactDecisionSize();
-    setDecisionExpanded(false);
-    store.setHeroCollapsed(true);
-    latest.scrollToBottom(false);
-    pinDecisionToBottom();
-  }
-
-  function handleWheel(e) {
-    if (!mobileLayout.matches) return;
-    if (decisionExpanded && e.deltaY > 0 && atLayoutBottom()) {
-      collapseDecisionPanelToBottom();
-      return;
-    }
-    if (e.deltaY < 0) expandDecisionPanel();
-  }
-
-  function handleTouchStart(e) {
-    touchStartY = e.touches?.[0]?.clientY || 0;
-  }
-
-  function handleTouchMove(e) {
-    if (!mobileLayout.matches) return;
-    const y = e.touches?.[0]?.clientY || touchStartY;
-    const movingTowardHistory = y > touchStartY;
-    const movingTowardBottom = y < touchStartY;
-    if (decisionExpanded && movingTowardBottom && atLayoutBottom()) {
-      collapseDecisionPanelToBottom();
-      touchStartY = y;
-      return;
-    }
-    if (movingTowardHistory) expandDecisionPanel();
-    touchStartY = y;
-  }
-
-  function fitDecisionPanelOnScroll() {
-    const scrollTop = rootEl.scrollTop;
-    const movingDown = scrollTop > lastScrollTop;
-    const movingUp = scrollTop < lastScrollTop;
-    lastScrollTop = scrollTop;
-    if (!mobileLayout.matches) return;
-    if (movingUp) {
-      expandDecisionPanel();
-      return;
-    }
-    if (!decisionExpanded || !movingDown) return;
-    if (!atLayoutBottom()) return;
-    collapseDecisionPanelToBottom();
-  }
-
-  mobileLayout.addEventListener("change", () => {
-    setDecisionExpanded(false);
-  });
-
-  rootEl.addEventListener("wheel", handleWheel, { passive: true });
-  rootEl.addEventListener("touchstart", handleTouchStart, { passive: true });
-  rootEl.addEventListener("touchmove", handleTouchMove, { passive: true });
-  rootEl.addEventListener("scroll", fitDecisionPanelOnScroll, {
-    passive: true,
-  });
-  window.addEventListener("resize", updateCompactDecisionSize);
 
   cardsEl.addEventListener("click", (e) => {
     const card = e.target.closest(".decision-card");
@@ -293,7 +109,7 @@ export function initDecisionLog(rootEl) {
 
   cardsEl.addEventListener("keydown", (e) => {
     if (!e.target.matches(".respond__input")) return;
-    if (e.key !== "Enter" || e.shiftKey) return;
+    if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
     const card = e.target.closest(".decision-card");
     if (!card || card !== lastOpenCall || !sessionActive()) return;
     if (card.dataset.responseState === "sent") return;
@@ -310,28 +126,21 @@ export function initDecisionLog(rootEl) {
 
   function renderEmptyState() {
     if (isUntracked()) {
-      emptyEl.classList.remove("placeholder");
-      emptyEl.classList.add("decision-log__invite");
-      emptyEl.innerHTML = `
-        <span class="decision-log__invite-badge">Off the cockpit</span>
-        <span class="decision-log__invite-title">Flying without a flight plan</span>
-        <span class="decision-log__invite-body">This session isn’t tracked by cockpit, so there’s no decision trail to show.</span>
-        <span class="decision-log__invite-cta">Run <code>/cockpit</code> or <code>/thoughtful</code> to auto-log as you work. Either way, decisions worth remembering land here.</span>`;
+      emptyEl.innerHTML =
+        "<strong>This session keeps no decision trail.</strong> Run <code>/cockpit</code> or <code>/thoughtful</code> in it to log decisions as it works. Anything worth remembering lands here.";
     } else {
-      emptyEl.classList.remove("decision-log__invite");
-      emptyEl.classList.add("placeholder");
-      emptyEl.textContent = "No decisions logged yet.";
+      emptyEl.textContent = currentSession
+        ? "No decisions logged yet. They appear here as the agent makes them."
+        : "Pick a session to see its decisions.";
     }
   }
 
   function reset() {
     seen.clear();
+    live = false;
     lastOpenCall = null;
     store.awaitingCall = false;
-    backlogReplayed = false;
-    setDecisionExpanded(false);
-    instrumentsEl?.style.removeProperty("--decision-row-block-size");
-    hero.cancel();
+    store.callText = "";
     cardsEl.innerHTML = "";
     emptyEl.hidden = false;
     latest.reset();
@@ -342,7 +151,6 @@ export function initDecisionLog(rootEl) {
     card.className = "decision-card";
     if (rec.id) card.dataset.callId = rec.id;
     if (rec.needs_your_call) card.classList.add("is-call", "is-open");
-    else card.classList.add("is-lit");
     // Whitelist kind values before passing to classList to prevent
     // InvalidCharacterError from malformed/space-containing values.
     const kind = KINDS.includes(rec.kind) ? rec.kind : "decision";
@@ -351,18 +159,28 @@ export function initDecisionLog(rootEl) {
     const files = (rec.files || [])
       .map((f) => `<code class="decision-card__file">${esc(f)}</code>`)
       .join("");
-    const facetRows = (rec.facets || [])
+    const facets = (rec.facets || [])
       .filter((f) => f && (f.text || f.label))
-      .map((f) => {
-        const label = f.label
-          ? `<span class="decision-card__facet-label"><span class="decision-card__facet-glyph">${esc(facetGlyph(f.label))}</span>${esc(f.label)}</span>`
-          : "";
-        return `<p class="decision-card__facet">${label}<span class="decision-card__facet-text">${mdInline(f.text)}</span></p>`;
-      })
+      .map(
+        (f) =>
+          `<div class="facet"><dt>${esc(sentenceCase(f.label))}</dt><dd>${mdInline(f.text)}</dd></div>`,
+      )
       .join("");
-    const facets = facetRows
-      ? `<div class="decision-card__facets">${facetRows}</div>`
-      : "";
+    const more = [
+      facets && `<dl class="facets">${facets}</dl>`,
+      rec.tradeoff &&
+        `<div class="facets"><div class="facet"><dt>Trade-off</dt><dd>${esc(rec.tradeoff)}</dd></div></div>`,
+      files && `<div class="decision-card__files">${files}</div>`,
+    ]
+      .filter(Boolean)
+      .join("");
+    const fileCount = (rec.files || []).length;
+    const moreLabel =
+      facets || rec.tradeoff
+        ? "Reasoning" + (fileCount ? " and files" : "")
+        : fileCount === 1
+          ? "1 file"
+          : `${fileCount} files`;
     const options = (rec.options || [])
       .map((o) => `<li>${esc(o)}</li>`)
       .join("");
@@ -373,16 +191,14 @@ export function initDecisionLog(rootEl) {
       : "";
 
     card.innerHTML = `
-      ${rec.needs_your_call ? '<div class="decision-card__badge">🕹 needs your call</div>' : ""}
       <header class="decision-card__head">
-        <div class="decision-card__decision">${mdInline(rec.decision)}</div>
+        <span class="decision-card__kind">${rec.needs_your_call ? "Needs your answer" : esc(sentenceCase(kind))}</span>
         <time class="decision-card__time" datetime="${esc(rec.timestamp || "")}">${relTime(rec.timestamp)}</time>
       </header>
-      <div class="decision-card__reason">${md(rec.reason)}</div>
-      ${facets}
+      <div class="decision-card__decision">${mdInline(rec.decision)}</div>
+      <div class="decision-card__reason prose">${md(rec.reason)}</div>
       ${diagram}
-      ${rec.tradeoff ? `<p class="decision-card__tradeoff">${esc(rec.tradeoff)}</p>` : ""}
-      ${files ? `<div class="decision-card__files">${files}</div>` : ""}
+      ${more ? `<details class="decision-card__more"${rec.needs_your_call ? " open" : ""}><summary>${moreLabel}</summary>${more}</details>` : ""}
       ${options ? `<ul class="decision-card__options">${options}</ul>` : ""}
       ${rec.needs_your_call ? respondForm(rec) : ""}
       <div class="decision-card__answer" hidden></div>`;
@@ -412,7 +228,6 @@ export function initDecisionLog(rootEl) {
           openDiagramLightbox(result.svg, title);
         }
       });
-      requestAnimationFrame(updateCompactDecisionSize);
     } else {
       figure.removeAttribute("data-pending");
       figure.setAttribute("data-failed", "");
@@ -464,6 +279,9 @@ export function initDecisionLog(rootEl) {
     if (sessionActive()) {
       showRespond(lastOpenCall);
       store.awaitingCall = true;
+      store.callText = lastOpenCall.querySelector(
+        ".decision-card__decision",
+      ).textContent;
     } else {
       hideRespond(lastOpenCall);
       store.awaitingCall = false;
@@ -580,7 +398,7 @@ export function initDecisionLog(rootEl) {
         ? ` <span class="decision-card__answer-detail">(${esc(detail)})</span>`
         : "";
       const body = instructions ? ` ${esc(instructions)}` : "";
-      slot.innerHTML = `<span class="decision-card__answer-label">💬</span>${suffix}${body}`;
+      slot.innerHTML = `<span class="decision-card__answer-label">You answered</span>${body}${suffix}`;
     } else {
       slot.hidden = true;
       slot.innerHTML = "";
@@ -588,10 +406,9 @@ export function initDecisionLog(rootEl) {
 
     card.classList.remove("is-open");
     card.classList.add("is-resolved");
+    card.querySelector(".decision-card__kind").textContent = "Answered";
     if (lastOpenCall === card) lastOpenCall = null;
-    store.awaitingCall = false; // pilot answered → clear the HUD alert
-    requestAnimationFrame(updateCompactDecisionSize);
-    if (backlogReplayed) scheduleHeroCollapse();
+    store.awaitingCall = false;
   }
 
   function appendResponse(rec) {
@@ -619,12 +436,10 @@ export function initDecisionLog(rootEl) {
       const card = decisionCard(rec);
       cardsEl.appendChild(card);
       emptyEl.hidden = true;
-      requestAnimationFrame(updateCompactDecisionSize);
       if (rec.needs_your_call) {
         if (lastOpenCall) hideRespond(lastOpenCall); // older call isn't latest
         lastOpenCall = card;
         refreshCallState();
-        if (backlogReplayed && store.awaitingCall) raiseHeroForCall();
       }
       latest.notify(pinned);
       return;
@@ -632,7 +447,6 @@ export function initDecisionLog(rootEl) {
     if (rec.type === "response") {
       const pinned = latest.atBottom();
       if (appendResponse(rec)) {
-        requestAnimationFrame(updateCompactDecisionSize);
         latest.notify(pinned);
       }
     }
@@ -646,7 +460,11 @@ export function initDecisionLog(rootEl) {
     reset();
     currentSession = session;
     renderEmptyState();
-    if (!project || !session) return;
+    connect(project, session);
+  }
+
+  function connect(project, session) {
+    if (!project || !session || document.hidden) return;
     const url = `/api/log/stream?project=${encodeURIComponent(project)}&session=${encodeURIComponent(session)}`;
     es = new EventSource(url);
     es.onmessage = (e) => {
@@ -660,14 +478,10 @@ export function initDecisionLog(rootEl) {
       handle(rec);
     };
     es.addEventListener("backlog-done", () => {
+      if (live) return;
+      live = true;
       latest.scrollToBottom(false);
       latest.setEnabled(true);
-      requestAnimationFrame(() => {
-        updateCompactDecisionSize();
-        setDecisionExpanded(false);
-      });
-      backlogReplayed = true;
-      if (store.awaitingCall) raiseHeroForCall();
     });
     es.onerror = () => {
       // EventSource auto-reconnects; dedupe guards against backlog resends.
@@ -679,6 +493,12 @@ export function initDecisionLog(rootEl) {
       el.textContent = relTime(el.getAttribute("datetime"));
   }, 15_000);
 
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      es?.close();
+      es = null;
+    } else if (!es) connect(store.selectedProject, currentSession);
+  });
   store.subscribe((project, session) => open(project, session));
   store.subscribeSessions(refreshCallState);
   // A deep-linked session may only appear in the list after a poll — refresh the

@@ -9,11 +9,7 @@ const store: Stub = {
   selectedProject: null,
   selectedProvider: "claude",
   awaitingCall: false,
-  heroCollapsed: [] as boolean[],
   subscribe() {},
-  setHeroCollapsed(v: boolean) {
-    store.heroCollapsed.push(v);
-  },
 };
 mock.module(`${dist}/app.js`, () => ({ store }));
 mock.module(`${dist}/modules/attention.js`, () => ({
@@ -21,8 +17,9 @@ mock.module(`${dist}/modules/attention.js`, () => ({
   clearAttention() {},
 }));
 mock.module(`${dist}/modules/latest-indicator.js`, () => ({
-  createLatestIndicator: () => ({
-    atBottom: () => true,
+  createLatestIndicator: (root: Stub) => ({
+    atBottom: () =>
+      root.scrollHeight - root.scrollTop - (root.clientHeight ?? 0) < 64,
     notify() {},
     reset() {},
     setEnabled() {},
@@ -37,13 +34,15 @@ const { initPermissionModal } = await import(
   `${dist}/modules/permission-modal.js`
 );
 const { initTranscript } = await import(`${dist}/modules/transcript.js`);
-const { createHeroCollapse, formatAnswer, initDecisionLog, splitAnswer } =
-  await import(`${dist}/modules/decision-log.js`);
+const { formatAnswer, initDecisionLog, splitAnswer } = await import(
+  `${dist}/modules/decision-log.js`
+);
 
 const flush = async () => {
   for (let i = 0; i < 10; i++) await Promise.resolve();
 };
 
+let resized: Array<() => void> = [];
 let eventSources: FakeEventSource[] = [];
 let rafQueue: Array<() => void> = [];
 let timers: Array<{ fn: () => void; ms: number; live: boolean }> = [];
@@ -74,6 +73,7 @@ const fakeEl = (): Stub => {
     hidden: false,
     textContent: "",
     children: [] as Stub[],
+    dataset: {},
     classes: new Set<string>(),
     listeners: {} as Record<string, () => void>,
     scrollTop: 0,
@@ -89,6 +89,8 @@ const fakeEl = (): Stub => {
       el.listeners[type] = fn;
     },
     appendChild: (c: Stub) => el.children.push(c),
+    insertBefore: (c: Stub) => el.children.push(c),
+    remove() {},
     querySelectorAll: () => el.children,
   };
   let html = "";
@@ -112,6 +114,7 @@ const fakeRoot = (): Stub => {
 
 const GLOBALS = [
   "EventSource",
+  "ResizeObserver",
   "requestAnimationFrame",
   "setTimeout",
   "clearTimeout",
@@ -135,11 +138,17 @@ beforeEach(() => {
   fetches = [];
   store.selectedSessionId = null;
   store.awaitingCall = false;
-  store.heroCollapsed = [];
   fetchImpl = async (url) => {
     if (url === "/api/token")
       return { ok: true, json: async () => ({ token: "tok" }) };
     return { ok: true, json: async () => ({}) };
+  };
+  resized = [];
+  g.ResizeObserver = class {
+    constructor(fn: () => void) {
+      resized.push(fn);
+    }
+    observe() {}
   };
   g.EventSource = FakeEventSource;
   g.requestAnimationFrame = (fn: () => void) => rafQueue.push(fn);
@@ -161,9 +170,6 @@ beforeEach(() => {
   };
 });
 
-const fireTimers = () => {
-  for (const t of timers.splice(0)) if (t.live) t.fn();
-};
 const flushRaf = () => {
   for (const fn of rafQueue.splice(0)) fn();
 };
@@ -242,7 +248,13 @@ describe("transcript.js", () => {
         return {
           ok: true,
           json: async () => ({
-            entries: [{ uuid: `u${fetches.length}`, type: "user" }],
+            entries: [
+              {
+                uuid: `u${fetches.length}`,
+                type: "user",
+                message: { content: "Fix the login" },
+              },
+            ],
             historyStart: 50,
             hasMore: true,
           }),
@@ -272,6 +284,233 @@ describe("transcript.js", () => {
   });
 });
 
+describe("transcript.js history cursor", () => {
+  test("a page that cannot move the cursor is stepped over, or every older turn stays unreachable", async () => {
+    store.selectedSessionId = "sess-1";
+    const root = fakeRoot();
+    fetchImpl = async () => ({
+      ok: true,
+      json: async () => ({
+        entries: [],
+        historyStart: 5_000_000,
+        hasMore: true,
+      }),
+    });
+    initTranscript(root);
+    eventSources[0]!.listeners["backlog-done"]!({
+      data: JSON.stringify({ historyStart: 5_000_000, hasMore: true }),
+    });
+    await flush();
+    flushRaf();
+    const cursors = fetches
+      .map((u) => u.match(/before=(\d+)/)?.[1])
+      .filter(Boolean);
+    expect(cursors.slice(0, 2)).toEqual(["5000000", "2902848"]);
+  });
+});
+
+describe("transcript.js older turns", () => {
+  test("one request to go back reads on until it reaches a prompt, and then the button says so", async () => {
+    store.selectedSessionId = "sess-1";
+    const root = fakeRoot();
+    const work = {
+      type: "assistant",
+      message: { content: [{ type: "text", text: "still on it" }] },
+    };
+    const ask = { type: "user", message: { content: "Fix the login" } };
+    const pages = [
+      { entries: [work], historyStart: 900, hasMore: true },
+      { entries: [work], historyStart: 800, hasMore: true },
+      { entries: [ask], historyStart: 700, hasMore: true },
+    ];
+    fetchImpl = async () => ({
+      ok: true,
+      json: async () => pages.shift() ?? { entries: [], hasMore: false },
+    });
+    initTranscript(root);
+    eventSources[0]!.listeners["backlog-done"]!({
+      data: JSON.stringify({ historyStart: 1000, hasMore: true }),
+    });
+    for (let i = 0; i < 8; i++) await flush();
+    const cursors = fetches
+      .map((u) => u.match(/before=(\d+)/)?.[1])
+      .filter(Boolean);
+    expect(cursors).toEqual(["1000", "900", "800"]);
+  });
+});
+
+describe("transcript.js at the end", () => {
+  test("a height change keeps the end in view, unless the person has scrolled away", () => {
+    store.selectedSessionId = "sess-1";
+    const root = fakeRoot();
+    root.scrollHeight = 1000;
+    root.clientHeight = 500;
+    initTranscript(root);
+    root.scrollTop = 500;
+    root.listeners.scroll!();
+    root.scrollHeight = 1040;
+    for (const fn of resized) fn();
+    expect(root.scrollTop).toBe(1040);
+
+    root.scrollTop = 200;
+    root.listeners.scroll!();
+    root.scrollHeight = 1080;
+    for (const fn of resized) fn();
+    expect(root.scrollTop).toBe(200);
+  });
+});
+
+describe("transcript.js first turn", () => {
+  test("the top says it is the start once nothing older is left, or it reads as a failed load", () => {
+    store.selectedSessionId = "sess-1";
+    const root = fakeRoot();
+    initTranscript(root);
+    const shown = () =>
+      Object.values(root.parts).some((el) =>
+        String((el as Stub).innerHTML).includes("Start of this session"),
+      );
+    expect(shown()).toBe(false);
+    eventSources[0]!.send({
+      uuid: "a",
+      type: "user",
+      message: { content: "Fix the login" },
+    });
+    eventSources[0]!.listeners["backlog-done"]!({
+      data: JSON.stringify({ historyStart: 0, hasMore: false }),
+    });
+    expect(shown()).toBe(true);
+  });
+});
+
+describe("transcript.js scrolling back", () => {
+  const stuckAtTop = async () => {
+    store.selectedSessionId = "sess-1";
+    const root = fakeRoot();
+    root.scrollTop = 0;
+    root.scrollHeight = 1000;
+    root.clientHeight = 500;
+    let cursor = 1000;
+    fetchImpl = async () => ({
+      ok: true,
+      json: async () => ({
+        entries: [
+          {
+            uuid: `u${cursor}`,
+            type: "user",
+            message: { content: "Fix the login" },
+          },
+        ],
+        historyStart: (cursor -= 100),
+        hasMore: true,
+      }),
+    });
+    initTranscript(root);
+    eventSources[0]!.listeners["backlog-done"]!({
+      data: JSON.stringify({ historyStart: 1000, hasMore: true }),
+    });
+    for (let i = 0; i < 6; i++) {
+      await flush();
+      flushRaf();
+    }
+    return {
+      root,
+      history: () => fetches.filter((u) => u.includes("/history")).length,
+    };
+  };
+
+  test("a page that adds no height keeps loading, since no further scroll event can come", async () => {
+    const { root, history } = await stuckAtTop();
+    const before = history();
+    root.scrollTop = 0;
+    root.listeners.scroll!();
+    for (let i = 0; i < 3; i++) {
+      await flush();
+      flushRaf();
+    }
+    expect(history()).toBeGreaterThan(before + 1);
+  });
+
+  test("a wheel turn up loads older turns when the transcript is too short to scroll", async () => {
+    const { root, history } = await stuckAtTop();
+    root.scrollHeight = 500;
+    root.scrollTop = 0;
+    for (let i = 0; i < 3; i++) {
+      await flush();
+      flushRaf();
+    }
+    const before = history();
+    root.listeners.wheel!({ deltaY: -100 });
+    expect(history()).toBe(before + 1);
+  });
+});
+
+describe("a hidden tab", () => {
+  const visibility = () => {
+    const fns: Array<() => void> = [];
+    g.document.addEventListener = (type: string, fn: () => void) => {
+      if (type === "visibilitychange") fns.push(fn);
+    };
+    return (hidden: boolean) => {
+      g.document.hidden = hidden;
+      for (const fn of fns) fn();
+    };
+  };
+  const say = (uuid: string) => ({
+    uuid,
+    type: "assistant",
+    message: { content: [{ type: "text", text: uuid }] },
+  });
+  const done = { data: JSON.stringify({ historyStart: 0, hasMore: false }) };
+
+  test("the transcript frees its connection, or a third tab can load nothing", () => {
+    const setHidden = visibility();
+    store.selectedSessionId = "sess-1";
+    initTranscript(fakeRoot());
+    const first = eventSources[0]!;
+    first.send(say("a"));
+    first.listeners["backlog-done"]!(done);
+    setHidden(true);
+    expect(first.closed).toBe(true);
+
+    setHidden(false);
+    expect(eventSources).toHaveLength(2);
+    eventSources[1]!.send(say("a"));
+    eventSources[1]!.send(say("b"));
+    eventSources[1]!.listeners["backlog-done"]!(done);
+    expect(eventSources).toHaveLength(2);
+  });
+
+  test("a transcript that moved on past the replayed lines is read afresh, not joined over the gap", () => {
+    const setHidden = visibility();
+    store.selectedSessionId = "sess-1";
+    initTranscript(fakeRoot());
+    eventSources[0]!.send(say("a"));
+    eventSources[0]!.listeners["backlog-done"]!(done);
+    setHidden(true);
+    setHidden(false);
+    eventSources[1]!.send(say("z"));
+    eventSources[1]!.listeners["backlog-done"]!(done);
+    expect(eventSources[1]!.closed).toBe(true);
+    expect(eventSources).toHaveLength(3);
+  });
+
+  test("the decision stream frees its connection and comes back", () => {
+    const setHidden = visibility();
+    store.selectedProject = "/repo";
+    store.selectedSessionId = "s1";
+    store.sessions = [];
+    store.subscribeSessions = () => {};
+    g.setInterval = () => 0;
+    const root = fakeRoot();
+    root.closest = () => null;
+    initDecisionLog(root);
+    setHidden(true);
+    expect(eventSources[0]!.closed).toBe(true);
+    setHidden(false);
+    expect(eventSources).toHaveLength(2);
+  });
+});
+
 describe("decision-log.js", () => {
   test("booting with a selected session opens its decision stream", () => {
     store.selectedProject = "/repo";
@@ -289,27 +528,6 @@ describe("decision-log.js", () => {
     expect(eventSources.map((es) => es.url)).toContain(
       "/api/log/stream?project=%2Frepo&session=s1",
     );
-  });
-
-  test("a call arriving during the grace period keeps the hero raised", () => {
-    const hero = createHeroCollapse(store, 60_000);
-    hero.schedule();
-    store.awaitingCall = true;
-    fireTimers();
-    expect(store.heroCollapsed).toEqual([]);
-
-    hero.schedule();
-    store.awaitingCall = false;
-    fireTimers();
-    expect(store.heroCollapsed).toEqual([true]);
-  });
-
-  test("raising the hero cancels a pending collapse", () => {
-    const hero = createHeroCollapse(store, 60_000);
-    hero.schedule();
-    hero.raise();
-    fireTimers();
-    expect(store.heroCollapsed).toEqual([false]);
   });
 
   test("an answer composed from an option and a comment splits back into the same two parts", () => {

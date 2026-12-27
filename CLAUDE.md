@@ -63,7 +63,7 @@ cc-plugins/
 │   │       │   └── references/pricing-defaults.json
 │   │       ├── cockpit/
 │   │       │   ├── SKILL.md              # router only
-│   │       │   ├── PRODUCT.md / DESIGN.md  # brand + Night Flight design system
+│   │       │   ├── PRODUCT.md / DESIGN.md  # brand + Above the Clouds design system
 │   │       │   ├── references/           # pilot / scribe / restart / claude-cli / codex / opencode / diagram
 │   │       │   ├── bin/cockpit          # POSIX sh shim: fetch + verify + exec
 │   │       │   ├── contract/            # permanent Bun black-box suite

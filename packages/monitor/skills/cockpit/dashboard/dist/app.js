@@ -1,15 +1,21 @@
 // petite-vue has no `watch`, so column modules subscribe to selection changes.
 import { createApp, reactive } from "./vendor/petite-vue.es.js";
-import { basename, groupSessionsByProject } from "./modules/project-rail.js";
+import {
+  basename,
+  groupSessionsByProject,
+  needsYou,
+  sessionTitle,
+} from "./modules/project-rail.js";
+import { readPref, writePref } from "./modules/prefs.js";
+import { relTime } from "./modules/time.js";
 import { initDecisionLog } from "./modules/decision-log.js";
 import { initTranscript } from "./modules/transcript.js";
-import { initStarfield } from "./modules/starfield.js";
-import { initLead } from "./modules/lead.js";
+import { createSky } from "./modules/sky.js";
+import { daylight, nextTurn, themeAt } from "./modules/daylight.js";
 import { initDesignSystem } from "./modules/design-system.js";
 import { initPermissionModal } from "./modules/permission-modal.js";
 
 const POLL_MS = 3000;
-const HERO_AUTO_COLLAPSE_MS = 60_000;
 
 let _tokenPromise = null;
 function getToken(force = false) {
@@ -22,6 +28,13 @@ function getToken(force = false) {
   }
   return _tokenPromise;
 }
+
+const LEVELS = [
+  { id: "gist", label: "Gist", hint: "What you asked and how it ended" },
+  { id: "steps", label: "Steps", hint: "Every update and tool call" },
+  { id: "full", label: "Full", hint: "Every call with its output" },
+];
+const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const CONTROLS = {
   codex: {
@@ -57,10 +70,19 @@ export const store = reactive({
   _subscribers: [],
   _sessionSubscribers: [],
   expandedOverrides: {},
-  heroCollapsed: false,
-  _starfield: null,
   awaitingCall: false,
-  manifestOpen: false,
+  callText: "",
+  pane: "transcript",
+  detailOpen: false,
+  levels: LEVELS,
+  level: readPref("level", "gist"),
+  applyLevel: null,
+  theme: document.documentElement.dataset.theme || "day",
+  themeChoice: readPref("theme", ""),
+  sky: readPref("sky", "on") === "on",
+  skyAvailable: false,
+  calm,
+  _sky: null,
   designSystemOpen: false,
   designDocAvailable: false,
   _loadDesignSystem: null,
@@ -86,12 +108,8 @@ export const store = reactive({
     );
   },
 
-  get selectedProviderLabel() {
-    return (
-      this.selectedSession?.provider ||
-      this.selectedProvider ||
-      "claude"
-    ).toUpperCase();
+  providerName(id) {
+    return { codex: "Codex", opencode: "OpenCode" }[id] ?? "Claude";
   },
 
   get selectedLiveStatus() {
@@ -166,7 +184,7 @@ export const store = reactive({
 
   get agentBadgeLabel() {
     const n = this.selectedSubagents;
-    return `⊕ ${n} ${n === 1 ? "AGENT" : "AGENTS"}`;
+    return n === 1 ? "1 subagent" : `${n} subagents`;
   },
 
   get sessionShortId() {
@@ -175,25 +193,103 @@ export const store = reactive({
       : "--------";
   },
 
-  toggleManifest() {
-    this.manifestOpen = !this.manifestOpen;
+  sessionTitle,
+  relTime,
+  needsYou,
+
+  setLevel(id) {
+    if (this.level === id) return;
+    this.level = id;
+    writePref("level", id);
+    this.applyLevel?.();
   },
 
-  setHeroCollapsed(collapsed) {
-    this.heroCollapsed = collapsed;
-    if (!this._starfield) return;
-    if (this.heroCollapsed) this._starfield.pause();
-    else this._starfield.resume();
+  toggleTheme() {
+    const now = new Date();
+    const theme = this.theme === "night" ? "day" : "night";
+    this.themeChoice =
+      theme === themeAt(now, "") ? "" : `${theme}@${nextTurn(now)}`;
+    writePref("theme", this.themeChoice);
+    this.setTheme(theme);
   },
 
-  toggleHero() {
-    this.setHeroCollapsed(!this.heroCollapsed);
+  followClock() {
+    const theme = themeAt(new Date(), this.themeChoice);
+    if (theme === this.theme) this.syncSky();
+    else this.setTheme(theme);
   },
 
-  onHeroKeydown(e) {
-    if (e.key !== "Enter" && e.key !== " ") return;
-    e.preventDefault();
-    this.toggleHero();
+  setTheme(theme) {
+    this.theme = theme;
+    const apply = () => {
+      document.documentElement.dataset.theme = this.theme;
+      this.syncSky();
+      if (!this.calm) this._sky?.settle();
+    };
+    if (document.startViewTransition && !this.calm)
+      document.startViewTransition(apply);
+    else apply();
+  },
+
+  toggleSky() {
+    this.sky = !this.sky;
+    writePref("sky", this.sky ? "on" : "off");
+    this._sky?.toggle(this.sky);
+  },
+
+  syncSky() {
+    const working = this.sessions.filter((s) => s.liveStatus === "working");
+    this._sky?.set({
+      ...daylight(new Date()),
+      night: this.theme === "night" ? 1 : 0,
+      warm: this.waitingCount || this.awaitingCall ? 1 : 0,
+      pace: 0.03 + Math.min(working.length, 4) * 0.07,
+    });
+  },
+
+  get waitingCount() {
+    return this.sessions.filter(needsYou).length;
+  },
+
+  get fleetLabel() {
+    if (this.waitingCount)
+      return this.waitingCount === 1
+        ? "1 session needs you"
+        : `${this.waitingCount} sessions need you`;
+    const n = this.navTotal;
+    return n ? `${n} active, none waiting` : "No active sessions";
+  },
+
+  get selectedTitle() {
+    if (this.selectedSession) return sessionTitle(this.selectedSession);
+    return this.selectedSessionId ? this.sessionShortId : "No session selected";
+  },
+
+  showDecisions() {
+    this.pane = "decisions";
+    requestAnimationFrame(() => {
+      const card =
+        document.querySelector(".decision-card.is-answerable") ??
+        document.querySelector(".decision-card:last-child");
+      card?.scrollIntoView({
+        block: "nearest",
+        behavior: this.calm ? "auto" : "smooth",
+      });
+    });
+  },
+
+  visibleSessions(group) {
+    return group.sessions.filter(
+      (s) =>
+        s.status === "active" ||
+        this.isSelected(s) ||
+        this.isProjectExpanded(group),
+    );
+  },
+
+  foldLabel(group) {
+    const n = group.sessionCount - group.activeCount;
+    return this.isProjectExpanded(group) ? "Hide ended" : `${n} ended`;
   },
 
   isSelected(s) {
@@ -208,7 +304,7 @@ export const store = reactive({
   },
 
   isProjectExpanded(group) {
-    return this.expandedOverrides[group.project] ?? true;
+    return this.expandedOverrides[group.project] ?? false;
   },
 
   openDesignSystem() {
@@ -261,6 +357,7 @@ export const store = reactive({
     this.selectedSessionId = s.sessionId;
     this.selectedProvider = s.provider || "claude";
     this.selectedProject = s.project;
+    this.pane = "transcript";
     this._notify();
     this.ensureControl(s);
   },
@@ -345,7 +442,7 @@ export const store = reactive({
   },
 
   onChannelKeydown(e) {
-    if (e.key !== "Enter" || e.shiftKey) return;
+    if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
     e.preventDefault();
     this.sendChannelMessage();
   },
@@ -378,25 +475,12 @@ export const store = reactive({
     return this.navSessions.length;
   },
 
-  get activeProjectCount() {
-    return this.projectGroups.filter((g) => g.activeCount > 0).length;
-  },
-
   get navIndex() {
     return this.navSessions.findIndex((s) => this.isSelected(s));
   },
 
   get canNavigate() {
     return this.navTotal > 1;
-  },
-
-  get navLabel() {
-    if (this.navTotal > 1) {
-      const pos = this.navIndex >= 0 ? this.navIndex + 1 : "–";
-      return `${pos} / ${this.navTotal}`;
-    }
-    const n = this.activeProjectCount;
-    return `${n} ${n === 1 ? "flight" : "flights"}`;
   },
 
   stepSession(delta) {
@@ -444,6 +528,13 @@ export const store = reactive({
     return ["session", "project"].includes(this.scribeSource)
       ? this.scribeSource
       : "";
+  },
+
+  get scribeHint() {
+    const base =
+      "Switch for every project. On: agents distill their work into this log after each turn. Off: nothing is logged automatically.";
+    if (!this.scribeOverride) return base;
+    return `This ${this.scribeOverride}'s own setting decides, so this switch does not change it. Run /monitor:scribe clear --scope ${this.scribeOverride} to follow the switch. ${base}`;
   },
 
   scribeTarget() {
@@ -515,6 +606,7 @@ export const store = reactive({
       const r = await fetch("/api/sessions");
       const j = await r.json();
       this.sessions = j.sessions || [];
+      this.syncSky();
       this._notifySessions();
       this.ensureControl(this.selectedSession);
       if (!this.selectedSessionId && this.sessions.length) {
@@ -544,6 +636,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     stopPolling();
   } else {
+    store.followClock();
     store.fetchSessions();
     startPolling();
   }
@@ -574,20 +667,18 @@ store.subscribe(() => store.fetchScribe());
 createApp(store).mount("#app");
 startPolling();
 
-store._starfield = initStarfield(document.querySelector(".viewport__warp"));
-window.setTimeout(() => {
-  if (!store.heroCollapsed && !store.awaitingCall) store.setHeroCollapsed(true);
-}, HERO_AUTO_COLLAPSE_MS);
+store._sky = createSky(document.querySelector("#sky"), { still: calm });
+store.skyAvailable = !!store._sky;
+store.syncSky();
+store._sky?.settle();
+store._sky?.toggle(store.sky);
+setInterval(() => store.followClock(), 60_000);
 
-initLead({
-  svg: document.querySelector(".viewport__lead"),
-  viewport: document.querySelector(".viewport"),
-  dest: document.querySelector(".viewport__destination"),
-  beacon: document.querySelector(".viewport__beacon"),
-  telemetry: document.querySelector(".hud__telemetry"),
+initTranscript(document.querySelector('[data-column="transcript"]'), {
+  rail: document.querySelector("#turn-rail"),
+  reading: document.querySelector("#reading"),
+  inspectorEl: document.querySelector("#inspector"),
 });
-
-initTranscript(document.querySelector('[data-column="transcript"]'));
 initDecisionLog(document.querySelector('[data-column="decision"]'));
 const designSystem = initDesignSystem(
   document.querySelector('[data-column="design-system"]'),
@@ -604,6 +695,8 @@ document.addEventListener("keydown", (e) => {
     store.closeDesignSystem();
     return;
   }
+  if (e.key === "Escape" && !e.defaultPrevented && !store.detailOpen)
+    store.pane = "transcript";
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const tag = (e.target?.tagName || "").toLowerCase();
   if (tag === "input" || tag === "textarea" || e.target?.isContentEditable)

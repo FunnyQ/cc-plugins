@@ -3,12 +3,11 @@ const g = globalThis as Stub;
 const appPath = `${import.meta.dir}/../dashboard/dist/app.js`;
 const UUID = "11111111-2222-3333-4444-555555555555";
 const STUBBED =
-  /dashboard\/dist\/modules\/(transcript|decision-log|starfield|lead|permission-modal)\.js$/;
+  /dashboard\/dist\/modules\/(transcript|decision-log|sky|permission-modal)\.js$/;
 const INITS: Record<string, string> = {
   transcript: "initTranscript",
   "decision-log": "initDecisionLog",
-  starfield: "initStarfield",
-  lead: "initLead",
+  sky: "createSky",
   "permission-modal": "initPermissionModal",
 };
 
@@ -35,18 +34,17 @@ type Boot = {
 };
 
 async function boot({ search = "", sessions = [], design }: Boot = {}) {
-  const timeouts: Array<{ fn: () => void; ms: number }> = [];
   const probed: string[] = [];
   g.location = { search };
   g.document = {
     hidden: false,
     currentScript: null,
+    documentElement: { dataset: {} },
     addEventListener() {},
     querySelector: (sel: string) =>
       sel === '[data-column="design-system"]' ? {} : null,
   };
   g.window = {
-    setTimeout: (fn: () => void, ms: number) => timeouts.push({ fn, ms }),
     matchMedia: () => ({ matches: false, addEventListener() {} }),
   };
   g.setInterval = () => 0;
@@ -61,7 +59,7 @@ async function boot({ search = "", sessions = [], design }: Boot = {}) {
     return json({});
   };
   const mod = await import(appPath);
-  return { store: mod.store as Stub, timeouts, probed };
+  return { store: mod.store as Stub, probed };
 }
 
 const top = { sessionId: "top", provider: "claude", project: "/t" };
@@ -124,15 +122,37 @@ const scenarios: Record<string, () => Promise<unknown>> = {
       title: store.channelDisabledTitle,
     };
   },
-  async heroTimeout() {
-    const { store, timeouts } = await boot();
-    const auto = timeouts.find((t) => t.ms === 60_000)!;
-    store.awaitingCall = true;
-    auto.fn();
-    const whileAwaiting = store.heroCollapsed;
-    store.awaitingCall = false;
-    auto.fn();
-    return { whileAwaiting, afterAnswer: store.heroCollapsed };
+  async fleet() {
+    const session = (id: string, liveStatus: string) => ({
+      sessionId: id,
+      project: "/p",
+      status: liveStatus === "ended" ? "ended" : "active",
+      liveStatus,
+    });
+    const { store } = await boot({
+      sessions: [
+        session("a", "working"),
+        session("b", "your-call"),
+        session("c", "ended"),
+        session("d", "ended"),
+      ],
+    });
+    const [group] = store.projectGroups;
+    const visible = () =>
+      store
+        .visibleSessions(group)
+        .map((s: Stub) => s.sessionId)
+        .join("");
+    const folded = visible();
+    store.selectSession(store.sessions[2]);
+    const withEndedSelected = visible();
+    store.toggleProject(group);
+    return {
+      label: store.fleetLabel,
+      folded,
+      withEndedSelected,
+      unfolded: visible(),
+    };
   },
 };
 
