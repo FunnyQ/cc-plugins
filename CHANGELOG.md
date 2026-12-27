@@ -1,5 +1,13 @@
 # Changelog
 
+## [monitor 9.7.2] - 2026-12-27
+
+_tracks tag `monitor-v9.7.2`_
+
+### Changed
+
+- The fire on the pace graph now leans toward the upper half, with the char, embers and sparks fading toward the baseline to show that quota burns down from the top. Quota bars look the same as before.
+
 ## [monitor 9.7.1] - 2026-12-27
 
 _tracks tag `monitor-v9.7.1`_
