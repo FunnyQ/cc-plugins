@@ -616,6 +616,7 @@ describe("applyStateEntries", () => {
       status: "todo",
       state: "ready",
       invalidReason: null,
+      invalidRule: null,
       blockedBy: [],
       dependsOn: [],
       blocks: [],
@@ -738,6 +739,17 @@ describe("committed deckplan example", () => {
       "build/01",
     ]);
     expect(views.find(({ ref }) => ref === "scout/01")?.attempts).toBe(2);
+    expect(
+      Object.fromEntries(
+        views.map(({ ref, invalidRule }) => [ref, invalidRule]),
+      ),
+    ).toEqual({
+      "scout/01": null,
+      "scout/02": null,
+      "build/01": null,
+      "build/02": null,
+      "audit/01": "failed",
+    });
     expect(entries.filter(({ task }) => task === "scout/02")).toEqual([]);
     expect(
       entries.filter(

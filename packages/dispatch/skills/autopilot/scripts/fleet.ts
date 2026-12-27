@@ -45,6 +45,7 @@ export type TaskView = {
   status: string | null;
   state: TaskState;
   invalidReason: string | null;
+  invalidRule: string | null;
   blockedBy: string[];
   dependsOn: string[];
   blocks: string[];
@@ -234,6 +235,7 @@ export function deriveTaskViews(
       status: task.status,
       state,
       invalidReason: validity.kind === "invalid" ? validity.reason : null,
+      invalidRule: validity.kind === "invalid" ? validity.rule : null,
       blockedBy: state === "blocked" ? blockedBy : [],
       dependsOn,
       blocks,

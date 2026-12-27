@@ -33,6 +33,7 @@ function view(
     status: null,
     state,
     invalidReason: null,
+    invalidRule: null,
     blockedBy: [],
     dependsOn,
     blocks: [],

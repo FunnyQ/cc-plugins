@@ -17,6 +17,7 @@ function view(
     status: state === "done" ? "done" : "todo",
     state,
     invalidReason: null,
+    invalidRule: null,
     blockedBy: [],
     dependsOn,
     blocks: [],
