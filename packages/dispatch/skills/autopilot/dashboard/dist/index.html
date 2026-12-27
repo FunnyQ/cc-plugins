@@ -3,160 +3,801 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Hangar</title>
+    <title>Flightdeck</title>
     <link rel="stylesheet" href="./style.css" />
+    <script>
+      document.documentElement.dataset.theme =
+        localStorage.getItem("flightdeck:theme") ?? "auto";
+    </script>
   </head>
   <body>
-    <div id="app" v-scope>
-      <header class="deck-header">
-        <div class="plan-identity">
-          <span class="eyebrow">Flight plan</span>
-          <h1>{{ tree.planTitle || "Hangar" }}</h1>
-          <span class="slug"
-            ><span class="repo" v-if="tree.repo">{{ tree.repo }}</span>{{
-            tree.slug || "Awaiting tree data" }}</span
-          >
-        </div>
+    <svg class="c-icon-sprite" aria-hidden="true">
+      <symbol id="i-done" viewBox="0 0 20 20">
+        <path d="m4.5 10.5 3.6 3.6 7.4-8" />
+      </symbol>
+      <symbol id="i-in-progress" viewBox="0 0 20 20">
+        <path d="M17 3 3 8.8l5.4 2.4L11 17z M8.4 11.2 17 3" />
+      </symbol>
+      <symbol id="i-ready" viewBox="0 0 20 20">
+        <circle cx="10" cy="10" r="5.5" />
+      </symbol>
+      <symbol id="i-blocked" viewBox="0 0 20 20">
+        <path d="M7.5 5.5v9 M12.5 5.5v9" />
+      </symbol>
+      <symbol id="i-invalid" viewBox="0 0 20 20">
+        <path d="M10 5.5v5.5 M10 14.3v.2" />
+      </symbol>
+      <symbol id="i-dev" viewBox="0 0 20 20">
+        <path d="m7 6-4 4 4 4 M13 6l4 4-4 4" />
+      </symbol>
+      <symbol id="i-verify" viewBox="0 0 20 20">
+        <circle cx="9" cy="9" r="5.5" />
+        <path d="m13.2 13.2 3.8 3.8 M6.8 9.1l1.6 1.6 2.9-3.1" />
+      </symbol>
+      <symbol id="i-judge" viewBox="0 0 20 20">
+        <path d="M10 3.5v13 M6.5 16.5h7 M4 6h12 M4 6l-2 5h4z M16 6l-2 5h4z" />
+      </symbol>
+      <symbol id="i-review" viewBox="0 0 20 20">
+        <path
+          d="M2.5 10S5.3 5 10 5s7.500 5 7.500 5-2.800 5-7.500 5S2.500 10 2.500 10z"
+        />
+        <circle cx="10" cy="10" r="2.200" />
+      </symbol>
+      <symbol id="i-fix" viewBox="0 0 20 20">
+        <path
+          d="M15.800 6.700a4 4 0 0 1-5.300 5L6 16.200 3.800 14l4.500-4.500a4 4 0 0 1 5-5.300L11 6.500l.4 2.100 2.100.4z"
+        />
+      </symbol>
+      <symbol id="i-land" viewBox="0 0 20 20">
+        <path d="M10 3v9 M6.200 8.500 10 12.300l3.800-3.800 M3.500 16.500h13" />
+      </symbol>
+      <symbol id="i-scout" viewBox="0 0 20 20">
+        <circle cx="10" cy="10" r="7" />
+        <path d="m12.800 7.200-1.700 3.900-3.900 1.700 1.700-3.900z" />
+      </symbol>
+      <symbol id="i-commit" viewBox="0 0 20 20">
+        <circle cx="10" cy="10" r="3" />
+        <path d="M2.500 10H7 M13 10h4.500" />
+      </symbol>
+      <symbol id="i-note" viewBox="0 0 20 20">
+        <path d="M4.500 6h11 M4.500 10h11 M4.500 14h6.500" />
+      </symbol>
+      <symbol id="i-chevron" viewBox="0 0 20 20">
+        <path d="m8 5.500 4.500 4.500L8 14.500" />
+      </symbol>
+      <symbol id="i-back" viewBox="0 0 20 20">
+        <path d="M15.500 10h-11 M9 5.500 4.500 10 9 14.500" />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 20 20">
+        <circle cx="9" cy="9" r="5" />
+        <path d="m12.800 12.800 3.700 3.700" />
+      </symbol>
+      <symbol id="i-wide" viewBox="0 0 20 20">
+        <path
+          d="M8 4.500H4.500V8 M12 15.500h3.500V12 M4.500 4.500 9 9 M15.500 15.500 11 11"
+        />
+      </symbol>
+      <symbol id="i-copy" viewBox="0 0 20 20">
+        <rect x="7" y="7" width="9" height="9" rx="2" />
+        <path
+          d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"
+        />
+      </symbol>
+      <symbol id="i-down" viewBox="0 0 20 20">
+        <path d="M10 4.500v11 M5.500 11l4.500 4.500 4.500-4.500" />
+      </symbol>
+      <symbol id="i-sky" viewBox="0 0 20 20">
+        <path
+          d="M6 15.500h8.300a3.200 3.200 0 0 0 .5-6.400A4.900 4.900 0 0 0 5.500 8.700 3.500 3.500 0 0 0 6 15.500z"
+        />
+      </symbol>
+      <symbol id="i-auto" viewBox="0 0 20 20">
+        <circle cx="10" cy="10" r="6" />
+        <path d="M10 4v12 M10 7.500h5.300 M10 11h5.800 M10 14h4.200" />
+      </symbol>
+      <symbol id="i-light" viewBox="0 0 20 20">
+        <circle cx="10" cy="10" r="3.200" />
+        <path
+          d="M10 2.500v1.800 M10 15.700v1.800 M2.500 10h1.800 M15.700 10h1.800 M4.700 4.700 6 6 M14 14l1.300 1.300 M15.300 4.700 14 6 M6 14l-1.300 1.300"
+        />
+      </symbol>
+      <symbol id="i-dark" viewBox="0 0 20 20">
+        <path
+          d="M16 11.800A6.500 6.500 0 0 1 8.200 4a6.500 6.500 0 1 0 7.800 7.800z"
+        />
+      </symbol>
+    </svg>
 
-        <div class="plan-progress">
-          <svg
-            class="progress-ring"
-            viewBox="0 0 32 32"
-            role="img"
-            :aria-label="`${tree.counts.done} of ${tree.counts.total} done`"
-          >
-            <circle class="track" cx="16" cy="16" r="12"></circle>
-            <circle
-              class="value"
-              cx="16"
-              cy="16"
-              r="12"
-              :stroke-dasharray="`${tree.counts.total ? (tree.counts.done / tree.counts.total) * 75.398 : 0} 75.398`"
-            ></circle>
-          </svg>
-          <span
-            ><strong>{{ tree.counts.done }}</strong> of {{ tree.counts.total
-            }}</span
-          >
-        </div>
+    <canvas class="c-sky-canvas" aria-hidden="true"></canvas>
 
-        <div
-          class="plan-waves"
-          v-if="tree.counts.total"
-          :class="{ '-stalled': tree.waves.unschedulable.length }"
-          :title="waveHint(tree.waves)"
-        >
-          <span class="label">Waves left</span>
-          <span class="value">
-            <span class="current" v-if="tree.waves.current"
-              >#{{ tree.waves.current }}</span
+    <main
+      class="c-flight-deck"
+      v-scope
+      v-cloak
+      :class="{ '-wide': wide }"
+      @vue:mounted="mounted()"
+    >
+      <section class="c-map-pane" aria-label="Task map">
+        <header class="c-plan-header">
+          <div class="identity">
+            <h1>{{ title }}</h1>
+            <p>
+              {{ tree.repo }}<span v-if="tree.repo"> / </span>{{ tree.slug }}
+            </p>
+          </div>
+          <dl class="c-run-gauges">
+            <div v-if="elapsed">
+              <dd>{{ elapsed }}</dd>
+              <dt>elapsed</dt>
+            </div>
+            <div
+              v-if="usage.agentCount"
+              title="New prompt tokens, without cache re-reads"
             >
-            <span class="left">{{ tree.waves.remaining }}</span>
-          </span>
-        </div>
-
-        <div
-          class="plan-elapsed"
-          v-if="elapsed"
-          :class="{ '-live': elapsedLive }"
-        >
-          <span class="label">Elapsed</span>
-          <span class="value"
-            ><span
-              v-if="elapsedLive"
-              class="status-dot"
-              aria-hidden="true"
-            ></span
-            >{{ elapsed }}</span
+              <dd>{{ spend }}</dd>
+              <dt>fresh tokens</dt>
+            </div>
+            <div v-if="tree.waves.remaining" :title="waveHint(tree.waves)">
+              <dd>{{ tree.waves.remaining }}</dd>
+              <dt>
+                {{ tree.waves.remaining === 1 ? "wave left" : "waves left" }}
+              </dt>
+            </div>
+          </dl>
+          <div
+            class="c-state-tally"
+            role="group"
+            aria-label="Show only one state"
           >
-        </div>
+            <button
+              v-for="part in tally"
+              :key="part.state"
+              type="button"
+              :class="'-' + part.state"
+              :aria-pressed="onlyState === part.state"
+              @click="showOnly(part.state)"
+            >
+              <span class="c-state-badge" v-html="icon(part.state)"></span
+              ><strong>{{ part.count }}</strong> {{ part.label }}
+            </button>
+          </div>
+        </header>
 
-        <div class="plan-tokens" v-if="usage.agentCount">
-          <span class="label">Tokens</span>
-          <span class="value"
-            >{{ formatTokens(allHarnessTokens(usage.totals, usage.codexTotals))
-            }}</span
-          >
-        </div>
-
-        <dl class="plan-counts" aria-label="Flight plan counts">
-          <div>
-            <dt>Total</dt>
-            <dd>{{ tree.counts.total }}</dd>
-          </div>
-          <div class="-done">
-            <dt>Done</dt>
-            <dd>{{ tree.counts.done }}</dd>
-          </div>
-          <div class="-flight">
-            <dt>In flight</dt>
-            <dd>
-              <span
-                v-if="tree.counts.inProgress"
-                class="status-dot"
-                aria-hidden="true"
-              ></span
-              >{{ tree.counts.inProgress }}
-            </dd>
-          </div>
-          <div class="-ready">
-            <dt>Ready</dt>
-            <dd>{{ tree.counts.ready }}</dd>
-          </div>
-          <div class="-blocked">
-            <dt>Blocked</dt>
-            <dd>{{ tree.counts.blocked }}</dd>
-          </div>
-          <div class="-invalid" v-if="tree.counts.invalid">
-            <dt>Invalid</dt>
-            <dd>{{ tree.counts.invalid }}</dd>
-          </div>
-        </dl>
-
-        <div class="view-toggle" aria-label="Task view">
-          <button
-            type="button"
-            :aria-pressed="view === 'lanes'"
-            @click="view = 'lanes'"
-          >
-            Lanes
-          </button>
-          <button
-            type="button"
-            :aria-pressed="view === 'graph'"
-            @click="view = 'graph'"
-          >
-            Graph
-          </button>
-        </div>
-
-        <div v-if="loading" class="header-state" role="status">
-          Loading flight tree...
-        </div>
-        <div v-else-if="loadError" class="header-state -alert" role="alert">
-          <strong>Tree unavailable</strong>
-          <span>{{ loadError }}</span>
-        </div>
-        <div
-          v-else-if="tree.errors.length"
-          class="header-state -alert"
-          role="alert"
-        >
-          <strong
-            >{{ tree.errors.length }} tree {{ tree.errors.length === 1 ? "error"
-            : "errors" }}</strong
-          >
-          <ul>
-            <li v-for="error in tree.errors" :key="error">
-              {{ typeof error === "string" ? error : (error.reason ||
-              error.message || JSON.stringify(error)) }}
+        <div class="c-task-map">
+          <p v-if="loadError" class="c-map-notice" role="alert">
+            <strong>The plan can't be read.</strong> {{ loadError }}. Retrying
+            every 3 seconds.
+          </p>
+          <ul v-if="tree.errors.length" class="c-map-notice" role="alert">
+            <li v-for="error in tree.errors">
+              {{ error.reason || error.message || error }}
             </li>
           </ul>
+          <div
+            class="c-map-field"
+            :class="{ '-focus': focusRef || onlyState }"
+            :style="fieldStyle"
+          >
+            <svg class="c-map-edges" aria-hidden="true"></svg>
+            <button
+              v-for="plate in plates"
+              :key="plate.ref"
+              type="button"
+              class="c-task-plate"
+              :class="plate.classes"
+              :style="plate.style"
+              :data-ref="plate.ref"
+              :aria-label="plate.label"
+              @click="go('task', plate.ref)"
+              @pointerenter="hover(plate.ref)"
+              @pointermove="tilt($event)"
+              @pointerleave="unhover($event)"
+              @focus="hover(plate.ref)"
+              @blur="unhover($event)"
+            >
+              <span class="face">
+                <span class="top"
+                  ><span class="c-state-badge" v-html="icon(plate.icon)"></span
+                  ><span class="ref">{{ plate.ref }}</span
+                  ><span v-if="plate.attempts > 1" class="tries"
+                    >try {{ plate.attempts }}</span
+                  ></span
+                >
+                <span class="name">{{ plate.title }}</span>
+                <span class="foot"
+                  ><span>{{ plate.left }}</span
+                  ><span
+                    >{{ plate.live ? since(plate.startMs) : plate.right }}</span
+                  ></span
+                >
+              </span>
+            </button>
+          </div>
         </div>
-      </header>
-      <section class="deck-top" aria-label="Task view"></section>
-      <section class="deck-fleet" aria-label="Fleet view"></section>
-    </div>
+
+        <footer class="c-deck-dock">
+          <button
+            type="button"
+            class="c-sky-switch"
+            role="switch"
+            :aria-checked="sky"
+            :disabled="!skyWorks"
+            :title="skyWorks ? 'Turn the WebGL sky on or off' : 'This browser has no WebGL'"
+            @click="toggleSky()"
+          >
+            <span v-html="icon('sky')"></span>Sky<span class="track"
+              ><span class="thumb"></span
+            ></span>
+          </button>
+          <div
+            class="c-segment-control -icons"
+            role="group"
+            aria-label="Theme"
+            :style="{ '--at': themes.indexOf(theme), '--of': 3 }"
+          >
+            <button
+              v-for="name in themes"
+              :key="name"
+              type="button"
+              :aria-pressed="theme === name"
+              :aria-label="name + ' theme'"
+              :title="name + ' theme'"
+              @click="setTheme(name)"
+              v-html="icon(name)"
+            ></button>
+          </div>
+          <p v-if="connection === 'reconnecting'" class="link" role="status">
+            Reconnecting to the run…
+          </p>
+          <p v-else-if="!logPresent && !loading" class="link" role="status">
+            Waiting for the first agent
+          </p>
+        </footer>
+      </section>
+
+      <section class="c-reader-sheet" aria-label="Reader">
+        <header class="c-reader-bar">
+          <button
+            v-if="page.kind !== 'run'"
+            type="button"
+            class="c-tool-button"
+            aria-label="Back"
+            title="Back (Esc)"
+            @click="back()"
+            v-html="icon('back')"
+          ></button>
+          <nav class="c-reader-trail" aria-label="Position">
+            <button
+              type="button"
+              :disabled="page.kind === 'run'"
+              @click="go('run')"
+            >
+              Run log
+            </button>
+            <template v-if="taskRef"
+              ><span aria-hidden="true">/</span
+              ><button
+                type="button"
+                :disabled="page.kind === 'task'"
+                @click="go('task', taskRef)"
+              >
+                {{ taskRef }}
+              </button></template
+            >
+          </nav>
+          <label class="c-search-box" v-show="page.kind !== 'task'">
+            <span v-html="icon('search')"></span>
+            <input
+              type="search"
+              v-model="query"
+              @input="derive()"
+              :placeholder="page.kind === 'run' ? 'Search the log' : 'Search this transcript'"
+              aria-label="Search"
+            />
+            <kbd>/</kbd>
+          </label>
+          <button
+            type="button"
+            class="c-tool-button -widen"
+            :aria-pressed="wide"
+            :title="wide ? 'Show the map (F)' : 'Widen the reader (F)'"
+            aria-label="Widen the reader"
+            @click="wide = !wide"
+            v-html="icon('wide')"
+          ></button>
+        </header>
+
+        <div class="c-reader-scroll" @scroll="scrolled()">
+          <div
+            v-for="key in [pageKey]"
+            :key="key"
+            class="c-reader-page"
+            :class="direction"
+          >
+            <div class="c-page-view" v-if="page.kind === 'run'">
+              <p class="headline">
+                {{ line.text }}
+                <template v-if="line.hold"
+                  ><button
+                    type="button"
+                    class="inline"
+                    @click="go('task', line.hold)"
+                    @pointerenter="hover(line.hold)"
+                    @pointerleave="unhover($event)"
+                  >
+                    {{ line.hold }}
+                  </button>
+                  {{ line.waiting }}</template
+                >
+              </p>
+
+              <ul v-if="flying.length" class="c-flying-list">
+                <li v-for="row in flying" :key="row.key">
+                  <button
+                    type="button"
+                    @click="go('agent', row.key)"
+                    @pointerenter="hover(row.ref)"
+                    @pointerleave="unhover($event)"
+                  >
+                    <span
+                      class="c-state-badge -in-progress"
+                      v-html="icon(roleIcon(row))"
+                    ></span>
+                    <span class="who"
+                      ><strong>{{ roleName(row) }}</strong> {{ row.ref }}</span
+                    >
+                    <span class="time"
+                      >{{ since(Date.parse(row.startedAt)) }}</span
+                    >
+                  </button>
+                </li>
+              </ul>
+
+              <div
+                class="c-segment-control"
+                role="group"
+                aria-label="Filter the log"
+                :style="{ '--at': filters.findIndex((entry) => entry.id === filter), '--of':  4 }"
+              >
+                <button
+                  v-for="entry in filters"
+                  :key="entry.id"
+                  type="button"
+                  :aria-pressed="filter === entry.id"
+                  @click="setFilter(entry.id)"
+                >
+                  {{ entry.label }}<span class="count">{{ entry.count }}</span>
+                </button>
+              </div>
+
+              <ol class="c-agent-log">
+                <li v-for="entry in log" :key="entry.key">
+                  <button
+                    type="button"
+                    class="c-log-entry"
+                    :class="'-' + entry.outcome"
+                    @click="go('agent', entry.key)"
+                    @pointerenter="hover(entry.row.ref)"
+                    @pointerleave="unhover($event)"
+                  >
+                    <span
+                      class="c-state-badge"
+                      v-html="icon(roleIcon(entry.row))"
+                    ></span>
+                    <span class="what">
+                      <span class="who"
+                        ><strong>{{ roleName(entry.row) }}</strong> {{
+                        entry.row.ref }}<span
+                          v-if="entry.row.attempt > 1"
+                          class="tries"
+                          >try {{ entry.row.attempt }}</span
+                        ><span v-if="entry.word" class="word"
+                          >{{ entry.word }}</span
+                        ></span
+                      >
+                      <span
+                        v-if="entry.gist"
+                        class="gist"
+                        v-html="entry.gist"
+                      ></span>
+                    </span>
+                    <span class="meta"
+                      ><span>{{ entry.took }}</span
+                      ><span v-if="entry.tokens" :class="entry.tier"
+                        >{{ entry.tokens }}</span
+                      ><span v-if="entry.more" class="more"
+                        >+{{ entry.more }} more</span
+                      ></span
+                    >
+                  </button>
+                </li>
+              </ol>
+              <p v-if="!log.length" class="c-empty-note">{{ emptyLog() }}</p>
+            </div>
+
+            <p
+              v-if="page.kind !== 'run' && !found && !loading"
+              class="c-empty-note"
+            >
+              {{ missingPage() }}
+            </p>
+            <div class="c-page-view" v-if="page.kind === 'task' && found">
+              <header class="c-page-heading">
+                <h2>{{ task.title }}</h2>
+                <p class="state" :class="'-' + task.state">
+                  <span class="c-state-badge" v-html="icon(task.state)"></span
+                  >{{ stateName(task.state) }}<span v-if="task.invalidReason"
+                    >: {{ task.invalidReason }}</span
+                  >
+                </p>
+              </header>
+              <dl class="c-task-facts">
+                <div v-if="task.blockedBy.length">
+                  <dt>Waiting on</dt>
+                  <dd>
+                    <button
+                      v-for="ref in task.blockedBy"
+                      :key="ref"
+                      type="button"
+                      class="chip"
+                      @click="go('task', ref)"
+                      @pointerenter="hover(ref)"
+                      @pointerleave="unhover($event)"
+                    >
+                      {{ ref }}
+                    </button>
+                  </dd>
+                </div>
+                <div v-if="task.unlocks.length">
+                  <dt>Unlocks</dt>
+                  <dd>
+                    <button
+                      v-for="ref in task.unlocks"
+                      :key="ref"
+                      type="button"
+                      class="chip"
+                      @click="go('task', ref)"
+                      @pointerenter="hover(ref)"
+                      @pointerleave="unhover($event)"
+                    >
+                      {{ ref }}
+                    </button>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Fresh tokens</dt>
+                  <dd>{{ task.tokens }}</dd>
+                </div>
+                <div v-if="task.codex">
+                  <dt>Codex tokens</dt>
+                  <dd>{{ task.codex }}</dd>
+                </div>
+                <div v-if="task.time">
+                  <dt>Time</dt>
+                  <dd>{{ task.time }}</dd>
+                </div>
+              </dl>
+              <details v-for="score in task.scores" class="c-score-card">
+                <summary>
+                  <span
+                    class="figure"
+                    :class="score.passed ? '-passed' : '-failed'"
+                    >{{ formatScore(score.weighted) }}</span
+                  ><span>{{ scoreLine(score) }}</span
+                  ><span class="turn" v-html="icon('chevron')"></span>
+                </summary>
+                <div class="c-score-rubric" v-html="renderRubric(score)"></div>
+              </details>
+              <section
+                v-for="group in task.attemptGroups"
+                :key="group.attempt"
+                class="c-attempt-group"
+              >
+                <h3>
+                  {{ group.attempt ? "Attempt " + group.attempt : "Unnumbered"
+                  }}
+                </h3>
+                <ol class="c-agent-log">
+                  <li v-for="entry in group.entries" :key="entry.key">
+                    <button
+                      type="button"
+                      class="c-log-entry"
+                      :class="'-' + entry.outcome"
+                      @click="go('agent', entry.key)"
+                    >
+                      <span
+                        class="c-state-badge"
+                        v-html="icon(roleIcon(entry.row))"
+                      ></span>
+                      <span class="what">
+                        <span class="who"
+                          ><strong>{{ roleName(entry.row) }}</strong
+                          ><span v-if="entry.word" class="word"
+                            >{{ entry.word }}</span
+                          ></span
+                        >
+                        <span
+                          v-if="entry.gist"
+                          class="gist"
+                          v-html="entry.gist"
+                        ></span>
+                      </span>
+                      <span class="meta"
+                        ><span
+                          >{{ entry.outcome === "flying" ?
+                          since(Date.parse(entry.row.startedAt)) : entry.took
+                          }}</span
+                        ><span v-if="entry.tokens" :class="entry.tier"
+                          >{{ entry.tokens }}</span
+                        ><span v-if="entry.more" class="more"
+                          >+{{ entry.more }} more</span
+                        ></span
+                      >
+                    </button>
+                  </li>
+                </ol>
+              </section>
+              <p v-if="!task.attemptGroups.length" class="c-empty-note">
+                No agent has picked this task up yet.
+              </p>
+            </div>
+
+            <div class="c-page-view" v-if="page.kind === 'agent' && found">
+              <header class="c-page-heading">
+                <h2>
+                  {{ roleName(agent.row) }}
+                  <span class="quiet"
+                    >{{ agent.row.ref }}<template v-if="agent.row.attempt"
+                      >, attempt {{ agent.row.attempt }}</template
+                    ></span
+                  >
+                </h2>
+                <p class="state" :class="'-' + agent.outcome">
+                  <span class="word">{{ agent.word || "Finished" }}</span>
+                  <span
+                    >{{ agent.outcome === "flying" ?
+                    since(Date.parse(agent.row.startedAt)) : agent.took }}</span
+                  >
+                  <span v-if="agent.models">{{ agent.models }}</span>
+                  <span v-if="agent.tokens"
+                    >{{ agent.tokens }} fresh tokens</span
+                  >
+                  <span v-if="agent.codex">{{ agent.codex }} on codex</span>
+                </p>
+              </header>
+              <div
+                v-if="agent.message"
+                class="outcome prose"
+                :class="'-' + agent.outcome"
+                v-html="agent.message"
+              ></div>
+              <details v-for="score in agent.scores" class="c-score-card">
+                <summary>
+                  <span
+                    class="figure"
+                    :class="score.passed ? '-passed' : '-failed'"
+                    >{{ formatScore(score.weighted) }}</span
+                  ><span>{{ scoreLine(score) }}</span
+                  ><span class="turn" v-html="icon('chevron')"></span>
+                </summary>
+                <div class="c-score-rubric" v-html="renderRubric(score)"></div>
+              </details>
+
+              <div
+                v-if="transcript.status === 'ready'"
+                class="c-flight-recorder"
+              >
+                <div class="controls">
+                  <div
+                    class="c-segment-control"
+                    role="group"
+                    aria-label="Transcript detail"
+                    :style="{ '--at': depths.findIndex((entry) => entry.id === depth), '--of': 3 }"
+                  >
+                    <button
+                      v-for="entry in depths"
+                      :key="entry.id"
+                      type="button"
+                      :title="entry.hint"
+                      :aria-pressed="depth === entry.id"
+                      @click="setDepth(entry.id)"
+                    >
+                      {{ entry.label }}
+                    </button>
+                  </div>
+                  <p>{{ transcript.summary }}</p>
+                </div>
+                <div
+                  class="c-recorder-strip"
+                  role="group"
+                  aria-label="Jump to a part of the transcript"
+                >
+                  <button
+                    v-for="chapter in chapters"
+                    :key="chapter.id"
+                    type="button"
+                    :style="{ '--weight': chapter.weight }"
+                    :class="{ '-here': chapter.id === here, '-error': chapter.errors }"
+                    :aria-label="chapter.first || chapter.tally"
+                    :title="chapter.first || chapter.tally"
+                    @click="jump(chapter.id)"
+                  >
+                    <span
+                      v-for="step in chapter.ticks"
+                      :class="'-' + step"
+                    ></span>
+                  </button>
+                </div>
+              </div>
+
+              <div
+                v-if="transcript.status === 'loading'"
+                class="c-loading-skeleton"
+                aria-label="Loading the transcript"
+              >
+                <span></span><span></span><span></span>
+              </div>
+              <p v-if="transcript.status === 'none'" class="c-empty-note">
+                No transcript matched this agent. Its message and score are
+                everything the run recorded.
+              </p>
+
+              <div
+                v-if="transcript.status === 'ready'"
+                class="c-transcript-body"
+                :class="'-' + depth"
+              >
+                <details
+                  v-if="transcript.brief && !query"
+                  class="c-agent-brief"
+                >
+                  <summary>
+                    The brief it was given<span
+                      class="turn"
+                      v-html="icon('chevron')"
+                    ></span>
+                  </summary>
+                  <pre>{{ transcript.brief }}</pre>
+                </details>
+
+                <article
+                  v-for="chapter in chapters"
+                  :key="chapter.id"
+                  class="c-transcript-chapter"
+                  :data-chapter="chapter.id"
+                >
+                  <time v-if="chapter.offset">{{ chapter.offset }}</time>
+                  <div v-if="chapter.first" class="lead prose">
+                    <p class="first" v-html="chapter.firstHtml"></p>
+                    <div
+                      v-if="chapter.rest && (depth !== 'skim' || opened[chapter.id])"
+                      class="rest"
+                      v-html="chapter.restHtml"
+                    ></div>
+                  </div>
+                  <button
+                    v-if="chapter.steps.length"
+                    type="button"
+                    class="evidence"
+                    :aria-expanded="isOpen(chapter)"
+                    @click="toggleChapter(chapter)"
+                  >
+                    <span class="turn" v-html="icon('chevron')"></span>{{
+                    chapter.tally }}<span v-if="chapter.errors" class="errors"
+                      >{{ chapter.errors }} failed</span
+                    >
+                  </button>
+                  <ol
+                    v-if="isOpen(chapter) || chapter.errors"
+                    class="c-step-list"
+                  >
+                    <li
+                      v-for="step in (isOpen(chapter) ? chapter.steps : chapter.failed)"
+                      :key="step.id"
+                      class="c-tool-step"
+                      :class="'-' + step.status"
+                    >
+                      <button
+                        type="button"
+                        class="call"
+                        :aria-expanded="!!openSteps[step.id]"
+                        @click="openSteps[step.id] = !openSteps[step.id]"
+                      >
+                        <span class="dot"></span
+                        ><span class="tool-name">{{ step.tool }}</span
+                        ><span class="title">{{ step.title }}</span
+                        ><span class="turn" v-html="icon('chevron')"></span>
+                      </button>
+                      <div v-if="openSteps[step.id]" class="body">
+                        <pre v-html="codeOf(step, 'input')"></pre>
+                        <pre
+                          v-if="resultOf(step)"
+                          class="result"
+                          v-html="codeOf(step, 'result')"
+                        ></pre>
+                        <p>
+                          <button
+                            v-if="step.cut && !whole[step.id]"
+                            type="button"
+                            class="inline"
+                            @click="loadWhole(step)"
+                          >
+                            Load the whole text</button
+                          ><button
+                            type="button"
+                            class="inline"
+                            @click="copy(step)"
+                          >
+                            {{ copied === step.id ? "Copied" : "Copy" }}
+                          </button>
+                        </p>
+                      </div>
+                    </li>
+                  </ol>
+                </article>
+                <p v-if="!chapters.length" class="c-empty-note">
+                  {{ emptyTranscript() }}
+                </p>
+
+                <article v-if="report.length && !query" class="c-agent-report">
+                  <h3>What it reported back</h3>
+                  <dl>
+                    <div v-for="field in report" :key="field.key">
+                      <dt>{{ field.label }}</dt>
+                      <dd>
+                        <div v-for="item in field.items">
+                          <pre v-if="field.isData">{{ item }}</pre>
+                          <p v-if="!field.isData" v-html="inline(item)"></p>
+                        </div>
+                      </dd>
+                    </div>
+                  </dl>
+                </article>
+                <p
+                  v-if="agent.outcome === 'flying'"
+                  class="working"
+                  role="status"
+                >
+                  <span></span>Still working
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <button
+          v-if="page.kind === 'agent' && found && agent.outcome === 'flying' && !atEnd"
+          type="button"
+          class="c-latest-button"
+          @click="toEnd()"
+        >
+          <span v-html="icon('down')"></span>Latest
+        </button>
+        <footer v-if="page.kind === 'agent' && found" class="c-agent-pager">
+          <button
+            type="button"
+            :disabled="!agent.previous"
+            title="Previous agent (K)"
+            @click="go('agent', agent.previous.key)"
+          >
+            <span v-html="icon('back')"></span>{{ agent.previous ?
+            agent.previous.name : "First agent" }}
+          </button>
+          <span>{{ agent.position }}</span>
+          <button
+            type="button"
+            :disabled="!agent.next"
+            title="Next agent (J)"
+            @click="go('agent', agent.next.key)"
+          >
+            {{ agent.next ? agent.next.name : "Last agent" }}<span
+              class="flip"
+              v-html="icon('back')"
+            ></span>
+          </button>
+        </footer>
+      </section>
+    </main>
     <script type="module" src="./app.js"></script>
   </body>
 </html>

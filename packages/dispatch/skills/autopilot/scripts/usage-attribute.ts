@@ -147,7 +147,7 @@ function buildRollup(agents: AgentUsage[]): UsageRollup {
 export function attributeUsage(
   rows: FleetRow[],
   agents: AgentUsage[],
-): { rows: FleetRow[]; rollup: UsageRollup } {
+): { rows: FleetRow[]; rollup: UsageRollup; files: Map<string, string> } {
   const rowGroups = groupRowsByIdentity(rows);
   const agentGroups = groupAgentsByIdentity(agents);
 
@@ -155,6 +155,7 @@ export function attributeUsage(
   const codexByRow = new Map<FleetRow, TokenCounts>();
   const modelsByRow = new Map<FleetRow, string[]>();
   const codexModelsByRow = new Map<FleetRow, string[]>();
+  const files = new Map<string, string>();
 
   for (const [identity, groupRows] of rowGroups) {
     const groupAgents = agentGroups.get(identity);
@@ -164,6 +165,7 @@ export function attributeUsage(
       const row = groupRows[rowIndex]!;
       const agent = groupAgents[agentIndex]!;
       usageByRow.set(row, agent.counts);
+      files.set(row.key, agent.file);
       if (agent.codexCounts) codexByRow.set(row, agent.codexCounts);
       if (agent.models.length > 0) modelsByRow.set(row, agent.models);
       if (agent.codexModels && agent.codexModels.length > 0) {
@@ -186,5 +188,5 @@ export function attributeUsage(
     };
   });
 
-  return { rows: newRows, rollup: buildRollup(agents) };
+  return { rows: newRows, rollup: buildRollup(agents), files };
 }
