@@ -1,5 +1,15 @@
 # Changelog
 
+## [monitor 9.7.1] - 2026-12-27
+
+_tracks tag `monitor-v9.7.1`_
+
+### Added
+
+- Redesigned Token Atlas around quota and spend: the Now tab is built to show at a glance whether each quota lasts until reset and what today cost.
+- You can trace spend to a project, model, session or machine. Cache is now part of Spend, and Allocation and Sessions are now part of Trace, with no features dropped.
+- The pace graph shows a burning effect only while a session is busy, so it reflects real usage. You can also switch the effect off.
+
 ## [dispatch 5.13.0] - 2026-12-27
 
 _tracks tag `dispatch-v5.13.0`_
