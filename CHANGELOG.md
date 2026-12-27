@@ -1,5 +1,27 @@
 # Changelog
 
+## [dispatch 5.13.0] - 2026-12-27
+
+_tracks tag `dispatch-v5.13.0`_
+
+### Added
+
+- Redesigned the flightdeck dashboard with a modern, minimal look, micro-interactions, depth that shows task state, and a WebGL sky you can toggle. A new task map replaces the lanes and graph views.
+- Read local agent transcripts quickly in the dashboard and drill down into the parts you need. The transcript endpoint is read-only and local-only, and refuses non-local Host headers to block DNS rebinding.
+
+## [monitor 9.7.0] - 2026-12-27
+
+_tracks tag `monitor-v9.7.0`_
+
+### Added
+
+- Redesigned the cockpit dashboard so you can get the gist of a transcript quickly and open details on demand.
+- Added a WebGL cloud sky behind the dashboard that follows your device clock and can be switched off.
+
+### Fixed
+
+- Messages typed while the agent is working now appear in the transcript instead of being dropped.
+
 ## [monitor 9.6.1] - 2026-12-25
 
 _tracks tag `monitor-v9.6.1`_
