@@ -51,7 +51,7 @@ function componentTile(component) {
   item.append(el("h4", "design-component__name", component.name));
 
   const rows = [
-    ["BG", component.backgroundColor],
+    ["Background", component.backgroundColor],
     ["Text", component.textColor],
     ["Radius", component.rounded],
     ["Padding", component.padding],
@@ -76,7 +76,7 @@ function componentTile(component) {
 function renderRules(root, rules) {
   if (!rules || rules.length === 0) return;
   const section = el("section", "design-system__section");
-  section.append(el("h3", "design-system__title", "Flight Rules"));
+  section.append(el("h3", "design-system__title", "Rules"));
   const list = el("div", "design-rules");
   for (const rule of rules.slice(0, 8)) {
     const item = el("article", "design-rule");
@@ -93,14 +93,13 @@ function renderDesignSystem(rootEl, data) {
   rootEl.classList.add("design-system");
 
   const intro = el("section", "design-system__intro");
-  intro.append(el("p", "design-system__kicker", "Design System"));
-  intro.append(el("h2", "design-system__name", data.name || "Night Flight"));
+  intro.append(el("h2", "design-system__name", data.name || "Design system"));
   if (data.description) {
     intro.append(el("p", "design-system__description", data.description));
   }
   rootEl.append(intro);
 
-  const colorSection = tokenSection("Color Ramp", data.colors, colorTile);
+  const colorSection = tokenSection("Colour", data.colors, colorTile);
   if (colorSection) rootEl.append(colorSection);
 
   const typeSection = tokenSection("Typography", data.typography, typeTile);
@@ -113,7 +112,7 @@ function renderDesignSystem(rootEl, data) {
   if (spacingSection) rootEl.append(spacingSection);
 
   const componentSection = tokenSection(
-    "Component Readouts",
+    "Components",
     data.components,
     componentTile,
   );

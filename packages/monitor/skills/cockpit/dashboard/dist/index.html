@@ -1,323 +1,392 @@
 <!doctype html>
-<html lang="en" data-theme="night">
+<html lang="en" data-theme="day">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Cockpit · Night Flight Deck</title>
+    <title>Cockpit</title>
+    <script>
+      {
+        let choice = "";
+        try {
+          choice = localStorage.getItem("cockpit.theme") || "";
+        } catch {}
+        const [theme, until] = choice.split("@");
+        const hour = new Date().getHours();
+        document.documentElement.dataset.theme =
+          Date.now() < Number(until)
+            ? theme
+            : hour >= 6 && hour < 18
+              ? "day"
+              : "night";
+      }
+    </script>
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
-    <div id="app" v-scope v-cloak>
-      <header
-        class="viewport"
-        :class="{ 'is-idle': !selectedSessionId, 'is-collapsed': heroCollapsed, 'is-awaiting': awaitingCall }"
-        role="button"
-        tabindex="0"
-        :aria-expanded="heroCollapsed ? 'false' : 'true'"
-        :aria-label="heroCollapsed ? 'Lower viewport barrier' : 'Raise viewport barrier'"
-        :title="heroCollapsed ? 'Lower barrier' : 'Raise barrier'"
-        @click="toggleHero()"
-        @keydown="onHeroKeydown($event)"
-      >
-        <canvas class="viewport__warp" aria-hidden="true"></canvas>
-        <div class="viewport__nebula" aria-hidden="true"></div>
-        <div class="viewport__barrier" aria-hidden="true"></div>
-        <svg class="viewport__lead" aria-hidden="true">
-          <line class="lead-underline" />
-          <line class="lead-connector" />
-        </svg>
-        <div class="viewport__beacon" aria-hidden="true">
-          <span class="viewport__beacon-ring"></span>
-          <span class="viewport__beacon-core"></span>
-        </div>
-
-        <div class="hud">
-          <div class="hud__alert" v-show="awaitingCall">
-            <span class="status-led waiting"></span>
-            <span class="hud__alert-text">Awaiting your call</span>
+    <canvas id="sky" aria-hidden="true"></canvas>
+    <div
+      id="app"
+      v-scope
+      v-cloak
+      :data-pane="pane"
+      :data-sky="sky && skyAvailable ? 'on' : 'off'"
+    >
+      <nav class="fleet" aria-label="Sessions">
+        <header class="fleet__head">
+          <div :class="{ 'is-banked': waitingCount || awaitingCall }">
+            <svg class="horizon" viewBox="0 0 40 40" aria-hidden="true">
+              <defs>
+                <clipPath id="horizon-dial">
+                  <circle cx="20" cy="20" r="17" />
+                </clipPath>
+              </defs>
+              <g clip-path="url(#horizon-dial)">
+                <g class="horizon__world">
+                  <rect
+                    class="horizon__air"
+                    x="-20"
+                    y="-20"
+                    width="80"
+                    height="40"
+                  />
+                  <rect
+                    class="horizon__ground"
+                    x="-20"
+                    y="20"
+                    width="80"
+                    height="40"
+                  />
+                </g>
+              </g>
+              <circle class="horizon__rim" cx="20" cy="20" r="17" />
+              <path class="horizon__wings" d="M9 20h7l4 3.500 4-3.500h7" />
+            </svg>
           </div>
-          <div class="hud__heading">
-            <span class="hud__tag">◢ Heading</span>
-            <span
-              class="viewport__project"
-              v-text="selectedProjectName || 'No flight selected'"
-            ></span>
-          </div>
-          <p
-            class="viewport__destination"
-            v-text="'Select a session to begin'"
-          ></p>
-
-          <div class="hud__telemetry" aria-hidden="true">
-            <span class="readout">SES</span>
-            <span class="readout" v-text="sessionShortId"></span>
-            <span class="hud__dot">·</span>
-            <span class="readout" v-text="selectedProviderLabel"></span>
-            <span class="hud__dot">·</span>
-            <span
-              class="readout"
-              v-text="projectGroups.length + ' FLIGHTS'"
-            ></span>
-          </div>
-        </div>
-      </header>
-
-      <button
-        class="design-toggle"
-        type="button"
-        v-show="designDocAvailable"
-        :aria-expanded="designSystemOpen ? 'true' : 'false'"
-        aria-controls="design-system-panel"
-        @click="toggleDesignSystem()"
-      >
-        <span class="design-toggle__mark" aria-hidden="true">
-          <span></span><span></span><span></span><span></span>
-        </span>
-        <span class="design-toggle__label">Design</span>
-      </button>
-
-      <nav class="manifest" :class="{ 'is-open': manifestOpen }">
-        <div class="manifest__bar" @click="toggleManifest()">
-          <button
-            class="manifest__nav"
-            type="button"
-            :disabled="!canNavigate"
-            @click.stop="stepSession(-1)"
-            aria-label="Previous active session"
-            title="Previous active session (←)"
-          >
-            ‹
-          </button>
-          <button
-            class="manifest__toggle"
-            type="button"
-            :aria-expanded="manifestOpen ? 'true' : 'false'"
-          >
-            <span class="manifest__legend">Projects</span>
-            <span
-              class="manifest__beacon"
-              :class="{ 'is-open': manifestOpen }"
-              aria-hidden="true"
-            ></span>
-            <span class="manifest__count readout" v-text="navLabel"></span>
-          </button>
-          <button
-            class="manifest__nav"
-            type="button"
-            :disabled="!canNavigate"
-            @click.stop="stepSession(1)"
-            aria-label="Next active session"
-            title="Next active session (→)"
-          >
-            ›
-          </button>
-        </div>
-
-        <ul class="manifest__flights">
-          <template v-for="g in projectGroups" :key="g.project">
-            <li
-              class="flight"
-              :class="{ 'is-collapsed': !isProjectExpanded(g) }"
-            >
-              <div class="flight__head">
-                <button
-                  class="flight__toggle"
-                  type="button"
-                  @click="toggleProject(g)"
-                >
-                  <span
-                    class="flight__caret"
-                    v-text="isProjectExpanded(g) ? '▾' : '▸'"
-                  ></span>
-                  <span class="flight__name" v-text="g.name"></span>
-                </button>
-                <span class="flight__counts">
-                  <span
-                    class="status-led"
-                    :class="g.activeCount ? 'active' : 'ended'"
-                  ></span>
-                  <span
-                    class="readout"
-                    v-text="g.activeCount + '/' + g.sessionCount"
-                  ></span>
-                </span>
-              </div>
-              <ul class="flight__legs" v-show="isProjectExpanded(g)">
-                <template v-for="s in g.sessions" :key="s.sessionId">
-                  <li
-                    class="leg"
-                    :class="{ 'is-selected': isSelected(s), 'is-ended': s.status === 'ended' }"
-                    @click="selectSession(s)"
-                  >
-                    <span
-                      class="status-led"
-                      :class="s.liveStatus || s.status"
-                    ></span>
-                    <span
-                      class="provider-badge"
-                      :class="'provider-badge--' + (s.provider || 'claude')"
-                      v-text="(s.provider || 'claude').toUpperCase()"
-                    ></span>
-                    <span
-                      v-if="s.title"
-                      class="leg__title"
-                      :title="s.title"
-                      v-text="s.title"
-                    ></span>
-                    <span
-                      v-if="s.tracked === false"
-                      class="leg__tag"
-                      title="Running, but not a cockpit session (no decision trail)"
-                      >untracked</span
-                    >
-                  </li>
-                </template>
-              </ul>
-            </li>
-          </template>
-          <li v-if="loaded && !sessions.length" class="manifest__empty">
-            No sessions registered.
-          </li>
-        </ul>
-      </nav>
-
-      <div
-        class="status-bar"
-        :class="'is-' + selectedLiveStatus"
-        aria-hidden="true"
-      ></div>
-
-      <main class="instruments">
-        <section class="instrument" id="col-transcript">
-          <header class="instrument__head">
-            <span class="instrument__legend">Live Transcript</span>
-            <span
-              class="status-pill"
-              :class="'is-' + selectedLiveStatus"
-              v-text="statusPillLabel"
-            ></span>
-            <span
-              class="agent-pill"
-              v-if="selectedSubagents > 0"
-              v-text="agentBadgeLabel"
-              title="Subagent delegations running in this session"
-            ></span>
-          </header>
-          <div class="instrument__body" data-column="transcript">
-            <p class="placeholder">No live transcript.</p>
-          </div>
-          <div class="channel-console">
-            <div class="channel-relaunch" v-if="channelNeedsRelaunch">
-              <p class="channel-relaunch__note">
-                This session is not polling the cockpit. It runs a monitor
-                plugin older than its mod, or the mod failed to load — update
-                the plugin, then resume the session:
-              </p>
-              <button
-                type="button"
-                class="channel-relaunch__cmd"
-                @click="copyRelaunchCommand()"
-                :title="relaunchCopied ? 'Copied' : 'Click to copy'"
-              >
-                <code v-text="channelRelaunchCommand"></code>
-                <span
-                  class="channel-relaunch__copy"
-                  v-text="relaunchCopied ? 'Copied' : 'Copy'"
-                ></span>
-              </button>
-            </div>
-            <form
-              class="channel-send"
-              v-if="!channelNeedsRelaunch"
-              @submit.prevent="sendChannelMessage()"
-            >
-              <textarea
-                class="channel-send__input"
-                v-model="channelMessage"
-                rows="4"
-                :disabled="!canUseChannel || channelSending"
-                :title="channelDisabledTitle"
-                :placeholder="channelPlaceholder"
-                @keydown="onChannelKeydown($event)"
-              ></textarea>
-              <button
-                class="channel-send__button"
-                type="submit"
-                :disabled="channelSendDisabled"
-                :title="channelDisabledTitle"
-              >
-                Send
-              </button>
-            </form>
+          <div>
+            <h1>Cockpit</h1>
             <p
-              class="channel-send__error"
-              v-if="!channelNeedsRelaunch && channelError"
-              v-text="channelError"
+              class="fleet__state"
+              :class="{ 'is-call': waitingCount }"
+              v-text="fleetLabel"
             ></p>
           </div>
-        </section>
-
-        <section class="instrument" id="col-decision">
-          <header class="instrument__head">
-            <span class="instrument__legend">Decision Log</span>
+          <div class="fleet__step">
             <button
-              class="answer-here"
+              class="icon-button"
               type="button"
-              :class="{ 'is-on': answerHere }"
-              :aria-pressed="answerHere ? 'true' : 'false'"
-              @click="toggleAnswerHere()"
-              title="On: agents ask their needs_your_call questions here. Off: they ask in the terminal."
+              :disabled="!canNavigate"
+              @click="stepSession(-1)"
+              aria-label="Previous active session"
+              title="Previous active session (←)"
             >
-              <span class="answer-here__lamp" aria-hidden="true"></span>
-              <span
-                class="answer-here__label"
-                v-text="answerHere ? 'Ask me here' : 'Ask in terminal'"
-              ></span>
+              <svg class="icon" viewBox="0 0 16 16">
+                <path d="M10 4 6 8l4 4" />
+              </svg>
             </button>
             <button
-              class="answer-here scribe-switch"
+              class="icon-button"
               type="button"
-              :class="{ 'is-on': scribe }"
-              :aria-pressed="scribeUser ? 'true' : 'false'"
-              @click="toggleScribe()"
-              :title="(scribeOverride ? `This ${scribeOverride}'s own setting decides, so this switch does not change it. Run /monitor:scribe clear --scope ${scribeOverride} to follow the switch. ` : '') + 'Switch for every project: on, agents distill their work into this log after each turn; off, nothing is logged automatically.'"
+              :disabled="!canNavigate"
+              @click="stepSession(1)"
+              aria-label="Next active session"
+              title="Next active session (→)"
             >
-              <span class="answer-here__lamp" aria-hidden="true"></span>
-              <span
-                class="answer-here__label"
-                v-text="(scribe ? 'Scribe on' : 'Scribe off') + (scribeOverride ? ' · ' + scribeOverride : '')"
-              ></span>
+              <svg class="icon" viewBox="0 0 16 16">
+                <path d="m6 4 4 4-4 4" />
+              </svg>
             </button>
-          </header>
-          <div class="instrument__body" data-column="decision">
-            <p class="placeholder">No decisions logged yet.</p>
           </div>
-        </section>
+        </header>
+
+        <div class="fleet__list">
+          <section class="project" v-for="g in projectGroups" :key="g.project">
+            <header class="project__head">
+              <h2 v-text="g.name" :title="g.project"></h2>
+              <button
+                class="text-button"
+                type="button"
+                v-if="g.sessionCount > g.activeCount"
+                :aria-expanded="isProjectExpanded(g) ? 'true' : 'false'"
+                @click="toggleProject(g)"
+                v-text="foldLabel(g)"
+              ></button>
+            </header>
+            <button
+              class="session"
+              type="button"
+              v-for="s in visibleSessions(g)"
+              :key="s.sessionId"
+              :class="['is-' + s.liveStatus, { 'is-selected': isSelected(s), 'needs-you': needsYou(s) }]"
+              :aria-current="isSelected(s) ? 'true' : null"
+              @click="selectSession(s)"
+            >
+              <span
+                class="session__title"
+                v-text="sessionTitle(s)"
+                :title="sessionTitle(s)"
+              ></span>
+              <span class="session__meta">
+                <span
+                  class="status"
+                  :class="'is-' + s.liveStatus"
+                  v-text="legStatusLabel(s)"
+                ></span>
+                <span v-text="providerName(s.provider)"></span>
+                <span
+                  v-if="s.tracked === false"
+                  title="Running, but it keeps no decision trail"
+                  >Untracked</span
+                >
+                <time v-text="relTime(s.lastHeartbeat)"></time>
+              </span>
+            </button>
+          </section>
+          <p v-if="loaded && !sessions.length" class="fleet__empty">
+            No sessions yet. Start an agent and it appears here.
+          </p>
+        </div>
+
+        <footer class="fleet__foot">
+          <button
+            class="switch"
+            type="button"
+            role="switch"
+            :aria-checked="sky && skyAvailable ? 'true' : 'false'"
+            :disabled="!skyAvailable"
+            :title="skyAvailable ? 'Clouds behind the panels, lit for the time of day' : 'This browser has no WebGL'"
+            @click="toggleSky()"
+          >
+            <i></i><span>Sky</span>
+          </button>
+          <button
+            class="switch"
+            type="button"
+            role="switch"
+            :aria-checked="theme === 'night' ? 'true' : 'false'"
+            title="Follows the clock. A change here lasts until the next sunrise or sunset."
+            @click="toggleTheme()"
+          >
+            <i></i><span>Night</span>
+          </button>
+          <button
+            class="text-button"
+            type="button"
+            v-show="designDocAvailable"
+            :aria-expanded="designSystemOpen ? 'true' : 'false'"
+            aria-controls="design-system-panel"
+            title="This project's DESIGN.md"
+            @click="toggleDesignSystem()"
+          >
+            Design system
+          </button>
+        </footer>
+      </nav>
+
+      <main class="sheet" id="col-transcript">
+        <header class="sheet__head">
+          <div class="sheet__title">
+            <h2 v-text="selectedTitle" :title="selectedTitle"></h2>
+            <p>
+              <span
+                class="status"
+                :class="'is-' + selectedLiveStatus"
+                v-text="statusPillLabel"
+              ></span>
+              <span v-text="selectedProjectName"></span>
+              <span
+                v-if="selectedSubagents > 0"
+                v-text="agentBadgeLabel"
+              ></span>
+              <code v-text="sessionShortId"></code>
+            </p>
+          </div>
+          <div
+            class="levels"
+            role="radiogroup"
+            aria-label="How much of the transcript to show"
+          >
+            <button
+              v-for="l in levels"
+              type="button"
+              role="radio"
+              :aria-checked="level === l.id ? 'true' : 'false'"
+              :title="l.hint"
+              @click="setLevel(l.id)"
+              v-text="l.label"
+            ></button>
+          </div>
+          <button
+            class="trail-button text-button"
+            type="button"
+            @click="showDecisions()"
+          >
+            Decisions
+          </button>
+        </header>
+        <button
+          class="call-bar"
+          type="button"
+          v-if="awaitingCall"
+          @click="showDecisions()"
+        >
+          <strong>Needs your answer</strong>
+          <span v-text="callText"></span>
+        </button>
+        <div class="sheet__view">
+          <button
+            id="reading"
+            class="reading"
+            type="button"
+            title="Back to the start of this turn"
+          ></button>
+          <div id="turn-rail" class="rail" aria-label="Turns"></div>
+          <div
+            class="transcript"
+            data-column="transcript"
+            tabindex="0"
+            aria-label="Transcript"
+          ></div>
+        </div>
+        <div class="composer">
+          <div class="relaunch" v-if="channelNeedsRelaunch">
+            <p>
+              To send messages from here, update the monitor plugin and resume
+              this session:
+            </p>
+            <button type="button" @click="copyRelaunchCommand()">
+              <code v-text="channelRelaunchCommand"></code>
+              <span v-text="relaunchCopied ? 'Copied' : 'Copy'"></span>
+            </button>
+          </div>
+          <form
+            v-if="!channelNeedsRelaunch"
+            @submit.prevent="sendChannelMessage()"
+          >
+            <textarea
+              v-model="channelMessage"
+              rows="1"
+              aria-label="Message"
+              :disabled="!canUseChannel || channelSending"
+              :title="channelDisabledTitle"
+              :placeholder="channelPlaceholder"
+              @keydown="onChannelKeydown($event)"
+            ></textarea>
+            <button
+              type="submit"
+              class="button"
+              :disabled="channelSendDisabled"
+              :title="channelDisabledTitle"
+            >
+              Send
+            </button>
+          </form>
+          <p
+            class="composer__error"
+            role="alert"
+            v-if="!channelNeedsRelaunch && channelError"
+            v-text="channelError"
+          ></p>
+        </div>
       </main>
+
+      <section class="trail" id="col-decision" aria-label="Decisions">
+        <header class="trail__head">
+          <h2>Decisions</h2>
+          <button
+            class="icon-button trail__close"
+            type="button"
+            aria-label="Close decisions"
+            @click="pane = 'transcript'"
+          >
+            <svg class="icon" viewBox="0 0 16 16">
+              <path d="m4 4 8 8M12 4l-8 8" />
+            </svg>
+          </button>
+          <div class="trail__switches">
+            <button
+              class="switch"
+              type="button"
+              role="switch"
+              :aria-checked="answerHere ? 'true' : 'false'"
+              @click="toggleAnswerHere()"
+              title="On: agents ask you their questions on this page. Off: they ask in the terminal."
+            >
+              <i></i><span>Ask me here</span>
+            </button>
+            <button
+              class="switch"
+              type="button"
+              role="switch"
+              :aria-checked="scribe ? 'true' : 'false'"
+              @click="toggleScribe()"
+              :title="scribeHint"
+            >
+              <i></i
+              ><span
+                v-text="scribeOverride ? 'Scribe, set by ' + scribeOverride : 'Scribe'"
+              ></span>
+            </button>
+          </div>
+        </header>
+        <div class="trail__view">
+          <div class="decision-log" data-column="decision"></div>
+        </div>
+      </section>
+
+      <aside id="inspector" class="panel" aria-label="Step details"></aside>
 
       <aside
         id="design-system-panel"
-        class="design-panel"
+        class="panel"
         :class="{ 'is-open': designSystemOpen }"
-        v-show="designSystemOpen"
+        :inert="!designSystemOpen"
         aria-label="Design system"
-        :aria-hidden="designSystemOpen ? 'false' : 'true'"
       >
-        <header class="design-panel__header">
-          <span class="design-panel__legend">Cockpit System</span>
-          <button
-            class="design-panel__close"
-            type="button"
-            aria-label="Close design system"
-            @click="closeDesignSystem()"
-          >
-            ✕
-          </button>
+        <header class="panel__head">
+          <div class="panel__title">
+            <h2>Design system</h2>
+            <p v-text="selectedProjectName"></p>
+          </div>
+          <div class="panel__tools">
+            <button
+              class="icon-button"
+              type="button"
+              aria-label="Close design system"
+              @click="closeDesignSystem()"
+            >
+              <svg class="icon" viewBox="0 0 16 16">
+                <path d="m4 4 8 8M12 4l-8 8" />
+              </svg>
+            </button>
+          </div>
         </header>
-        <div class="design-panel__body" data-column="design-system">
-          <p class="placeholder">Design tokens and component rules.</p>
-        </div>
+        <div class="panel__body" data-column="design-system" tabindex="0"></div>
       </aside>
+
+      <nav class="tabs" aria-label="Views">
+        <button
+          type="button"
+          :aria-current="pane === 'sessions' ? 'page' : null"
+          @click="pane = 'sessions'"
+        >
+          Sessions
+        </button>
+        <button
+          type="button"
+          :aria-current="pane === 'transcript' ? 'page' : null"
+          @click="pane = 'transcript'"
+        >
+          Transcript
+        </button>
+        <button
+          type="button"
+          :aria-current="pane === 'decisions' ? 'page' : null"
+          :class="{ 'is-call': awaitingCall }"
+          @click="showDecisions()"
+        >
+          Decisions
+        </button>
+      </nav>
 
       <div id="permission-modal"></div>
     </div>

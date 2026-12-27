@@ -3,6 +3,19 @@ export function basename(path) {
   return path.split("/").filter(Boolean).pop() || path;
 }
 
+export const needsYou = (s) =>
+  s.liveStatus === "your-call" || s.liveStatus === "waiting";
+
+export function sessionTitle(s) {
+  const title = String(s.title || "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!title || /^(?:Caveat: )?The (?:command|messages) below/i.test(title))
+    return `Session ${s.sessionId.split("-")[0]}`;
+  return title;
+}
+
 function lastActivity(sessions) {
   let max = 0;
   for (const s of sessions) {

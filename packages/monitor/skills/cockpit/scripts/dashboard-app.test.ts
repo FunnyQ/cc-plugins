@@ -60,11 +60,13 @@ describe("app.js deep link", () => {
   });
 });
 
-describe("app.js hero auto-collapse", () => {
-  test("the timeout collapses the hero, but not while a needs_your_call is open", () => {
-    expect(run("heroTimeout")).toEqual({
-      whileAwaiting: false,
-      afterAnswer: true,
+describe("app.js session list", () => {
+  test("ended sessions fold away, but never the one being read", () => {
+    expect(run("fleet")).toEqual({
+      label: "1 session needs you",
+      folded: "ab",
+      withEndedSelected: "abc",
+      unfolded: "abcd",
     });
   });
 });
