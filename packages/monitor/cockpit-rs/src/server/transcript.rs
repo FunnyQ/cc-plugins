@@ -135,6 +135,13 @@ fn parse_entries<'a>(lines: impl IntoIterator<Item = &'a str>) -> Vec<Value> {
         .filter_map(|line| serde_json::from_str::<Value>(line.trim()).ok())
         .filter(|entry| match entry.get("type").and_then(Value::as_str) {
             Some("user" | "assistant" | "system" | "tool" | "tool_use" | "tool_result") => true,
+            Some("attachment") => {
+                entry.pointer("/attachment/type").and_then(Value::as_str) == Some("queued_command")
+                    && entry
+                        .pointer("/attachment/commandMode")
+                        .and_then(Value::as_str)
+                        == Some("prompt")
+            }
             Some("response_item") => matches!(
                 entry.pointer("/payload/type").and_then(Value::as_str),
                 Some("message" | "function_call" | "function_call_output" | "custom_tool_call")
@@ -339,6 +346,17 @@ mod tests {
                 BACKLOG_READ_CHUNK_BYTES + 1
             )
         );
+    }
+
+    #[test]
+    fn messages_typed_mid_turn_pass_and_other_attachments_do_not() {
+        let kept = parse_entries([
+            r#"{"type":"attachment","uuid":"a","attachment":{"type":"queued_command","commandMode":"prompt","prompt":"wait"}}"#,
+            r#"{"type":"attachment","uuid":"b","attachment":{"type":"queued_command","commandMode":"task-notification","prompt":"<task-notification>"}}"#,
+            r#"{"type":"attachment","uuid":"c","attachment":{"type":"todo_reminder"}}"#,
+        ]);
+        let ids: Vec<_> = kept.iter().map(|e| e["uuid"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["a"]);
     }
 
     #[test]
