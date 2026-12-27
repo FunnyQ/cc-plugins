@@ -3,13 +3,18 @@ import { expect, test } from "bun:test";
 const scales: string = "./dist/modules/chart-scale.js";
 const paths: string = "./dist/modules/chart-path.js";
 const axis: string = "./dist/modules/chart-axis.js";
-const { linear, log10, time, band, quantize } = await import(scales);
-const { line, area, stack } = await import(paths);
+const { linear, log10, time, quantize } = await import(scales);
+const { line, area } = await import(paths);
 const { niceTicks } = await import(axis);
 
 test("chart modules expose only the panel primitives", async () => {
-  expect(Object.keys(await import(scales)).sort()).toEqual(["band", "linear", "log10", "quantize", "time"]);
-  expect(Object.keys(await import(paths)).sort()).toEqual(["area", "line", "stack"]);
+  expect(Object.keys(await import(scales)).sort()).toEqual([
+    "linear",
+    "log10",
+    "quantize",
+    "time",
+  ]);
+  expect(Object.keys(await import(paths)).sort()).toEqual(["area", "line"]);
   expect(Object.keys(await import(axis)).sort()).toEqual(["niceTicks"]);
 });
 
@@ -83,16 +88,6 @@ test("time includes repeated hours and realigns after fractional offset changes"
   }
 });
 
-test("band centers padded categories", () => {
-  const scale = band(["a", "b", "c", "d"], [0, 400], 0.2);
-  expect(scale.bandwidth).toBe(80);
-  expect(scale("a")).toBe(10);
-  expect(scale("c")).toBe(210);
-  expect(band(["a", "b"], [0, 100], 0)("b")).toBe(50);
-  expect(band(["a"], [0, 100], 0)("z")).toBeUndefined();
-  expect(band([], [0, 100], 0.2).bandwidth).toBe(0);
-});
-
 test("quantize reserves -1 for absent levels and caps the ramp", () => {
   for (const level of [0, -1, NaN, Infinity]) expect(quantize(level, 6)).toBe(-1);
   expect(quantize(0.01, 6)).toBe(0);
@@ -116,14 +111,6 @@ test("area closes at the first and last finite x coordinates", () => {
     .toBe("M0.33,2L0.67,3L0.67,1.33L0.33,1.33Z");
   expect(area([gap], 20)).toBe("");
   expect(area([], 20)).toBe("");
-});
-
-test("stack accumulates nonnegative finite values in key order per row", () => {
-  expect(stack([{ a: 1, b: 2 }, { a: 3 }, { a: -4, b: NaN }], ["a", "b"])).toEqual({
-    a: [{ y0: 0, y1: 1 }, { y0: 0, y1: 3 }, { y0: 0, y1: 0 }],
-    b: [{ y0: 1, y1: 3 }, { y0: 3, y1: 3 }, { y0: 0, y1: 0 }],
-  });
-  expect(stack([], ["a"])).toEqual({ a: [] });
 });
 
 test("niceTicks selects readable steps and preserves decimal endpoints", () => {

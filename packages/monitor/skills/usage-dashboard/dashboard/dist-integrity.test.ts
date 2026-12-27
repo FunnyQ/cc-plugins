@@ -11,15 +11,7 @@ import { dirname, join, resolve, sep } from "node:path";
 
 const dist = join(import.meta.dir, "dist");
 const read = (file: string) => readFileSync(join(dist, file), "utf8");
-const names = [
-  "now",
-  "spend",
-  "cache",
-  "allocation",
-  "sessions",
-  "rhythm",
-  "system",
-];
+const names = ["now", "spend", "trace", "rhythm", "system"];
 const load = (name: string) => import("./dist/modules/" + name + ".js");
 const { createRoot, bootShell, PANELS } = await load("shell");
 const { createStore } = await load("store");
@@ -118,17 +110,12 @@ test("the tab bar precedes the board and connects each tab to its panel", () => 
   }
 });
 
-test("panel factories and active panel", async () => {
+test("every tab has a factory and a partial without its own scope", async () => {
   expect(PANELS).toEqual(names);
-  const panels = Object.fromEntries(names.map((n) => [n, { name: n }]));
-  const store = { panel: "now" };
-  const root = createRoot(store, panels, fakeDocument());
   for (const name of names) {
     expect(read("partials/panel-" + name + ".html")).not.toContain("v-scope");
     const factory = name[0]!.toUpperCase() + name.slice(1) + "Panel";
     expect(typeof (await load("panel-" + name))[factory]).toBe("function");
-    store.panel = name;
-    expect(root.active).toBe(panels[name]);
   }
 });
 
@@ -173,24 +160,10 @@ function contrast(one: string, two: string) {
 }
 
 for (const [theme, set] of Object.entries({ light, dark }))
-  test("text and quota tones stay readable in " + theme, () => {
-    const pairs = [
-      ["ink", "ground"],
-      ["ink-2", "ground"],
-      ["ink-2", "sunken"],
-      ["alarm", "ground"],
-      ["caution", "ground"],
-      ...["ok", "over", "full"].flatMap((state) =>
-        [
-          "field-" + state + "-ink",
-          "alarm",
-          "tone-claude-weekly",
-          "tone-claude-short",
-          "tone-codex-weekly",
-          "tone-codex-short",
-        ].map((ink) => [ink, "field-" + state]),
-      ),
-    ];
+  test("text stays readable on every surface in " + theme, () => {
+    const pairs = ["ink", "ink-2", "alarm", "caution", "good"].flatMap((ink) =>
+      ["ground", "raised", "sunken"].map((ground) => [ink, ground]),
+    );
     const low = pairs
       .map(
         ([ink, ground]) =>
@@ -200,27 +173,13 @@ for (const [theme, set] of Object.entries({ light, dark }))
     expect(low).toEqual([]);
   });
 
-test("fonts are the three local Schibsted weights", () => {
+test("the one font is local and carries its licence", () => {
   expect(readdirSync(join(dist, "fonts")).sort()).toEqual([
     "OFL.txt",
-    "schibsted-400.woff2",
-    "schibsted-500.woff2",
-    "schibsted-700.woff2",
+    "archivo.woff2",
   ]);
   expect(existsSync(join(dist, "assets"))).toBe(false);
-  expect(light["f-ui"]).toBe('"Schibsted Grotesk", system-ui, sans-serif');
-});
-
-test("shared selectors", () => {
-  const selectors = [...read("styles/shell.css").matchAll(/([^{}]+)\{/g)]
-    .map((m) => m[1])
-    .join("\n");
-  for (const name of "block c4 c5 c7 c8 big sub warn notice n kv seg btn scroll click sw legend badge chart grid axis bar cell chip sk".split(
-    " ",
-  ))
-    expect(selectors).toMatch(new RegExp("\\." + name + "(?![\\w-])"));
-  for (const q of "012345e")
-    expect(selectors).toContain('.cell[data-q="' + q + '"]');
+  expect(light["f-ui"]).toBe('"Archivo", system-ui, sans-serif');
 });
 
 function target() {
@@ -329,7 +288,6 @@ test("pending stats become a load error", async () => {
   const root = createRoot(store, {}, doc);
   const ready = store.refresh();
   expect(root.ready).toBe(false);
-  expect(root.stateCaption).toBe("Reading the ledger.");
   expect(root.store.loading).toBe(true);
   expect(root.store.error).toBeNull();
   expect(root.store.summary.tokens).toBe(0);
@@ -339,7 +297,6 @@ test("pending stats become a load error", async () => {
   expect(root.store.loading).toBe(false);
   expect(root.store.error).toBe("offline");
   expect(root.ready).toBe(false);
-  expect(root.stateCaption).toBe("Nothing to show until the server answers.");
   root.unmounted();
 });
 
@@ -445,7 +402,7 @@ test("empty usage replaces only range-bound panels", () => {
   const root = createRoot(store, {}, fakeDocument());
   for (const name of names) {
     store.panel = name;
-    const empty = ["spend", "cache", "rhythm"].includes(name);
+    const empty = ["spend", "rhythm"].includes(name);
     expect(root.empty).toBe(empty);
     expect(root.ready).toBe(!empty);
   }
@@ -520,26 +477,10 @@ test("refresh is inert while a request is in flight", () => {
   );
 });
 
-test("composition hides empty parts and keeps the 2px floor for small ones", () => {
-  expect(read("partials/panel-cache.html")).toContain(
-    'v-show="part.tokens > 0"',
-  );
-  expect(read("styles/panel-cache.css")).toMatch(
-    /\.cache-stack > i\s*\{[^}]*min-width:\s*2px/,
-  );
-});
-
 test("app boot survives blocked storage", () => {
   expect(read("app.js")).toMatch(
     /try\s*\{\s*storage = localStorage;?\s*\}\s*catch/,
   );
-});
-
-test("Spend drops pending comparison bindings when a provider has no baseline", () => {
-  const spend = read("partials/panel-spend.html");
-  expect(spend).toContain('v-for="change in (metric.change ? [metric.change] : [])"');
-  expect(spend).not.toMatch(/metric\.change\.(sign|pct)/);
-  expect(spend).toContain("spend.formatPercent(change.pct)");
 });
 
 const partials = () =>

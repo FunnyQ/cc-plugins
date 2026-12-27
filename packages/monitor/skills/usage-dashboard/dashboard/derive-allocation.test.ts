@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 const modules: string = "./dist/modules/";
-const { projectBars, modelTable, projectDetail, headline } = await import(
+const { projectBars, projectDetail } = await import(
   modules + "derive-allocation.js"
 );
 const { AllocationPanel } = await import(modules + "panel-allocation.js");
@@ -27,15 +27,6 @@ function project(name: string, ...models: ReturnType<typeof model>[]) {
 const a = project("a", model("m1", 6), model("m9", 1));
 const b = project("b", model("m2", 3));
 
-test("model table counts all tokens and preserves external status", () => {
-  const rows = modelTable([model("x", 1), { ...model("y", 3), isExternal: true }]);
-  expect(rows[0]).toMatchObject({
-    model: "y", tokens: 31, provider: "claude", isExternal: true, share: 0.75,
-  });
-  expect(rows[0].share + rows[1].share).toBe(1);
-  expect(modelTable([model("x", 0)])[0].share).toBe(0);
-});
-
 test("detail orders both splits by cost and uses project totals", () => {
   const data = {
     ...a, costUSD: 10, models: [...a.models].reverse(),
@@ -53,17 +44,6 @@ test("detail orders both splits by cost and uses project totals", () => {
   expect(projectDetail(null)).toBeNull();
 });
 
-test("headline names the project that took the most", () => {
-  expect(headline([])).toEqual({ figure: "", caption: "" });
-  expect(headline([b, a])).toEqual({
-    figure: "70%",
-    caption: "of all spend went to a, the largest of 2 projects.",
-  });
-  expect(headline([b]).caption).toBe(
-    "of all spend went to b, the only project.",
-  );
-});
-
 test("all bindings are safe before the first response", () => {
   const fakeDeps = {
     now: () => 0, storage: { getItem: () => null },
@@ -72,32 +52,8 @@ test("all bindings are safe before the first response", () => {
   const store = createStore(fakeDeps);
   expect(store.stats).toBeNull();
   const panel = AllocationPanel(store);
-  expect([
-    panel.figure,
-    panel.caption,
-    panel.view.rows,
-    panel.modelRows,
-    panel.pricingNote,
-    panel.fallbackModels,
-  ]).toEqual(["", "", [], [], "Bundled default prices", []]);
-});
-
-test("pricing includes overrides and fallback models", () => {
-  const panel = AllocationPanel({ stats: { pricingMeta: {
-    openRouter: { used: true }, userOverride: { loaded: true },
-    models: { fallbackModels: ["m1"] },
-  } } });
-  expect(panel.pricingNote).toBe("OpenRouter prices + your overrides");
-  expect(panel.fallbackModels).toEqual(["m1"]);
-});
-
-test("token ordering preserves cost shares", () => {
-  const panel = AllocationPanel({
-    byModel: [model("first", 3), { ...model("second", 1), inputTokens: 99 }],
-  });
-  expect(panel.modelRows[0].model).toBe("first");
-  panel.sortBy = "tokens";
-  expect(panel.modelRows[0]).toMatchObject({ model: "second", share: 0.25 });
+  expect(panel.view.rows).toEqual([]);
+  expect(panel.emptyNote).toBe("No project has usage yet.");
 });
 
 const all = { model: null, relative: false, limit: 10 };

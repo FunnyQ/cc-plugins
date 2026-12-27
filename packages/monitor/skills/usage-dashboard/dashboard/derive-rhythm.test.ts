@@ -24,9 +24,7 @@ test("heatmap starts Monday and scales every hour against the same peak", () => 
     day: "Tue", hour: 14, count: 8, level: 1, q: 5,
   });
   expect(heat.rows[6].cells[9]).toMatchObject({ day: "Sun", count: 4, level: 0.5 });
-  expect(headline(heat)).toEqual({
-    figure: "14h", caption: "Busiest around 14:00 on Tuesdays.",
-  });
+  expect(headline(heat)).toBe("Busiest around 14:00 on Tuesdays.");
 });
 
 test("zero counts retain the grid while unavailable detail removes it", () => {
@@ -38,7 +36,7 @@ test("zero counts retain the grid while unavailable detail removes it", () => {
   }
   expect(heatmap(null)).toEqual({ rows: [], max: 0, total: 0 });
   for (const heat of [zero, heatmap(null)]) {
-    expect(headline(heat)).toEqual({ figure: "", caption: "" });
+    expect(headline(heat)).toBe("");
   }
 });
 
@@ -56,9 +54,9 @@ test("headline takes the earliest tied hourly sum and the single peak weekday", 
   counts[0][8] = 3;
   counts[4][6] = 4;
   counts[5][6] = 4;
-  expect(headline(heatmap(counts))).toEqual({
-    figure: "06h", caption: "Peak hour 06:00. Busiest slot Wednesday 18:00.",
-  });
+  expect(headline(heatmap(counts))).toBe(
+    "Peak hour 06:00. Busiest slot Wednesday 18:00.",
+  );
 });
 
 test("calendar covers 26 Monday weeks and labels weeks containing a month start", () => {
@@ -106,7 +104,6 @@ test("cold store bindings and tooltips are safe before start", () => {
   const store = createStore(fakeDeps);
   const panel = RhythmPanel(store);
   expect(store.stats).toBeNull();
-  expect(panel.figure).toBe("");
   expect(panel.caption).toBe("");
   expect(panel.heat.rows).toEqual([]);
   expect(panel.heatNote).toBe(

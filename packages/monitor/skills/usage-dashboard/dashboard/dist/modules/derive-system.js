@@ -1,5 +1,3 @@
-import { formatFigure } from "./format.js";
-
 const STALE_AFTER_MS = 15 * 60_000;
 const ERROR_LIMIT = 40;
 
@@ -104,19 +102,15 @@ export function pricingBasis(pricingMeta) {
 
 export function headline(hosts, dataHealth, nowMs) {
   if (dataHealth?.rollupSchemaNewer != null)
-    return { figure: "!", caption: "Rollup database is newer than this build." };
+    return "Rollup database is newer than this build.";
   const count = hosts.filter((host) => hostState(host, nowMs) !== "ok").length;
-  if (!count) {
-    const review = dataHealth?.sources?.filter(source => sourceGroup(source) === "review").length ?? 0;
-    if (review) return {
-      figure: "!", caption: review === 1 ? "One source needs review." : review + " sources need review.",
-    };
-    return hosts.length
-      ? { figure: "OK", caption: "All listed hosts are up to date." }
-      : { figure: "", caption: "No host status reported." };
-  }
-  return {
-    figure: formatFigure(count, "count"),
-    caption: `${count} of ${hosts.length} hosts need a look.`,
-  };
+  if (count) return `${count} of ${hosts.length} hosts need a look.`;
+  const review =
+    dataHealth?.sources?.filter((source) => sourceGroup(source) === "review")
+      .length ?? 0;
+  if (review === 1) return "One source needs review.";
+  if (review) return review + " sources need review.";
+  return hosts.length
+    ? "All listed hosts are up to date."
+    : "No host status reported.";
 }

@@ -66,20 +66,6 @@ export function time(domainMs, range) {
   return scale;
 }
 
-export function band(keys, range, padding) {
-  const [start, end] = range;
-  const step = keys.length ? (end - start) / keys.length : 0;
-  const scale = key => {
-    const index = keys.indexOf(key);
-    if (index < 0) return undefined;
-    const x = start + index * step + (step * padding) / 2;
-    return Number.isFinite(x) ? x : 0;
-  };
-  const width = step * (1 - padding);
-  scale.bandwidth = Number.isFinite(width) ? width : 0;
-  return scale;
-}
-
 export function quantize(level, steps) {
   if (!Number.isFinite(level) || level <= 0 || !Number.isFinite(steps)) return -1;
   return Math.min(steps - 1, Math.floor(level * steps));

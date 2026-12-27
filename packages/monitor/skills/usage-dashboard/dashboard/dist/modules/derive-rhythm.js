@@ -71,7 +71,7 @@ export function calendar(dailyHourCounts, activityDays, nowMs) {
 }
 
 export function headline(heat) {
-  if (!heat.total) return { figure: "", caption: "" };
+  if (!heat.total) return "";
   const hours = Array(24).fill(0);
   let peak = 0;
   let weekday, peakHour;
@@ -86,10 +86,7 @@ export function headline(heat) {
     }
   }
   const hour = String(hours.indexOf(Math.max(...hours))).padStart(2, "0");
-  return {
-    figure: `${hour}h`,
-    caption: peakHour === Number(hour)
+  return peakHour === Number(hour)
       ? `Busiest around ${hour}:00 on ${weekday}s.`
-      : `Peak hour ${hour}:00. Busiest slot ${weekday} ${String(peakHour).padStart(2, "0")}:00.`,
-  };
+    : `Peak hour ${hour}:00. Busiest slot ${weekday} ${String(peakHour).padStart(2, "0")}:00.`;
 }

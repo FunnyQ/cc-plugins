@@ -5,318 +5,148 @@
   @vue:unmounted="unmounted()"
   v-effect="syncAppearance()"
 >
-  <div class="c-status-field" :data-state="store.stats ? now.state : 'none'">
-    <header class="c-top-bar">
-      <a class="brand" href="#now" aria-label="Token Atlas">
-        <svg viewBox="0 0 28 28" aria-hidden="true">
-          <path d="M4 24 24 4" stroke-dasharray="3 3.4" />
-          <line x1="4" y1="24" :x2="now.mark.x" :y2="now.mark.y" />
-          <circle
-            r="3.4"
-            :style="{ transform: 'translate(' + now.mark.x + 'px,' + now.mark.y + 'px)' }"
+  <header class="c-top-bar">
+    <a class="brand" href="#now" aria-label="Token Atlas, open Now">
+      <svg viewBox="0 0 28 28" aria-hidden="true">
+        <rect
+          class="shade"
+          x="3"
+          y="13"
+          height="9"
+          rx="2"
+          :width="now.mark.time * 0.22"
+        />
+        <rect
+          class="solid"
+          x="3"
+          y="7"
+          height="9"
+          rx="2"
+          :width="now.mark.left * 0.22"
+        />
+      </svg>
+      <span>Token Atlas</span>
+    </a>
+    <nav class="tabs" role="tablist" aria-label="Panels" v-slide>
+      <button
+        role="tab"
+        id="tab-now"
+        aria-controls="panel-now"
+        :aria-selected="store.panel === 'now'"
+        :tabindex="store.panel === 'now' ? 0 : -1"
+        @click="store.setPanel('now')"
+      >
+        Now
+      </button>
+      <button
+        role="tab"
+        id="tab-spend"
+        aria-controls="panel-spend"
+        :aria-selected="store.panel === 'spend'"
+        :tabindex="store.panel === 'spend' ? 0 : -1"
+        @click="store.setPanel('spend')"
+      >
+        Spend
+      </button>
+      <button
+        role="tab"
+        id="tab-trace"
+        aria-controls="panel-trace"
+        :aria-selected="store.panel === 'trace'"
+        :tabindex="store.panel === 'trace' ? 0 : -1"
+        @click="store.setPanel('trace')"
+      >
+        Trace
+      </button>
+      <button
+        role="tab"
+        id="tab-rhythm"
+        aria-controls="panel-rhythm"
+        :aria-selected="store.panel === 'rhythm'"
+        :tabindex="store.panel === 'rhythm' ? 0 : -1"
+        @click="store.setPanel('rhythm')"
+      >
+        Rhythm
+      </button>
+      <button
+        role="tab"
+        id="tab-system"
+        aria-controls="panel-system"
+        :aria-selected="store.panel === 'system'"
+        :tabindex="store.panel === 'system' ? 0 : -1"
+        @click="store.setPanel('system')"
+      >
+        System
+      </button>
+    </nav>
+    <div class="tools">
+      <select aria-label="Host" @change="store.setHost($event.target.value)">
+        <option
+          v-for="host in store.hostOptions"
+          :key="host.id"
+          :value="host.id"
+          :selected="host.id === store.hostKey"
+        >
+          {{ host.id === 'all' ? 'All hosts' : host.name }}
+        </option>
+      </select>
+      <button
+        class="reading"
+        :disabled="store.loading || store.refreshing"
+        @click="store.refresh()"
+        title="Read the usage again"
+      >
+        <svg
+          viewBox="0 0 20 20"
+          aria-hidden="true"
+          :data-busy="store.loading || store.refreshing"
+        >
+          <path d="M16 10a6 6 0 1 1-1.8-4.3M16 3v3.4h-3.4" />
+        </svg>
+        <span
+          >{{ store.loading || store.refreshing ? 'Reading' : now.readAgo ===
+          null ? 'Refresh' : now.readAgo + 's ago' }}</span
+        >
+      </button>
+      <button
+        class="icon"
+        @click="store.toggleEffects()"
+        :aria-pressed="store.effects"
+        aria-label="Live material"
+        :title="store.effects ? 'Turn the live material off' : 'Turn the live material on'"
+      >
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path
+            d="M2.5 7.5c2.5-3 5 3 7.5 0s5 3 7.5 0M2.5 12.500c2.5-3 5 3 7.5 0s5 3 7.5 0"
+          />
+          <path v-if="!store.effects" d="M4 17 16 3" />
+        </svg>
+      </button>
+      <button
+        class="icon"
+        @click="toggleTheme($event)"
+        :aria-label="store.theme === 'light' ? 'Use dark theme' : 'Use light theme'"
+      >
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path
+            v-if="store.theme === 'light'"
+            d="M16.5 11.500A7 7 0 0 1 8.5 3.500a7 7 0 1 0 8 8Z"
+          />
+          <path
+            v-else
+            d="M13.5 10a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0ZM10 2v1.500m0 13V18M2 10h1.500m13 0H18M4.3 4.300l1.1 1.100m9.2 9.2 1.1 1.100M4.3 15.700l1.1-1.100m9.2-9.2 1.1-1.1"
           />
         </svg>
-        <span>Token Atlas</span>
-      </a>
-      <nav class="tabs" role="tablist" aria-label="Panels" v-slide>
-        <button
-          role="tab"
-          class="tab"
-          id="tab-now"
-          aria-controls="panel-now"
-          :aria-selected="store.panel === 'now'"
-          :tabindex="store.panel === 'now' ? 0 : -1"
-          @click="store.setPanel('now')"
-        >
-          Now
-        </button>
-        <button
-          role="tab"
-          class="tab"
-          id="tab-spend"
-          aria-controls="panel-spend"
-          :aria-selected="store.panel === 'spend'"
-          :tabindex="store.panel === 'spend' ? 0 : -1"
-          @click="store.setPanel('spend')"
-        >
-          Spend
-        </button>
-        <button
-          role="tab"
-          class="tab"
-          id="tab-cache"
-          aria-controls="panel-cache"
-          :aria-selected="store.panel === 'cache'"
-          :tabindex="store.panel === 'cache' ? 0 : -1"
-          @click="store.setPanel('cache')"
-        >
-          Cache
-        </button>
-        <button
-          role="tab"
-          class="tab"
-          id="tab-allocation"
-          aria-controls="panel-allocation"
-          :aria-selected="store.panel === 'allocation'"
-          :tabindex="store.panel === 'allocation' ? 0 : -1"
-          @click="store.setPanel('allocation')"
-        >
-          Allocation
-        </button>
-        <button
-          role="tab"
-          class="tab"
-          id="tab-sessions"
-          aria-controls="panel-sessions"
-          :aria-selected="store.panel === 'sessions'"
-          :tabindex="store.panel === 'sessions' ? 0 : -1"
-          @click="store.setPanel('sessions')"
-        >
-          Sessions
-        </button>
-        <button
-          role="tab"
-          class="tab"
-          id="tab-rhythm"
-          aria-controls="panel-rhythm"
-          :aria-selected="store.panel === 'rhythm'"
-          :tabindex="store.panel === 'rhythm' ? 0 : -1"
-          @click="store.setPanel('rhythm')"
-        >
-          Rhythm
-        </button>
-        <button
-          role="tab"
-          class="tab"
-          id="tab-system"
-          aria-controls="panel-system"
-          :aria-selected="store.panel === 'system'"
-          :tabindex="store.panel === 'system' ? 0 : -1"
-          @click="store.setPanel('system')"
-        >
-          System
-        </button>
-      </nav>
-      <div class="tools">
-        <button
-          class="reading"
-          :disabled="store.loading || store.refreshing"
-          @click="store.refresh()"
-          aria-label="Refresh usage"
-          title="Refresh usage"
-        >
-          <svg
-            viewBox="0 0 20 20"
-            aria-hidden="true"
-            :data-spin="store.loading || store.refreshing"
-          >
-            <path d="M16.5 8.5A7 7 0 1 0 17 11M17 4v4.5h-4.5" />
-          </svg>
-          <span
-            >{{ store.refreshing || store.loading ? 'Reading' : now.readAgo ===
-            null ? 'Waiting' : 'Read ' + now.readAgo + 's ago' }}</span
-          >
-        </button>
-        <select aria-label="Host" @change="store.setHost($event.target.value)">
-          <option
-            v-for="host in store.hostOptions"
-            :key="host.id"
-            :value="host.id"
-            :selected="host.id === store.hostKey"
-          >
-            {{ host.id === 'all' ? 'All hosts' : host.name }}
-          </option>
-        </select>
-        <button
-          class="icon"
-          @click="toggleTheme($event)"
-          :aria-label="store.theme === 'light' ? 'Use dark theme' : 'Use light theme'"
-        >
-          <svg viewBox="0 0 20 20" aria-hidden="true">
-            <path
-              v-if="store.theme === 'light'"
-              d="M16.5 11.5A7 7 0 0 1 8.5 3.5a7 7 0 1 0 8 8Z"
-            />
-            <path
-              v-else
-              d="M13.5 10a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0ZM10 2v1.5m0 13V18M2 10h1.5m13 0H18M4.3 4.3l1.1 1.1m9.2 9.2 1.1 1.1M4.3 15.7l1.1-1.1m9.2-9.2 1.1-1.1"
-            />
-          </svg>
-        </button>
-      </div>
-    </header>
-
-    <div v-show="store.panel === 'now'">
-      <section class="c-quota-pace" v-if="store.stats" aria-label="Quota pace">
-        <div class="story">
-          <h1>{{ now.verdict.lead }} <span>{{ now.verdict.rest }}</span></h1>
-          <div
-            class="c-quota-runway"
-            v-for="run in [now.runway].filter(Boolean)"
-            :data-tone="run.tone"
-            :data-burning="run.burning"
-            :data-full="run.covered >= 100"
-          >
-            <p><b>{{ run.title }}</b><span>{{ run.captured }}</span></p>
-            <div class="strip" role="img" :aria-label="run.title">
-              <i :style="{ width: run.covered + '%' }"></i
-              ><em v-if="run.gap" :style="{ left: run.covered + '%' }"></em>
-            </div>
-            <p><span>Now</span><span>{{ run.reset }}</span></p>
-          </div>
-          <ul class="quotas">
-            <li v-for="view in now.views" :key="view.id" :data-tone="view.tone">
-              <button
-                :aria-pressed="!!now.focus && view.id === now.focus.id"
-                @click="now.pick(view.id)"
-              >
-                <b>{{ view.label }}</b>
-                <strong v-roll="view.used"></strong>
-                <span class="track"
-                  ><i :style="{ width: view.fill }"></i
-                  ><em :style="{ left: view.elapsed + '%' }"></em
-                ></span>
-                <span>{{ view.pace }}</span>
-                <span class="left"><span v-roll="view.left"></span></span>
-              </button>
-            </li>
-          </ul>
-          <p v-for="error in now.quotaErrors" :key="error" class="fault">
-            {{ error }}
-          </p>
-        </div>
-        <div class="plot" v-size="(w, h) => (now.paceSize = { w, h })">
-          <svg v-for="plot in [now.pace]" role="img" :aria-label="plot.caption">
-            <path
-              class="zone"
-              :d="'M' + plot.l + ' ' + plot.b + 'L' + plot.r + ' ' + plot.t + 'H' + plot.l + 'Z'"
-            />
-            <g v-for="level in plot.levels">
-              <line
-                class="rule"
-                :x1="plot.l"
-                :x2="plot.r"
-                :y1="level.y"
-                :y2="level.y"
-              />
-              <text x="34" :y="level.y + 4" text-anchor="end">
-                {{ level.label }}
-              </text>
-            </g>
-            <g v-for="tick in plot.ticks">
-              <line
-                class="rule"
-                :x1="tick.x"
-                :x2="tick.x"
-                :y1="plot.b"
-                :y2="plot.b + 5"
-              />
-              <text :x="tick.x" :y="plot.b + 20" text-anchor="middle">
-                {{ tick.label }}
-              </text>
-            </g>
-            <line
-              class="even"
-              :x1="plot.l"
-              :y1="plot.b"
-              :x2="plot.r"
-              :y2="plot.t"
-            />
-            <text
-              class="even-note"
-              :transform="'translate(' + plot.note.x + ' ' + plot.note.y + ') rotate(' + plot.angle + ')'"
-            >
-              Even pace
-            </text>
-            <g v-for="dry in [plot.dry].filter(Boolean)" class="dry">
-              <line :x1="dry.x" :x2="plot.r" :y1="plot.t" :y2="plot.t" />
-              <text :x="plot.r" :y="plot.t - 16" text-anchor="end">
-                {{ dry.text }}
-              </text>
-            </g>
-            <g
-              v-for="line in plot.lines"
-              :key="line.id + line.on"
-              class="trace"
-              :data-tone="line.tone"
-              :data-on="line.on"
-              :data-burning="line.burning"
-              @click="now.picked = line.id"
-            >
-              <path v-if="line.on" class="area" :d="line.area" />
-              <path class="past" :d="line.path" pathLength="1" />
-              <path v-if="!line.full" class="ahead" :d="line.ahead" />
-              <circle
-                v-if="!line.full"
-                class="end"
-                r="4"
-                :cx="line.end.x"
-                :cy="line.end.y"
-              />
-              <text
-                v-if="line.on && line.endLabel"
-                :x="line.end.x"
-                :y="line.end.y - 12"
-                text-anchor="end"
-              >
-                {{ line.endLabel }}
-              </text>
-              <g
-                :transform="'translate(' + line.head.x + ' ' + line.head.y + ')'"
-              >
-                <circle v-if="line.burning" class="ripple" r="7" />
-                <circle class="head" :r="line.on ? 7 : 5" />
-              </g>
-              <text
-                class="name"
-                :x="line.tag.x"
-                :y="line.tag.y"
-                :text-anchor="line.tag.anchor"
-              >
-                {{ line.label }}{{ line.on ? ' ' + line.used : '' }}
-              </text>
-            </g>
-          </svg>
-        </div>
-      </section>
-      <section
-        class="c-quota-pace"
-        v-else
-        role="status"
-        :data-loading="store.loading"
-      >
-        <div class="story">
-          <h1>
-            {{ store.error ? 'No reading to show.' : 'Reading the ledger' }}
-          </h1>
-        </div>
-      </section>
+      </button>
     </div>
-
-    <section class="c-panel-headline" v-show="store.panel !== 'now'">
-      <div>
-        <h1 v-show="ready">{{ active.figure }}</h1>
-        <p>{{ ready ? active.caption : stateCaption }}</p>
-      </div>
-      <ul v-if="store.stats" aria-label="Quota">
-        <li v-for="view in now.views" :key="view.id" :data-tone="view.tone">
-          <button
-            @click="now.picked = view.id; store.setPanel('now')"
-            :title="view.pace + '. ' + view.left"
-          >
-            <span>{{ view.label }}</span><b v-roll="view.used"></b>
-            <span class="track"
-              ><i :style="{ width: view.fill }"></i
-              ><em :style="{ left: view.elapsed + '%' }"></em
-            ></span>
-          </button>
-        </li>
-      </ul>
-    </section>
-  </div>
+  </header>
 
   <main class="board">
-    <section class="c-usage-filters" aria-label="Filters">
+    <section
+      class="c-usage-filters"
+      v-show="store.panel !== 'now' && store.panel !== 'system'"
+      aria-label="Filters"
+    >
       <div class="seg" role="group" aria-label="Range" v-slide>
         <button
           :aria-pressed="store.rangeKey === '24h'"
@@ -377,6 +207,7 @@
       </div>
       <div class="period">
         <button
+          class="icon"
           aria-label="Previous period"
           :disabled="!store.canStepBack"
           @click="store.stepRange(-1)"
@@ -387,6 +218,7 @@
         </button>
         <span>{{ store.window.label }}</span>
         <button
+          class="icon"
           aria-label="Next period"
           :disabled="!store.canStepForward"
           @click="store.stepRange(1)"
@@ -396,38 +228,29 @@
           </svg>
         </button>
       </div>
-      <select
-        class="btn"
-        aria-label="Export"
-        @change="exportView($event.target)"
-      >
+      <select aria-label="Export" @change="exportView($event.target)">
         <option value="">Export</option>
         <option value="json">JSON</option>
         <option value="models">Models CSV</option>
         <option value="projects">Projects CSV</option>
       </select>
     </section>
-    <section
-      class="block"
-      v-show="store.loading"
-      role="status"
-      aria-label="Loading"
-    >
-      <div class="sk" style="width: 40%; height: 44px"></div>
-      <div class="sk"></div>
-      <div class="sk" style="width: 80%"></div>
-      <div class="sk" style="height: 180px"></div>
+    <section class="c-page-state" v-show="store.loading" role="status">
+      <h1>Reading your usage</h1>
+      <div class="ghost"></div>
+      <div class="ghost"></div>
+      <div class="ghost"></div>
     </section>
-    <section class="block state" v-show="store.error" role="alert">
-      <h2>The atlas server did not answer</h2>
+    <section class="c-page-state" v-show="store.error" role="alert">
+      <h1>The atlas server did not answer</h1>
       <p>
         GET /api/stats failed: {{ store.error }}. Check that
         <code>cockpit atlas serve</code> is still running, then try again.
       </p>
       <button class="btn" @click="store.refresh()">Try again</button>
     </section>
-    <section class="block state" v-show="empty">
-      <h2>No usage for {{ store.window.label }}</h2>
+    <section class="c-page-state" v-show="empty">
+      <h1>No usage for {{ store.window.label }}</h1>
       <p>Widen the range or pick another provider.</p>
       <button class="btn" @click="store.setRange('all')">Show all time</button>
     </section>
@@ -449,27 +272,11 @@
     ></div>
     <div
       class="panel-slot"
-      v-show="store.panel === 'cache' && ready"
-      id="panel-cache"
+      v-show="store.panel === 'trace' && ready"
+      id="panel-trace"
       role="tabpanel"
-      aria-labelledby="tab-cache"
-      data-partial="panel-cache"
-    ></div>
-    <div
-      class="panel-slot"
-      v-show="store.panel === 'allocation' && ready"
-      id="panel-allocation"
-      role="tabpanel"
-      aria-labelledby="tab-allocation"
-      data-partial="panel-allocation"
-    ></div>
-    <div
-      class="panel-slot"
-      v-show="store.panel === 'sessions' && ready"
-      id="panel-sessions"
-      role="tabpanel"
-      aria-labelledby="tab-sessions"
-      data-partial="panel-sessions"
+      aria-labelledby="tab-trace"
+      data-partial="panel-trace"
     ></div>
     <div
       class="panel-slot"

@@ -1,3 +1,5 @@
+import { createStage } from "./stage.js";
+
 export function installDirectives(app) {
   app.directive("roll", ({ el, get, effect }) => {
     el.classList.add("roll-number");
@@ -27,8 +29,10 @@ export function installDirectives(app) {
               "</u>"
             : "";
         }
-        if (digit) cell.style.setProperty("--digit", char);
-        else cell.textContent = char;
+        if (digit) {
+          cell.style.setProperty("--digit", char);
+          cell.firstChild.textContent = char;
+        } else cell.textContent = char;
       });
     });
   });
@@ -54,6 +58,12 @@ export function installDirectives(app) {
       resized.disconnect();
       pressed.disconnect();
     };
+  });
+
+  app.directive("stage", ({ el, get, effect }) => {
+    const stage = createStage(el);
+    effect(() => stage.update(get()));
+    return () => stage.stop();
   });
 
   app.directive("size", ({ el, get }) => {

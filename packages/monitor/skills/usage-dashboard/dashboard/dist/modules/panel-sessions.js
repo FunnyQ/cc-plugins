@@ -1,6 +1,11 @@
 import { log10, time } from "./chart-scale.js";
 import {
-  FLOOR_USD, INITIAL_VISIBLE, PAGE_SIZE, costLabel, headline, points, sortLedger,
+  FLOOR_USD,
+  INITIAL_VISIBLE,
+  PAGE_SIZE,
+  costLabel,
+  points,
+  sortLedger,
 } from "./derive-sessions.js";
 import { formatDateTime, formatTokens, formatUSD, modelLabel } from "./format.js";
 
@@ -23,33 +28,14 @@ function displayRow(store, row) {
   };
 }
 
-export function SessionsPanel(store) {
+export function SessionsPanel(store, scope = store) {
   return {
     width: 640,
     sortKey: "date",
     visibleCount: INITIAL_VISIBLE,
 
-    query: "",
     preview: null,
     pinned: null,
-    search(value) {
-      this.query = value;
-      this.preview = this.pinned = null;
-      this.visibleCount = INITIAL_VISIBLE;
-    },
-    get matches() {
-      const query = this.query.trim().toLowerCase();
-      if (!query) return store.ledger;
-      return store.ledger.filter((row) =>
-        [
-          row.projectName,
-          row.model,
-          modelLabel(row.model, row.provider),
-          row.id,
-          store.ledgerHostNames(row),
-        ].some((value) => value?.toLowerCase().includes(query)),
-      );
-    },
     toggle(id) {
       this.preview = null;
       this.pinned = id === this.pinned ? null : id;
@@ -71,12 +57,6 @@ export function SessionsPanel(store) {
       return point ? [point] : [];
     },
 
-    get figure() {
-      return headline(store.ledger).figure;
-    },
-    get caption() {
-      return headline(store.ledger).caption;
-    },
     get available() {
       return store.ledgerAvailable;
     },
@@ -90,7 +70,7 @@ export function SessionsPanel(store) {
 
     get chart() {
       const right = this.width - 26;
-      const ledger = this.matches;
+      const ledger = scope.ledger;
       const data = points(ledger, FLOOR_USD);
       const peak = ledger.reduce((best, row) => {
         if (!best) return row;
@@ -98,9 +78,9 @@ export function SessionsPanel(store) {
         const max = Number.isFinite(best.costUSD) ? best.costUSD : -Infinity;
         return cost > max || (cost === max && row.timestampMs > best.timestampMs) ? row : best;
       }, null);
-      const period = store.window;
+      const period = scope.window;
       let { fromMs, toMs } = period;
-      const all = store.rangeKey === "all";
+      const all = scope.rangeKey === "all";
       if (all && data.length) {
         fromMs = data[0].tMs;
         toMs = data[0].tMs;
@@ -140,7 +120,7 @@ export function SessionsPanel(store) {
 
     get legend() {
       const counts = new Map();
-      for (const { model } of points(this.matches, FLOOR_USD))
+      for (const { model } of points(scope.ledger, FLOOR_USD))
         counts.set(model, (counts.get(model) ?? 0) + 1);
       const models = [...counts.keys()].sort(
         (a, b) => counts.get(b) - counts.get(a),
@@ -157,9 +137,14 @@ export function SessionsPanel(store) {
     },
 
     get rows() {
-      return sortLedger(this.matches, this.sortKey)
+      return sortLedger(scope.ledger, this.sortKey)
         .slice(0, this.visibleCount)
         .map(row => displayRow(store, row));
+    },
+    get emptyNote() {
+      return scope.ledger.length
+        ? "No priced session here."
+        : "No session here.";
     },
     get nextCount() {
       return Math.min(this.hiddenCount, PAGE_SIZE);
@@ -168,7 +153,7 @@ export function SessionsPanel(store) {
       return this.hiddenCount > 0;
     },
     get hiddenCount() {
-      return Math.max(0, this.matches.length - this.visibleCount);
+      return Math.max(0, scope.ledger.length - this.visibleCount);
     },
     setSort(key) {
       this.sortKey = key;

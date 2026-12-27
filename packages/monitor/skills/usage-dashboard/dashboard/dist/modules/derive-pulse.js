@@ -49,3 +49,26 @@ export function windowView(entry, nowTick) {
     curve: burnCurve(entry, capture),
   };
 }
+
+const HOUR = 3600000;
+
+export function burnRate(hourlyUsage, provider, nowMs) {
+  const hours = new Map();
+  for (const { timestampMs, tokensByModel } of hourlyUsage) {
+    if (timestampMs <= nowMs - 7 * 24 * HOUR || timestampMs > nowMs) continue;
+    let tokens = 0;
+    for (const [model, count] of Object.entries(tokensByModel ?? {}))
+      if (model.startsWith(provider + ":")) tokens += count;
+    if (tokens) hours.set(timestampMs, tokens);
+  }
+  const current = new Date(nowMs).setMinutes(0, 0, 0);
+  const passed = (nowMs - current) / HOUR;
+  const tokensPerHour =
+    (hours.get(current) ?? 0) + (hours.get(current - HOUR) ?? 0) * (1 - passed);
+  const sorted = [...hours.values()].sort((a, b) => a - b);
+  const typical = sorted[Math.floor(sorted.length / 2)] ?? 0;
+  return {
+    tokensPerHour,
+    level: typical ? Math.min(2, tokensPerHour / typical) : 0,
+  };
+}

@@ -1,4 +1,4 @@
-import { formatFigure, formatUSD } from "./format.js";
+import { formatUSD } from "./format.js";
 
 export const FLOOR_USD = 0.01;
 export const INITIAL_VISIBLE = 5;
@@ -32,20 +32,4 @@ export function sortLedger(rows, key) {
 export function costLabel(row) {
   if (row.costBasis === "unavailable" || row.costUSD == null) return "n/a";
   return (row.costBasis === "thread_tokens" ? "~" : "") + formatUSD(row.costUSD);
-}
-
-export function headline(ledger) {
-  if (!ledger.length) return { figure: "", caption: "" };
-  let peak;
-  for (const row of ledger) {
-    if (Number.isFinite(row.costUSD) && (!peak || row.costUSD > peak.costUSD))
-      peak = row;
-  }
-  const count = ledger.length + (ledger.length === 1 ? " session" : " sessions");
-  return {
-    figure: formatFigure(ledger.length, "count"),
-    caption: peak
-      ? count + "; the costliest was " + costLabel(peak) + " in " + peak.projectName + "."
-      : count + " with no recorded cost.",
-  };
 }

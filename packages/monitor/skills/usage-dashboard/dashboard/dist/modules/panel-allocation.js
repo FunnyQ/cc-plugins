@@ -1,15 +1,9 @@
-import {
-  headline,
-  modelTable,
-  projectBars,
-  projectDetail,
-} from "./derive-allocation.js";
+import { projectBars, projectDetail } from "./derive-allocation.js";
 import {
   formatDate,
   formatPercent,
   formatTokens,
   formatUSD,
-  modelLabel,
 } from "./format.js";
 
 const PAGE = 10;
@@ -23,7 +17,6 @@ export function AllocationPanel(store) {
     model: null,
     lit: null,
     limit: PAGE,
-    sortBy: "costUSD",
     get matches() {
       const q = this.query.trim().toLowerCase();
       const projects = store.allProjects;
@@ -79,30 +72,12 @@ export function AllocationPanel(store) {
         " more " +
         noun +
         (count === 1 ? "" : "s") +
-        " · " +
+        ", " +
         formatUSD(costUSD)
       );
     },
     partTip(row, part) {
-      return [row.name, part.label, formatUSD(part.costUSD)].join(" · ");
-    },
-    get figure() {
-      return headline(store.allProjects).figure;
-    },
-    get caption() {
-      return headline(store.allProjects).caption;
-    },
-    get modelRows() {
-      const rows = modelTable(store.byModel);
-      return this.sortBy === "tokens" ? rows.sort((a, b) => b.tokens - a.tokens) : rows;
-    },
-    get pricingNote() {
-      const meta = store.stats?.pricingMeta;
-      const basis = meta?.openRouter?.used ? "OpenRouter prices" : "Bundled default prices";
-      return basis + (meta?.userOverride?.loaded ? " + your overrides" : "");
-    },
-    get fallbackModels() {
-      return store.stats?.pricingMeta?.models?.fallbackModels ?? [];
+      return [row.name, part.label, formatUSD(part.costUSD)].join(", ");
     },
     share(value) {
       return formatPercent(value * 100);
@@ -110,6 +85,5 @@ export function AllocationPanel(store) {
     formatDate,
     formatTokens,
     formatUSD,
-    modelLabel,
   };
 }

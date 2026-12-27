@@ -101,17 +101,19 @@ test("pricing combines the live and override flags independently", () => {
 });
 
 test("headline counts troubled hosts unless the rollup is newer", () => {
-  expect(headline([], undefined, 0)).toEqual({ figure: "", caption: "No host status reported." });
+  expect(headline([], undefined, 0)).toBe("No host status reported.");
   for (const n of [0, 3, 12, 10000]) {
     const hosts = [local, ...Array(n).fill(remote)];
     const result = headline(hosts, null, 16 * minute);
-    expect(result.figure.length).toBeLessThanOrEqual(4);
-    if (n < 10000) expect(result.figure).toBe(n ? String(n) : "OK");
-    if (n) expect(result.caption).toBe(`${n} of ${n + 1} hosts need a look.`);
+    expect(result).toBe(
+      n
+        ? `${n} of ${n + 1} hosts need a look.`
+        : "All listed hosts are up to date.",
+    );
   }
-  expect(headline([remote], { rollupSchemaNewer: {} }, 16 * minute)).toEqual({
-    figure: "!", caption: "Rollup database is newer than this build.",
-  });
+  expect(headline([remote], { rollupSchemaNewer: {} }, 16 * minute)).toBe(
+    "Rollup database is newer than this build.",
+  );
 });
 
 test("hidden panel is safe before start, on older servers and during host switches", () => {
@@ -121,7 +123,6 @@ test("hidden panel is safe before start, on older servers and during host switch
   const store = createStore(fakeDeps);
   const panel = SystemPanel(store);
   function checkEmpty() {
-    expect(panel.figure).toBe("");
     expect(panel.caption).toBe("No host status reported.");
     expect(panel.hosts).toEqual([]);
     expect(panel.sources).toEqual([]);
@@ -148,22 +149,13 @@ test("hidden panel is safe before start, on older servers and during host switch
   expect(panel.counts[2].value).toBe(8);
   expect(panel.pricing).toEqual(pricingBasis(pricing));
   store.nowTick = 16 * minute;
-  expect(panel.figure).toBe("1");
+  expect(panel.caption).toBe("1 of 2 hosts need a look.");
   expect(panel.hosts[1].state).toBe("stale");
   store.stats.dataHealth.rollupSchemaNewer = {};
   expect(panel.rollupNewer).toBe(true);
-  expect(panel.figure).toBe("!");
+  expect(panel.caption).toBe("Rollup database is newer than this build.");
   store.stats = null;
   checkEmpty();
-});
-
-test("the board figure is the plain count of hosts needing a look", () => {
-  const stale = Array.from({ length: 12 }, (_, i) => ({
-    ...remote,
-    id: "r" + i,
-    lastSuccessMs: null,
-  }));
-  expect(headline(stale, null, 0).figure).toBe("12");
 });
 
 test("missing optional files are separate from unreadable or required sources", () => {
@@ -181,7 +173,9 @@ test("missing optional files are separate from unreadable or required sources", 
   expect(panel.health.visible).toHaveLength(1);
   panel.filter = "review";
   expect(panel.health.visible).toHaveLength(4);
-  expect(headline([local], { sources: sources.slice(0, 2) }, 0).caption).toBe("All listed hosts are up to date.");
+  expect(headline([local], { sources: sources.slice(0, 2) }, 0)).toBe(
+    "All listed hosts are up to date.",
+  );
   expect(panel.modified(null)).toBe("—");
   expect(panel.modified("bad")).toBe("bad");
   expect(panel.modified("2026-10-01T09:08:07")).toBe("2026-10-01 09:08");

@@ -1,236 +1,186 @@
-.rhythm-sheet {
+.c-rhythm-map {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  gap: 26px;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 32px 56px;
 }
-.rhythm-map header, .rhythm-map footer, .rhythm-total, .rhythm-scale {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  flex-wrap: wrap;
-  font-size: 13px;
-}
-.rhythm-map header {
-  margin: 0 0 15px;
-}
-.rhythm-map h2 {
-  margin: 0;
-}
-.rhythm-hours, .rhythm-calendar, .rhythm-week, .rhythm-labels {
+.c-rhythm-map > section {
   display: grid;
-  gap: 3px;
-}
-.rhythm-map button.cell {
-  height: auto;
-  aspect-ratio: 1;
-}
-.rhythm-labels {
-  grid-auto-rows: 1fr;
-}
-.rhythm-hours {
-  grid-template-columns: 30px repeat(24, minmax(0, 1fr));
-}
-.rhythm-calendar {
-  grid-template-columns: 30px repeat(26, minmax(0, 1fr));
-  grid-template-rows: auto 22px;
-}
-.rhythm-label, .rhythm-hour, .rhythm-month, .rhythm-scale, .rhythm-days span {
-  color: var(--ink-2);
-  font: 500 13px var(--f-ui);
-  align-self: center;
-}
-.rhythm-hour {
-  justify-self: center;
-}
-.rhythm-month-end {
-  justify-self: end;
-}
-.rhythm-map button {
-  border: 0;
-  padding: 0;
+  align-content: start;
+  gap: 16px;
   min-width: 0;
-  font: inherit;
 }
-.rhythm-map button:disabled {
-  visibility: hidden;
+.c-rhythm-map .hours {
+  display: grid;
+  gap: 5px;
 }
-.rhythm-map button.cell:is(:focus-visible, :hover, [aria-pressed="true"]) {
-  outline: 2px solid var(--ink);
-  outline-offset: 1px;
-  z-index: 1;
-}
-.rhythm-map footer {
-  justify-content: flex-start;
-  gap: 3px;
-  color: var(--ink-2);
-  margin-top: 6px;
-}
-.rhythm-map footer .cell {
-  width: 14px;
-  height: 14px;
-  pointer-events: none;
-}
-.rhythm-map footer :last-child {
-  margin-left: auto;
-}
-.rhythm-map footer button {
-  background: transparent;
-  text-decoration: underline;
-  color: var(--ink);
-}
-.rhythm-profile {
-  border-left: 1px solid var(--rule);
-  padding-left: 26px;
-  display: flex;
-  flex-direction: column;
-  font-size: 13px;
-  color: var(--ink-2);
-}
-.rhythm-profile h3 {
-  font: 700 13px var(--f-ui);
-}
-.rhythm-heading, .rhythm-arrows {
-  display: flex;
+.c-rhythm-map .line {
+  display: grid;
+  grid-template-columns: 34px repeat(24, minmax(0, 1fr));
   align-items: center;
   gap: 5px;
 }
-.rhythm-heading {
-  justify-content: space-between;
-  margin-bottom: 6px;
+.c-rhythm-map .weeks {
+  display: grid;
+  grid-template-columns: 34px repeat(26, minmax(0, 1fr));
+  gap: 5px;
 }
-.rhythm-arrows .btn {
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  font-size: 19px;
+.c-rhythm-map :is(.days, .week) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(7, 1fr);
+  gap: 5px;
 }
-.rhythm-scale {
-  width: 100%;
+.c-rhythm-map .days > span {
+  display: grid;
+  align-items: center;
 }
-.rhythm-profile strong {
-  font: 700 36px/1.1 var(--f-ui);
-  letter-spacing: -.04em;
-  color: var(--ink);
-  margin-right: 4px;
+.c-rhythm-map :is(.line, .days, .weeks) > :is(span, small),
+.c-rhythm-map footer {
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  white-space: nowrap;
 }
-.rhythm-bars {
-  display: flex;
-  gap: 3px;
-  margin: 14px 0 4px;
-  flex: 1;
-  min-height: 60px;
+.c-rhythm-map .weeks > small {
+  grid-row: 2;
 }
-.rhythm-bars > div {
+.cell {
   position: relative;
-  flex: 1;
-  background: color-mix(in oklab, var(--ink) 6%, transparent);
-  border-radius: 2px;
-}
-.rhythm-bars i {
-  position: absolute;
-  bottom: 0;
+  align-self: center;
   width: 100%;
-  background: var(--q3);
-  border-radius: 2px;
+  aspect-ratio: 1;
+  border-radius: 4px;
+  background: var(--sunken);
 }
-.rhythm-bars [data-active="true"] i {
-  background: var(--q5);
+.cell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--cell, transparent);
+  box-shadow: var(--cell-lift, none);
+  transform: translate(var(--cell-x, 0), var(--cell-y, 0));
+  transition:
+    transform 0.2s var(--ease),
+    box-shadow 0.2s var(--ease);
 }
-.rhythm-bars [data-active="true"] {
-  outline: 1px solid var(--ink);
+.cell[data-q="0"] {
+  --cell: var(--q0);
+}
+.cell[data-q="1"] {
+  --cell: var(--q1);
+}
+.cell[data-q="2"] {
+  --cell: var(--q2);
+  --cell-y: -1px;
+  --cell-lift: 1px 2px 2px var(--fall);
+}
+.cell[data-q="3"] {
+  --cell: var(--q3);
+  --cell-y: -1.5px;
+  --cell-lift: 1px 3px 4px var(--fall);
+}
+.cell[data-q="4"] {
+  --cell: var(--q4);
+  --cell-y: -2px;
+  --cell-lift: 2px 4px 6px var(--fall);
+}
+.cell[data-q="5"] {
+  --cell: var(--q5);
+  --cell-y: -3px;
+  --cell-lift: 2px 6px 9px var(--fall);
+}
+button.cell:hover:not(:disabled)::after {
+  transform: translateY(-4px);
+  box-shadow: 2px 7px 10px var(--fall);
+}
+.cell[aria-pressed="true"]::after {
+  outline: 2px solid var(--ink);
   outline-offset: 1px;
 }
-.rhythm-days {
-  gap: 7px;
-  margin-bottom: 20px;
+.cell:disabled {
+  opacity: 0.35;
 }
-.rhythm-days span {
-  position: absolute;
-  top: calc(100% + 4px);
-  width: 100%;
+.c-rhythm-map footer {
+  display: grid;
+  grid-auto-flow: column;
+  justify-content: start;
+  align-items: center;
+  gap: 5px;
+}
+.c-rhythm-map footer > .cell {
+  width: 15px;
+}
+.c-rhythm-map footer > :last-child {
+  margin-left: 14px;
+}
+.c-rhythm-map footer > button {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.c-rhythm-profile {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+.c-rhythm-profile > header {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+.c-rhythm-profile .arrows {
+  display: grid;
+  grid-auto-flow: column;
+}
+.c-rhythm-profile > strong {
+  font-size: 2.125rem;
+  font-weight: 620;
+  font-stretch: 108%;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+.c-rhythm-profile > p {
+  color: var(--ink-2);
+}
+.c-rhythm-profile > p > b {
+  color: var(--ink);
+}
+.c-rhythm-profile > .bars {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  align-items: end;
+  gap: 2px;
+  height: 120px;
+  margin-top: 8px;
+  border-bottom: 1.5px solid var(--ink-2);
+}
+.c-rhythm-profile > .bars > i {
+  border-radius: 2px 2px 0 0;
+  background: var(--shade-edge);
+  transition: height 0.35s var(--ease);
+}
+.c-rhythm-profile > .bars > [data-active="true"] {
+  background: var(--q3);
+}
+.c-rhythm-profile > .names {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
   text-align: center;
 }
-.rhythm-days [data-future="true"] {
-  background: none;
-  opacity: .45;
-}
-.rhythm-total {
-  padding-top: 9px;
-  border-top: 1px solid var(--rule);
-  margin-top: 12px;
-}
-.rhythm-total b {
-  color: var(--ink);
-  font: 700 14px var(--f-ui);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .rhythm-bars i {
-    transition: height .18s ease-out;
-  }
-}
-@media (max-width: 1150px) {
-  .rhythm-sheet {
-    gap: 16px;
-  }
-  .rhythm-profile {
-    padding-left: 16px;
-  }
-}
-@media (max-width: 850px) {
-  .rhythm-sheet {
+
+@media (width <= 1000px) {
+  .c-rhythm-map {
     grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
-  }
-  .rhythm-profile {
-    border: none;
-    border-top: 1px solid var(--rule);
-    padding: 10px 0 0;
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: center;
-  }
-  .rhythm-heading {
-    grid-column: 1/-1;
-  }
-  .rhythm-profile h3 {
-    font-size: 13px;
-    margin: 0;
-  }
-  .rhythm-profile strong {
-    font-size: 22px;
-  }
-  .rhythm-profile .rhythm-bars, .rhythm-total, .rhythm-scale {
-    grid-column: 1/-1;
-  }
-  .rhythm-bars {
-    margin-top: 8px;
-    min-height: 46px;
   }
 }
-@media (max-width: 630px) {
-  .rhythm-hours,
-  .rhythm-calendar,
-  .rhythm-week,
-  .rhythm-labels {
-    gap: 1px;
+@media (width <= 760px) {
+  .c-rhythm-map :is(.hours, .line, .weeks, .days, .week) {
+    gap: 2px;
   }
-  .rhythm-map header, .rhythm-map footer, .rhythm-profile {
-    font-size: 12px;
-  }
-  .rhythm-map footer .cell {
-    width: 10px;
-    height: 10px;
-  }
-  .rhythm-label {
-    font-size: 11px;
-    line-height: 1;
-  }
-  .rhythm-hour, .rhythm-month {
-    font-size: 12px;
-  }
-  .rhythm-profile h3 {
-    font-size: 12px;
+  .c-rhythm-map .cell {
+    border-radius: 2px;
   }
 }

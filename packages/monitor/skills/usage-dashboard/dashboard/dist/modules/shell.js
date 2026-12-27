@@ -1,12 +1,9 @@
-export const PANELS = [
-  "now",
-  "spend",
-  "cache",
-  "allocation",
-  "sessions",
-  "rhythm",
-  "system",
-];
+export const PANELS = ["now", "spend", "trace", "rhythm", "system"];
+export const MERGED = {
+  cache: "spend",
+  allocation: "trace",
+  sessions: "trace",
+};
 
 export async function bootShell(
   root,
@@ -127,24 +124,16 @@ export function createRoot(store, panels, doc = document) {
   return {
     store,
     ...panels,
-    get active() {
-      return panels[store.panel];
-    },
     get empty() {
       return (
         !store.loading &&
         !store.error &&
-        ["spend", "cache", "rhythm"].includes(store.panel) &&
+        ["spend", "rhythm"].includes(store.panel) &&
         store.summary.tokens === 0
       );
     },
     get ready() {
       return !store.loading && !store.error && !this.empty;
-    },
-    get stateCaption() {
-      if (store.loading) return "Reading the ledger.";
-      if (store.error) return "Nothing to show until the server answers.";
-      return "No usage in this range.";
     },
     syncAppearance,
     toggleTheme(event) {

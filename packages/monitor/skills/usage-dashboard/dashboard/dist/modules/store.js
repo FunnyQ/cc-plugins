@@ -7,10 +7,11 @@ import {
   tokenTotal,
 } from "./format.js";
 import { modelColors } from "./model-color.js";
-import { PANELS } from "./shell.js";
+import { MERGED, PANELS } from "./shell.js";
 
 const PREFS = "token-atlas:prefs:v1";
 const THEME = "token-atlas:theme:v1";
+const EFFECTS = "token-atlas:effects:v1";
 const ranges = ["24h", "7d", "30d", "90d", "all"];
 const providers = ["all", "claude", "codex", "opencode"];
 const hour = 3600000;
@@ -379,6 +380,7 @@ export function createStore(deps) {
       : deps.matchMedia("(prefers-color-scheme: dark)").matches
         ? "dark"
         : "light",
+    effects: read(storage, EFFECTS) !== "off",
     pricingRefreshing: false,
     pricingError: null,
     panel: "now",
@@ -506,8 +508,14 @@ export function createStore(deps) {
       write(storage, THEME, this.theme);
     },
 
+    toggleEffects() {
+      this.effects = !this.effects;
+      write(storage, EFFECTS, this.effects ? "on" : "off");
+    },
+
     syncPanel() {
-      const name = location.hash.replace(/^#/, "");
+      const hash = location.hash.replace(/^#/, "");
+      const name = MERGED[hash] ?? hash;
       this.panel = PANELS.includes(name) ? name : "now";
     },
 
@@ -548,6 +556,22 @@ export function createStore(deps) {
 
     get window() {
       return bounds(this, this.rangeOffset);
+    },
+
+    get periodPhrase() {
+      if (this.rangeKey === "all") return "in all";
+      const { fromMs, toMs, isHourly } = this.window;
+      if (!this.rangeOffset)
+        return isHourly
+          ? "in the last 24 hours"
+          : "in the last " + parseInt(this.rangeKey) + " days";
+      const at = (ms) =>
+        new Date(ms).toLocaleString("en-US", {
+          month: "short",
+          day: "numeric",
+          ...(isHourly && { hour: "2-digit", hour12: false }),
+        });
+      return "from " + at(fromMs) + " to " + at(isHourly ? toMs : toMs - 1);
     },
 
     get daily() {
@@ -637,11 +661,6 @@ export function createStore(deps) {
       ];
     },
 
-    hostSlot(id) {
-      const index = this.hostOptions.findIndex((host) => host.id === id);
-      return index > 0 && index <= 6 ? index : 0;
-    },
-
     get modelColors() {
       if (colors.stats !== this.stats)
         colors = {
@@ -652,11 +671,7 @@ export function createStore(deps) {
     },
 
     modelColor(key) {
-      return this.modelColors.get(key) ?? this.seriesColor(0);
-    },
-
-    seriesColor(slot) {
-      return "var(--s" + (slot || "-other") + ")";
+      return this.modelColors.get(key) ?? "var(--s-other)";
     },
 
     get allProjects() {

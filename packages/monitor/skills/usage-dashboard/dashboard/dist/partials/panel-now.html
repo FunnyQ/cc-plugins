@@ -1,259 +1,297 @@
-<section class="panel-now">
-  <section class="c-usage-chart" aria-label="Usage">
-    <div class="metrics" role="group" aria-label="Chart metric" v-slide>
-      <button
-        v-for="item in now.metrics"
-        :key="item.key"
-        :aria-pressed="now.metric === item.key"
-        @click="now.metric = item.key"
-      >
-        <span>{{ item.label }}</span><strong v-roll="item.value"></strong
-        ><small>{{ item.change }}</small>
-      </button>
-    </div>
-    <div class="plot" v-size="(w) => (now.usageSize = { w })">
-      <div v-for="plot in [now.usage]">
-        <svg
-          :height="plot.h"
-          tabindex="0"
-          role="slider"
-          aria-label="Usage over time"
-          aria-valuemin="0"
-          :aria-valuemax="plot.cols.length"
-          :aria-valuenow="now.hover === null ? 0 : now.hover + 1"
-          :aria-valuetext="now.hoverText(plot)"
-          @pointermove="now.inspect(plot, $event)"
-          @pointerleave="now.hover = null"
-          @blur="now.hover = null"
-          @keydown="now.key(plot, $event)"
+<section class="panel-now" v-if="store.panel === 'now' && ready">
+  <div class="c-now-hero">
+    <header class="c-now-answer">
+      <h1>{{ now.verdict.lead }} <span>{{ now.verdict.rest }}</span></h1>
+      <div class="today">
+        <strong v-roll="now.today.cost"></strong>
+        <p>spent today. {{ now.today.usual }}</p>
+      </div>
+    </header>
+
+    <section class="c-quota-list" aria-label="Quotas">
+      <canvas
+        v-stage="{ on: store.effects, theme: store.theme, bars: now.slabs }"
+        aria-hidden="true"
+      ></canvas>
+      <ul>
+        <li
+          v-for="slab in now.slabs"
+          :key="slab.id"
+          :data-tone="slab.tone"
+          :data-outcome="slab.outcome.tone"
         >
-          <rect
-            v-for="read in [now.reading(plot)].filter(Boolean)"
-            class="band"
-            x="0"
-            y="0"
-            :width="plot.step"
-            :height="plot.b"
-            :style="{ transform: 'translateX(' + (read.mark - plot.step / 2) + 'px)' }"
-          />
-          <g v-for="tick in plot.ticks">
+          <button
+            :aria-pressed="!!now.focus && slab.id === now.focus.id"
+            @click="now.pick(slab.id)"
+            :title="slab.pace + '. ' + slab.rate + '.'"
+          >
+            <b>{{ slab.label }}</b
+            ><strong v-roll="slab.remaining + ' left'"></strong>
+            <span
+              class="track"
+              :data-bar="slab.id"
+              :style="{ '--left': slab.left + '%', '--time': slab.timeLeft + '%' }"
+              ><i class="shade"></i><i class="solid"></i
+            ></span>
+            <span class="outcome">{{ slab.outcome.title }}</span
+            ><small>{{ slab.countdown }}</small>
+          </button>
+        </li>
+      </ul>
+      <p class="note">Grey is the time left until reset.</p>
+      <p class="fault" v-for="error in now.quotaErrors" :key="error">
+        {{ error }}
+      </p>
+    </section>
+
+    <section class="c-pace-graph" aria-label="Quota left over its window">
+      <div class="plot" v-size="(w, h) => (now.graphSize = { w, h })">
+        <p class="blank" v-if="!now.graph">No reading to draw yet.</p>
+        <canvas
+          v-stage="{ on: store.effects, theme: store.theme, graph: now.graph }"
+          aria-hidden="true"
+        ></canvas>
+        <svg
+          v-for="graph in [now.graph].filter(Boolean)"
+          role="slider"
+          tabindex="0"
+          :aria-label="graph.caption"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          :aria-valuenow="graph.reading ? parseInt(graph.reading.left) : 0"
+          :aria-valuetext="graph.reading ? graph.reading.time + ', ' + graph.reading.left : graph.caption"
+          @pointermove="now.inspectGraph($event)"
+          @pointerleave="now.hoverX = null"
+          @blur="now.hoverX = null"
+          @keydown="now.stepGraph($event)"
+        >
+          <g v-for="level in graph.levels">
             <line
               class="rule"
-              :x1="plot.l"
-              :x2="plot.r"
-              :y1="tick.y"
-              :y2="tick.y"
+              :x1="graph.l"
+              :x2="graph.r"
+              :y1="level.y"
+              :y2="level.y"
             />
-            <text x="42" :y="tick.y + 4" text-anchor="end">
-              {{ tick.label }}
+            <text :x="graph.l - 10" :y="level.y + 4" text-anchor="end">
+              {{ level.label }}
             </text>
           </g>
-          <rect
-            v-for="bar in plot.bars"
-            :key="bar.key"
-            class="bar"
-            rx="1.5"
-            :style="{ x: bar.x + 'px', y: bar.y + 'px', width: bar.width + 'px', height: bar.height + 'px', fill: bar.color, '--order': bar.i / plot.cols.length }"
+          <line
+            class="even"
+            :x1="graph.l"
+            :y1="graph.t"
+            :x2="graph.r"
+            :y2="graph.b"
           />
-          <path v-if="plot.prior" class="prior" :d="plot.prior" />
-          <path v-if="plot.isRate" class="rate" :d="plot.line" />
-          <circle
-            v-for="dot in plot.dots"
-            :key="dot.i"
-            class="dot"
-            :cx="dot.x"
-            :cy="dot.y"
-            r="3.5"
+          <path
+            v-for="line in graph.lines"
+            :key="line.id"
+            class="fill"
+            :data-tone="line.tone"
+            :data-on="line.on"
+            :d="line.fill"
           />
+          <g
+            v-for="line in graph.lines"
+            :key="line.id"
+            :data-line="line.id"
+            :data-tone="line.tone"
+            :data-on="line.on"
+          >
+            <path class="edge" pathLength="1" :d="line.edge" />
+            <path class="ahead" :d="line.ahead" />
+            <circle class="end" r="4" :cx="line.end.x" :cy="line.end.y" />
+            <circle
+              class="pulse"
+              v-if="line.burning"
+              r="7"
+              :cx="line.head.x"
+              :cy="line.head.y"
+            />
+            <circle
+              class="head"
+              :r="line.on ? 7 : 4.5"
+              :cx="line.head.x"
+              :cy="line.head.y"
+            />
+            <path class="hit" :d="line.edge" @click="now.pick(line.id)" />
+          </g>
           <text
-            v-for="tick in plot.labels"
+            class="even-name"
+            text-anchor="middle"
+            :transform="'translate(' + graph.even.x + ' ' + graph.even.y + ') rotate(' + graph.even.angle + ')'"
+          >
+            Even pace
+          </text>
+          <g class="dry" v-for="dry in [graph.dry].filter(Boolean)">
+            <line :x1="dry.x" :x2="graph.r" :y1="graph.b" :y2="graph.b" />
+            <text :x="graph.r" :y="graph.b - 14" text-anchor="end">
+              {{ dry.text }}
+            </text>
+          </g>
+          <text
+            v-for="line in graph.lines"
+            :key="line.id"
+            class="name"
+            :data-on="line.on"
+            :x="line.tag.x"
+            :y="line.tag.y"
+            :text-anchor="line.tag.anchor"
+          >
+            {{ line.name }}
+          </text>
+          <text
+            v-for="tick in graph.ticks"
             :x="tick.x"
-            :y="plot.b + 20"
+            :y="graph.b + 22"
             text-anchor="middle"
           >
-            {{ tick.short }}
+            {{ tick.label }}
           </text>
-          <g v-for="live in [plot.live].filter(Boolean)" class="current">
-            <rect
-              v-if="!plot.isRate"
-              :x="live.x - plot.width / 2"
-              :width="plot.width"
-              :y="live.y - 5"
-              height="2.5"
-              rx="1"
-            />
-            <text :x="live.x" :y="plot.b + 20" text-anchor="middle">Now</text>
+          <g class="cursor" v-for="read in [graph.reading].filter(Boolean)">
+            <line :x1="read.x" :x2="read.x" :y1="graph.t" :y2="graph.b" />
+            <circle r="5" :cx="read.x" :cy="read.y" />
+            <text
+              :x="read.x + (read.isRight ? -10 : 10)"
+              :y="graph.t + 18"
+              :text-anchor="read.isRight ? 'end' : 'start'"
+            >
+              {{ read.time }}
+            </text>
+            <text
+              class="left"
+              :x="read.x + (read.isRight ? -10 : 10)"
+              :y="graph.t + 37"
+              :text-anchor="read.isRight ? 'end' : 'start'"
+            >
+              {{ read.left }}
+            </text>
           </g>
         </svg>
+      </div>
+    </section>
+  </div>
+
+  <div class="c-now-detail">
+    <section class="c-day-hours" aria-label="Today by hour">
+      <header>
+        <h2>Today by hour</h2>
+        <p>{{ now.today.usualDay }}</p>
+      </header>
+      <div class="hours">
         <div
-          class="card"
-          v-for="read in [now.reading(plot)].filter(Boolean)"
-          :data-right="read.right"
-          :style="{ transform: 'translateX(' + read.x + 'px)' }"
+          v-for="item in now.today.hours"
+          :key="item.hour"
+          :data-now="item.isNow"
+          :data-tip="item.tip"
+          tabindex="0"
+          :aria-label="item.tip"
         >
-          <div>
-            <p>{{ read.label }}</p>
-            <strong>{{ read.value }}</strong>
-            <ul v-if="read.parts.length">
-              <li v-for="part in read.parts" :key="part.model">
-                <i :style="{ background: part.color }"></i>{{ part.name }}<b
-                  >{{ part.value }}</b
-                >
-              </li>
-            </ul>
-          </div>
+          <i class="shade" :style="{ height: item.shade }"></i
+          ><i class="solid" :style="{ height: item.solid }"></i>
         </div>
-        <div class="blank" v-if="!plot.hasData">
-          <p>No usage in this period.</p>
-          <button class="btn" @click="store.setRange('all')">
-            Show all time
+      </div>
+      <div class="scale">
+        <span>00</span><span>06</span><span>12</span><span>18</span
+        ><span>24</span>
+      </div>
+      <p class="key">
+        <i class="swatch-solid"></i>Today<i class="swatch-shade"></i>Average of
+        the last 7 days
+      </p>
+    </section>
+
+    <section class="c-live-feed" aria-label="Live sessions">
+      <header>
+        <h2>Running now</h2>
+        <p v-if="now.live.length">
+          {{ now.live.length }} {{ now.live.length === 1 ? 'session' :
+          'sessions' }}, last 5 minutes
+        </p>
+      </header>
+      <p class="blank" v-if="!now.live.length">
+        Nothing running. A session shows up here within seconds of starting.
+      </p>
+      <ul>
+        <li v-for="row in now.live" :key="row.id">
+          <button
+            :disabled="!row.opens"
+            @click="store.openInCockpit(row.session)"
+            :title="row.title"
+          >
+            <b><i :data-status="row.status"></i>{{ row.project }}</b
+            ><span>{{ row.provider }}</span>
+            <svg
+              viewBox="0 0 300 10"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <rect class="bed" width="300" height="10" rx="2" />
+              <rect
+                v-for="span in row.spans"
+                :key="span.from"
+                :data-status="span.status"
+                :y="span.busy ? 0 : 4"
+                :height="span.busy ? 10 : 2"
+                :x="span.x"
+                :width="span.width"
+              />
+            </svg>
+            <small>{{ row.since }}</small>
           </button>
-        </div>
-      </div>
-    </div>
-    <p class="hint" v-if="store.previous"><i></i>Previous period</p>
-  </section>
+        </li>
+      </ul>
+      <p class="blank" v-for="note in now.hostNotes" :key="note">{{ note }}</p>
+      <p class="blank" v-if="!store.cockpitUp">
+        Cockpit is offline. Start it with <code>cockpit server</code> to open
+        sessions.
+      </p>
+    </section>
 
-  <aside class="c-live-feed" aria-label="Live sessions">
-    <h2>Live sessions <span v-roll="now.live.length"></span></h2>
-    <p class="blank" v-if="!now.live.length">
-      Nothing running. A session shows up here within seconds of starting.
-    </p>
-    <ul>
-      <li v-for="row in now.live" :key="row.id">
-        <button
-          :disabled="!row.opens"
-          @click="store.openInCockpit(row.session)"
-          :title="row.title"
-        >
-          <b><i :data-status="row.status"></i>{{ row.project }}</b
-          ><span>{{ row.provider }}</span>
-          <svg
-            viewBox="0 0 300 14"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <line x1="0" x2="300" y1="7" y2="7" />
-            <rect
-              v-for="span in row.spans"
-              :key="span.from"
-              :data-status="span.status"
-              x="0"
-              :y="span.busy ? 2 : 5"
-              :height="span.busy ? 10 : 4"
-              rx="2"
-              :style="{ transform: 'translateX(' + span.x + 'px)', width: span.width + 'px' }"
-            />
-          </svg>
-          <small>Last 5 minutes<span>{{ row.since }}</span></small>
-        </button>
-      </li>
-    </ul>
-    <p class="blank" v-for="note in now.hostNotes" :key="note">{{ note }}</p>
-    <p class="blank" v-if="!store.cockpitUp">
-      Cockpit is offline. Start it with <code>cockpit server</code> to open
-      sessions.
-    </p>
-    <div class="today">
-      <h2>Today</h2>
-      <dl>
-        <div>
-          <dt>Spend</dt>
-          <dd v-roll="now.today.cost"></dd>
-        </div>
-        <div>
-          <dt>Tokens</dt>
-          <dd v-roll="now.today.tokens"></dd>
-        </div>
-        <div>
-          <dt>Sessions</dt>
-          <dd v-roll="now.today.sessions"></dd>
-        </div>
-        <div v-for="host in now.todayHosts" :key="host.id" class="host">
-          <dt>{{ host.name }}</dt>
-          <dd v-roll="host.cost"></dd>
-        </div>
-      </dl>
-    </div>
-  </aside>
-
-  <section class="c-model-table" aria-label="Models">
-    <h2>Models</h2>
-    <p class="blank" v-if="!now.modelRows.length">
-      No model usage in this period.
-    </p>
-    <table v-else>
-      <thead>
-        <tr>
-          <th>Model</th>
-          <th>Share of spend</th>
-          <th>Spend</th>
-          <th>Tokens</th>
-          <th>Cache hit</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="row in now.modelRows" :key="row.model">
-          <td><i :style="{ background: row.color }"></i>{{ row.label }}</td>
-          <td>
-            <span class="share"
-              ><i
-                :style="{ width: row.share + '%', background: row.color }"
-              ></i></span
-            >{{ row.share.toFixed(0) }}%
-          </td>
-          <td v-roll="row.cost"></td>
-          <td v-roll="row.tokens"></td>
-          <td v-roll="row.rate"></td>
-        </tr>
-      </tbody>
-    </table>
-    <button
-      class="btn"
-      v-if="now.hiddenModels"
-      :aria-expanded="now.allModels"
-      @click="now.allModels = !now.allModels"
-    >
-      {{ now.allModels ? 'Show fewer' : 'Show ' + now.hiddenModels + ' more' }}
-    </button>
-  </section>
-
-  <section class="c-token-mix" aria-label="Token mix">
-    <h2>Token mix</h2>
-    <div class="stack">
-      <i
-        v-for="part in now.mix"
-        :key="part.key"
-        :style="{ flexGrow: part.share, background: part.color }"
-      ></i>
-    </div>
-    <dl class="parts">
-      <div v-for="part in now.mix" :key="part.key">
-        <dt><i :style="{ background: part.color }"></i>{{ part.label }}</dt>
-        <dd>
-          <span v-roll="part.amount"></span
-          ><span class="percent" v-roll="part.percent"></span>
-        </dd>
-      </div>
-    </dl>
-    <h2>This month</h2>
-    <dl>
+    <section class="c-now-totals" aria-label="Totals">
       <div>
-        <dt>Spent so far</dt>
-        <dd v-roll="now.month.spent"></dd>
+        <h2>Today</h2>
+        <dl>
+          <div>
+            <dt>Tokens</dt>
+            <dd v-roll="now.today.tokens"></dd>
+          </div>
+          <div>
+            <dt>Sessions</dt>
+            <dd v-roll="now.today.sessions"></dd>
+          </div>
+          <div v-for="host in now.todayHosts" :key="host.id">
+            <dt>{{ host.name }}</dt>
+            <dd v-roll="host.cost"></dd>
+          </div>
+        </dl>
       </div>
       <div>
-        <dt>Projected</dt>
-        <dd>{{ now.month.projected }}</dd>
+        <h2>This month</h2>
+        <dl>
+          <div>
+            <dt>Spent so far</dt>
+            <dd v-roll="now.month.spent"></dd>
+          </div>
+          <div>
+            <dt>Projected</dt>
+            <dd>{{ now.month.projected }}</dd>
+          </div>
+          <div>
+            <dt>Budget</dt>
+            <dd :data-over="now.month.isOver">
+              {{ now.month.budget }}{{ now.month.isOver ? ', over' : '' }}
+            </dd>
+          </div>
+        </dl>
       </div>
-      <div>
-        <dt>Budget</dt>
-        <dd>
-          {{ now.month.budget }}<span v-if="now.month.isOver" class="warn">
-            Over budget</span
-          >
-        </dd>
-      </div>
-    </dl>
-  </section>
+      <button
+        class="btn"
+        @click="store.setRange('24h'); trace.clear(); store.setPanel('trace')"
+      >
+        Trace the last 24 hours
+      </button>
+    </section>
+  </div>
 </section>

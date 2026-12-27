@@ -2,9 +2,18 @@ import { expect, test } from "bun:test";
 
 const modulePath: string = "./dist/modules/format.js";
 const {
-  formatUSD, formatTokens, formatPercent, formatDuration, formatDate,
-  formatDateTime, formatAgo, modelLabel, providerOf, providerLabel,
-  isTempPath, clampPercent, formatFigure,
+  formatUSD,
+  formatTokens,
+  formatPercent,
+  formatDuration,
+  formatDate,
+  formatDateTime,
+  formatAgo,
+  modelLabel,
+  providerOf,
+  providerLabel,
+  isTempPath,
+  clampPercent,
 } = await import(modulePath);
 
 test("money and token precision match the dashboard", () => {
@@ -43,19 +52,6 @@ test("model namespaces, short labels and temporary path boundaries", () => {
     expect(isTempPath(path)).toBe(true);
   for (const path of ["", "/tmpfoo", "/home/tmp", "/var/foldersX"])
     expect(isTempPath(path)).toBe(false);
-});
-
-test("board figures fit four characters including currency", () => {
-  expect(formatFigure(87, "usd")).toBe("$87");
-  expect(formatFigure(1200, "usd")).toBe("$1K");
-  expect(formatFigure(64, "percent")).toBe("64%");
-  expect(formatFigure(101, "count")).toBe("101");
-  expect(formatFigure(1200, "count")).toBe("1.2K");
-  for (const kind of ["usd", "percent", "count"]) {
-    for (const n of [NaN, Infinity, -Infinity]) expect(formatFigure(n, kind)).toBe("?");
-    for (const n of [0, -12, 999.99, -1234, 999999, 1e9, 1e15, Number.MAX_VALUE])
-      expect(formatFigure(n, kind).length).toBeLessThanOrEqual(4);
-  }
 });
 
 test("a mixed-model session takes its provider from the row", () => {

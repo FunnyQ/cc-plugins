@@ -5,7 +5,7 @@ import { installDirectives } from "./modules/directives.js";
 import { tabIcon } from "./modules/tab-icon.js";
 import { NowPanel } from "./modules/panel-now.js";
 import { SpendPanel } from "./modules/panel-spend.js";
-import { CachePanel } from "./modules/panel-cache.js";
+import { TracePanel } from "./modules/panel-trace.js";
 import { AllocationPanel } from "./modules/panel-allocation.js";
 import { SessionsPanel } from "./modules/panel-sessions.js";
 import { RhythmPanel } from "./modules/panel-rhythm.js";
@@ -30,12 +30,13 @@ if (await bootShell(document.getElementById("dashboard-root"), fetch)) {
     matchMedia: (q) => matchMedia(q),
   };
   const store = reactive(createStore(deps));
+  const trace = reactive(TracePanel(store));
   const panels = {
     now: reactive(NowPanel(store)),
-    spend: reactive(SpendPanel(store)),
-    cache: reactive(CachePanel(store)),
+    spend: reactive(SpendPanel(store, trace)),
+    trace,
     allocation: reactive(AllocationPanel(store)),
-    sessions: reactive(SessionsPanel(store)),
+    sessions: reactive(SessionsPanel(store, trace)),
     rhythm: reactive(RhythmPanel(store)),
     system: reactive(SystemPanel(store)),
   };
@@ -52,7 +53,7 @@ if (await bootShell(document.getElementById("dashboard-root"), fetch)) {
     if (!store.stats) return;
     const view = now.worst(now.views);
     const title = view
-      ? `${view.used} ${view.label} · Token Atlas`
+      ? `${view.remaining} left, ${view.label}`
       : "Token Atlas";
     const href = tabIcon(now.state, now.mark);
     if (document.title !== title) document.title = title;

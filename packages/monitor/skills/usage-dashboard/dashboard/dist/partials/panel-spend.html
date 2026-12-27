@@ -1,286 +1,341 @@
-<section class="panel panel-spend">
-  <article class="block spend-trend">
-    <div class="spend-controls">
-      <h2>{{ spend.title }}</h2>
-      <div
-        class="seg"
-        v-slide
-        role="group"
-        aria-label="Split by"
-        v-if="spend.canSplit"
-      >
-        <button :aria-pressed="!spend.byHost" @click="spend.setSplit('model')">
-          Model
-        </button>
-        <button :aria-pressed="spend.byHost" @click="spend.setSplit('host')">
-          Host
-        </button>
-      </div>
-      <div class="seg" v-slide role="group" aria-label="Trend metric">
-        <button :aria-pressed="spend.mode === 'cost'" @click="spend.setMode('cost')">Cost</button>
-        <button :aria-pressed="spend.mode === 'tokens'" @click="spend.setMode('tokens')">Tokens</button>
-      </div>
-    </div>
-    <div class="spend-plot" v-size="(width) => spend.width = width">
-      <svg
-        class="chart"
-        :style="{ '--baseline': spend.trend.baseline + 'px', height: spend.trend.baseline + 54 + 'px' }"
-        role="img"
-        :aria-label="spend.chartLabel"
-      >
-        <g transform="translate(0 28)">
-          <g
-            v-for="mark in spend.markers"
-            class="spend-marker"
-            :style="{ transform: 'translateX(' + mark.x + 'px)' }"
-            pointer-events="none"
+<section class="panel-spend" v-if="store.panel === 'spend' && ready">
+  <header class="c-page-answer">
+    <h1>{{ spend.caption }}</h1>
+    <p>{{ spend.sessionsNote }}</p>
+  </header>
+  <div class="c-metric-picker" role="group" aria-label="Chart metric">
+    <button
+      v-for="item in spend.metrics"
+      :key="item.key"
+      :aria-pressed="spend.metric === item.key"
+      @click="spend.setMetric(item.key)"
+    >
+      <span>{{ item.label }}</span><strong v-roll="item.value"></strong
+      ><small>{{ item.change }}</small>
+    </button>
+  </div>
+  <div class="c-spend-trend">
+    <div class="chart">
+      <div class="options">
+        <div
+          class="seg"
+          role="group"
+          aria-label="Split by"
+          v-slide
+          v-show="spend.canSplit"
+        >
+          <button :aria-pressed="!spend.byHost" @click="spend.split = 'model'">
+            By model
+          </button>
+          <button :aria-pressed="spend.byHost" @click="spend.split = 'host'">
+            By host
+          </button>
+        </div>
+        <div
+          class="seg"
+          role="group"
+          aria-label="Cache hit scale"
+          v-slide
+          v-show="spend.metric === 'rate'"
+        >
+          <button
+            :aria-pressed="!spend.fullScale"
+            @click="spend.fullScale = false"
           >
-            <rect
-              :x="-mark.width / 2"
-              :width="mark.width"
-              y="3"
-              :height="spend.trend.baseline - 3"
-              rx="3"
-            />
-            <path d="M0-8V0" />
-            <text
-              :x="6 * mark.direction"
-              :text-anchor="mark.direction > 0 ? 'start' : 'end'"
-              y="-14"
-            >
-              {{ mark.label }}
-            </text>
-          </g>
-          <g v-for="tick in spend.trend.ticks">
-            <line
-              class="grid"
-              :x1="spend.trend.left"
-              :x2="spend.trend.right"
-              :y1="tick.y"
-              :y2="tick.y"
-            />
-            <text x="52" :y="tick.y + 4" text-anchor="end">
-              {{ tick.label }}
-            </text>
-          </g>
-          <g
-            v-for="frame in spend.trend.frames"
-            class="spend-frame"
-            @pointerenter="spend.preview = frame.key"
-            @pointerleave="spend.preview = null"
-            :data-active="spend.preview === frame.key"
-            :data-muted="spend.isMuted(frame)"
-            :data-tip="frame.tip"
+            Fit the scale
+          </button>
+          <button
+            :aria-pressed="spend.fullScale"
+            @click="spend.fullScale = true"
           >
+            0 to 100%
+          </button>
+        </div>
+      </div>
+      <div class="plot" v-size="(w) => (spend.width = w)">
+        <svg
+          v-for="plot in [spend.plot]"
+          :height="plot.height"
+          role="slider"
+          tabindex="0"
+          aria-label="Usage over time"
+          aria-valuemin="0"
+          :aria-valuemax="plot.count"
+          :aria-valuenow="spend.active + 1"
+          :aria-valuetext="spend.plotText"
+          @pointermove="spend.inspect(plot, $event)"
+          @pointerleave="spend.hover = null"
+          @click="spend.inspect(plot, $event); spend.pin(spend.hover)"
+          @keydown="spend.step(plot, $event)"
+        >
+          <rect
+            class="band"
+            v-show="spend.active >= 0"
+            :data-pinned="spend.pinned !== null && spend.hover === null"
+            :x="plot.left"
+            :y="plot.top - 8"
+            :width="plot.step"
+            :height="plot.bottom - plot.top + 8"
+            rx="4"
+            :style="{ transform: 'translateX(' + Math.max(0, spend.active) * plot.step + 'px)' }"
+          />
+          <g v-for="lane in plot.lanes" :key="lane.key">
+            <text class="host" v-if="lane.name" :x="plot.left" :y="lane.nameY">
+              {{ lane.name }}<tspan dx="8">{{ lane.total }}</tspan>
+            </text>
+            <g v-for="tick in lane.ticks">
+              <line
+                class="rule"
+                :x1="plot.left"
+                :x2="plot.right"
+                :y1="tick.y"
+                :y2="tick.y"
+              />
+              <text :x="plot.left - 8" :y="tick.y + 4" text-anchor="end">
+                {{ tick.label }}
+              </text>
+            </g>
             <rect
-              :x="frame.hit.x"
-              :y="frame.hit.y"
-              :width="frame.hit.width"
-              :height="frame.hit.height"
-              fill="transparent"
+              class="shade"
+              v-for="bar in lane.shades"
+              :key="bar.i"
+              :x="bar.x"
+              :y="bar.y"
+              :width="bar.width"
+              :height="bar.height"
+              rx="2"
             />
             <rect
-              class="spend-tray"
-              :x="frame.x"
-              :y="frame.y"
-              :width="frame.width"
-              :height="frame.height"
+              class="bar"
+              v-for="bar in lane.bars"
+              :key="bar.key"
+              :data-lifted="spend.active === bar.i"
+              :data-dim="spend.spotlight !== null && spend.spotlight !== bar.model"
+              :x="bar.x"
+              :y="bar.y"
+              :width="bar.width"
+              :height="bar.height"
+              rx="1.5"
+              :style="{ fill: bar.color, '--order': bar.i / plot.count }"
             />
-            <path :d="'M' + frame.x + ' ' + frame.y + 'h' + frame.width" />
+            <path class="before" v-if="lane.before" :d="lane.before" />
+            <path class="rate" v-if="lane.rate" :d="lane.rate" />
+            <circle
+              class="dot"
+              v-for="dot in lane.dots"
+              :key="dot.i"
+              :data-lifted="spend.active === dot.i"
+              :cx="dot.x"
+              :cy="dot.y"
+              r="3"
+            />
           </g>
-          <rect
-            v-for="bar in spend.trend.bars"
-            class="spend-bar"
-            @pointerenter="spend.preview = bar.key"
-            @pointerleave="spend.preview = null"
-            :data-muted="spend.isMuted(bar)"
-            :data-stacked="!!bar.host && spend.preview === bar.key"
-            :style="bar.stacked"
-            :x="bar.x"
-            :y="bar.y"
-            :width="bar.width"
-            :height="bar.height"
-            rx="1"
-            :fill="bar.color"
-            :data-tip="bar.tip"
-          />
-          <rect
-            v-for="mark in spend.trend.marks"
-            class="spend-host"
-            :data-muted="spend.isMuted(mark)"
-            :data-stacked="spend.preview === mark.key"
-            :style="mark.stacked"
-            :x="mark.x"
-            :y="mark.y"
-            :width="mark.width"
-            height="4"
-            :fill="mark.color"
-            pointer-events="none"
-          />
-          <path
-            class="axis"
-            :d="'M' + spend.trend.left + ' ' + spend.trend.baseline + 'H' + spend.trend.right"
-          />
-          <path
-            v-if="spend.previousLine"
-            :d="spend.previousLine"
-            fill="none"
-            stroke="var(--ink)"
-            stroke-dasharray="4 4"
-            stroke-width="1.8"
-            opacity=".7"
-            pointer-events="none"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
           <text
-            v-for="tick in spend.trend.labels"
-            class="spend-date"
+            v-for="tick in plot.labels"
+            :data-now="tick.isNow"
             :x="tick.x"
-            :y="spend.trend.baseline + 20"
+            :y="plot.bottom + 22"
             text-anchor="middle"
           >
             {{ tick.label }}
           </text>
-        </g>
-      </svg>
+        </svg>
+      </div>
+      <p class="key" v-if="spend.plot.hasPrevious">
+        <i class="swatch-solid"></i>This period<i class="swatch-shade"></i
+        >Previous period
+      </p>
     </div>
-    <div class="spend-legend" v-if="spend.legend.length">
-      <div
-        class="spend-family"
-        v-for="group in spend.legendGroups"
-        :key="group.name"
-      >
-        <b>{{ group.name }}</b>
-        <div class="legend">
+    <aside
+      class="c-spend-reading"
+      aria-live="polite"
+      v-for="read in [spend.reading]"
+    >
+      <header>
+        <h2>{{ read.label }}</h2>
+        <button v-if="read.isPinned" @click="spend.pinned = null">Unpin</button>
+      </header>
+      <strong>{{ read.value }}</strong>
+      <p>{{ read.before }}</p>
+      <ul>
+        <li v-for="part in read.parts" :key="part.model">
           <button
-            type="button"
-            v-for="item in group.items"
-            :key="item.label"
-            class="spend-series"
-            @pointerenter="spend.spotlight = item.index"
+            @pointerenter="spend.spotlight = part.model"
             @pointerleave="spend.spotlight = null"
-            @focus="spend.spotlight = item.index"
+            @focus="spend.spotlight = part.model"
             @blur="spend.spotlight = null"
-            @click="spend.spotlight = item.index"
-            @keydown.esc="spend.spotlight = null"
-            :aria-label="'Highlight ' + item.label + ', ' + item.value"
-            :data-active="spend.spotlight === item.index"
+            @click="spend.traceModel(part.model)"
+            :title="'Trace ' + part.label"
           >
-            <i class="sw" :style="{ background: item.color }"></i>{{ item.label
-            }} <span class="num">{{ item.value }}</span>
+            <i :style="{ background: part.color }"></i
+            ><span>{{ part.label }}</span><b>{{ part.value }}</b>
           </button>
-        </div>
-      </div>
-      <span class="sub" v-if="spend.previousLine"
-        ><i class="spend-dash"></i>{{ spend.previousLabel }}</span
-      >
-    </div>
-  </article>
-
-  <article class="block spend-summary">
-    <h2>This period</h2>
-    <div class="spend-metric" v-for="metric in spend.metrics" :key="metric.name">
-      <span class="sub">{{ metric.name }}</span>
-      <strong>{{ metric.value }}</strong>
-      <span class="spend-change" v-for="change in (metric.change ? [metric.change] : [])" :data-sign="change.sign">
-        <span v-if="change.sign === 'flat'">no change</span>
-        <span v-else>
-          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor"
-            stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-            role="img" :aria-label="change.sign">
-            <path :d="change.sign === 'up' ? 'M8 14V2M3 7L8 2L13 7' : 'M8 2V14M3 9L8 14L13 9'" />
-          </svg>
-          {{ spend.formatPercent(change.pct) }}
-        </span>
-      </span>
-    </div>
-    <p class="sub spend-note">
-      {{ spend.metrics.some(metric => metric.change) ? 'vs previous period' :
-      'Period total' }}
-    </p>
-  </article>
-
-  <article class="block spend-breakdown">
-    <h2>{{ spend.unusual.length ? 'Unusual days' : store.window.isHourly ? 'Peak hours' : 'Peak days' }}</h2>
-    <div class="spend-unusual" v-if="spend.unusual.length">
-      <table>
-        <thead>
-          <tr><th>Date</th><th class="n">Value</th><th class="n">Median multiple</th><th>Top model</th></tr>
-        </thead>
-        <tbody>
-          <tr v-for="day in spend.unusual">
-            <td>{{ day.date }}</td>
-            <td class="n">{{ spend.formatValue(day) }}</td>
-            <td class="n"><span>{{ day.ratio.toFixed(1) }}×</span><span class="spend-median"> median</span></td>
-            <td>{{ day.topModel ? spend.modelLabel(day.topModel) : 'n/a' }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    <div v-else>
-      <table class="spend-peaks" v-if="spend.peaks.length">
-        <thead>
-          <tr>
-            <th>{{ store.window.isHourly ? 'Hour' : 'Date' }}</th>
-            <th>{{ spend.mode === 'cost' ? 'Cost' : 'Token' }} share</th>
-            <th class="n">Cost</th>
-            <th class="n">Tokens</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="peak in spend.peaks" :class="{ highlighted: (spend.preview ?? spend.pinned) === peak.key }"
-            @pointerenter="spend.preview = peak.key" @pointerleave="spend.preview = null">
-            <td class="num">
-              <button type="button" class="spend-pin" :aria-pressed="spend.pinned === peak.key"
-                :aria-label="'Highlight ' + peak.label + ' on chart'" @click="spend.togglePeak(peak.key)">
-                {{ peak.label }}
-              </button>
-            </td>
-            <td>
-              <div class="spend-share">
-                <div class="bar"><i :style="{ width: peak.share + '%' }"></i></div>
-                <span class="num">{{ spend.formatPercent(peak.share) }}</span>
-              </div>
-            </td>
-            <td class="n">{{ peak.cost }}</td>
-            <td class="n">{{ peak.tokens }}</td>
-          </tr>
-        </tbody>
-      </table>
-      <p class="sub spend-note" v-else>No {{ spend.mode }} recorded in this period.</p>
-      <p class="sub spend-note" v-if="!store.window.isHourly">{{ spend.unusualMessage }}</p>
-    </div>
-  </article>
-
-  <article class="block spend-budget">
-    <h2>Monthly budget</h2>
-    <div v-if="spend.budget.configured">
-      <div class="spend-budget-total">
-        <strong>{{ spend.formatPercent(spend.budget.usedPct) }}</strong>
-        <span class="sub">of {{ spend.formatUSD(spend.budget.monthlyBudgetUSD) }}</span>
-      </div>
-      <div class="bar spend-progress">
+        </li>
+      </ul>
+      <p v-if="read.rest">{{ read.rest }}</p>
+      <h3>Token mix</h3>
+      <div class="mix" aria-hidden="true">
         <i
-          :style="{ width: spend.clampPercent(spend.budget.usedPct) + '%',
-          background: spend.budget.usedPct > 100 ? 'var(--alarm)' : spend.budget.usedPct > 80 ? 'var(--caution)' : 'var(--ink)' }"
+          v-for="part in read.mix"
+          :key="part.key"
+          v-show="part.tokens > 0"
+          :style="{ flexGrow: part.share, background: part.color }"
         ></i>
       </div>
+      <dl>
+        <div v-for="part in read.mix" :key="part.key">
+          <dt><i :style="{ background: part.color }"></i>{{ part.label }}</dt>
+          <dd>{{ part.amount }}</dd>
+          <dd>{{ part.percent }}</dd>
+        </div>
+      </dl>
+      <button class="btn" @click="spend.traceReading()">
+        Trace this {{ read.noun }}
+      </button>
+    </aside>
+  </div>
+
+  <section
+    class="c-model-table"
+    aria-label="Models"
+    v-for="models in [spend.models]"
+  >
+    <h2>Models</h2>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Model</th>
+            <th>Share of spend</th>
+            <th
+              class="n"
+              :aria-sort="spend.sortKey === 'cost' ? 'descending' : 'none'"
+            >
+              <button @click="spend.sortKey = 'cost'">Spend</button>
+            </th>
+            <th
+              class="n"
+              :aria-sort="spend.sortKey === 'tokens' ? 'descending' : 'none'"
+            >
+              <button @click="spend.sortKey = 'tokens'">Tokens</button>
+            </th>
+            <th
+              class="n"
+              :aria-sort="spend.sortKey === 'rate' ? 'descending' : 'none'"
+            >
+              <button @click="spend.sortKey = 'rate'">Cache hit</button>
+            </th>
+            <th
+              class="n"
+              :aria-sort="spend.sortKey === 'reads' ? 'descending' : 'none'"
+            >
+              <button @click="spend.sortKey = 'reads'">Cache read</button>
+            </th>
+            <th
+              class="n"
+              :aria-sort="spend.sortKey === 'saved' ? 'descending' : 'none'"
+            >
+              <button @click="spend.sortKey = 'saved'">Saved</button>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in models.rows" :key="row.model">
+            <td>
+              <button
+                @click="spend.traceModel(row.model)"
+                :title="'Trace ' + row.label"
+              >
+                <i :style="{ background: row.color }"></i>{{ row.label }}</button
+              ><small v-if="row.isExternal">external</small>
+            </td>
+            <td>
+              <span class="share"
+                ><i
+                  :style="{ width: row.share + '%', background: row.color }"
+                ></i></span
+              >{{ row.share.toFixed(1) }}%
+            </td>
+            <td class="n">{{ row.cost }}</td>
+            <td class="n">{{ row.tokens }}</td>
+            <td class="n">{{ row.rate }}</td>
+            <td class="n">{{ row.reads }}</td>
+            <td class="n">{{ row.saved }}</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
-    <dl>
-      <div><dt>Month to date</dt><dd>{{ spend.formatUSD(spend.budget.monthToDateUSD) }}</dd></div>
-      <div v-if="spend.budget.configured">
-        <dt>{{ spend.budget.remainingUSD < 0 ? 'Over by' : 'Remaining' }}</dt>
-        <dd :class="{ warn: spend.budget.remainingUSD < 0 }">{{ spend.formatUSD(Math.abs(spend.budget.remainingUSD)) }}</dd>
+    <button
+      class="btn"
+      v-if="models.hidden"
+      :aria-expanded="spend.allModels"
+      @click="spend.allModels = !spend.allModels"
+    >
+      {{ spend.allModels ? 'Show fewer' : 'Show ' + models.hidden + ' more' }}
+    </button>
+    <p class="note">{{ spend.pricingNote }} {{ spend.fallbackNote }}</p>
+  </section>
+
+  <div class="c-spend-foot">
+    <section class="c-peak-list" aria-label="Peaks">
+      <h2>{{ spend.peaksTitle }}</h2>
+      <ol v-if="spend.unusual.length">
+        <li v-for="day in spend.unusual" :key="day.date">
+          <button
+            :aria-pressed="spend.pinned === day.date"
+            @click="spend.pinKey(day.date)"
+          >
+            <b>{{ day.date }}</b
+            ><span>{{ day.times }}, mostly {{ day.model }}</span
+            ><strong>{{ day.text }}</strong>
+          </button>
+        </li>
+      </ol>
+      <ol v-else>
+        <li v-for="peak in spend.peaks" :key="peak.key">
+          <button
+            :aria-pressed="spend.pinned === peak.key"
+            @click="spend.pinKey(peak.key)"
+          >
+            <b>{{ peak.label }}</b
+            ><span class="share"
+              ><i :style="{ width: peak.share + '%' }"></i></span
+            ><span>{{ peak.share.toFixed(0) }}%, {{ peak.tokens }} tokens</span
+            ><strong>{{ peak.cost }}</strong>
+          </button>
+        </li>
+      </ol>
+      <p class="note">{{ spend.unusualNote }}</p>
+    </section>
+    <section
+      class="c-month-budget"
+      aria-label="Monthly budget"
+      v-for="budget in [spend.budget]"
+      :data-over="budget.isOver"
+    >
+      <h2>This calendar month</h2>
+      <strong>{{ budget.spent }}</strong>
+      <p>On course for {{ budget.projected }} by the end of the month.</p>
+      <div v-if="budget.configured">
+        <div
+          class="gauge"
+          :style="{ '--solid-width': budget.solid, '--shade-width': budget.shade }"
+        >
+          <i class="shade"></i><i class="solid"></i>
+        </div>
+        <p>
+          {{ budget.used }} of {{ budget.limit }}, {{ budget.left }}{{
+          budget.isOver ? '. Over budget.' : '.' }}
+        </p>
       </div>
-      <div><dt>Projected total</dt><dd>{{ spend.formatUSD(spend.budget.projectedUSD) }}</dd></div>
-    </dl>
-    <span v-if="spend.budget.state === 'over'" class="notice">Over budget</span>
-    <details v-if="!spend.budget.configured" class="spend-setup">
-      <summary>How to set a budget</summary>
-      <p>Create <code class="num">{{ spend.budget.source || '~/.config/cc-dashboard/budget.json' }}</code> to set a monthly budget.</p>
-    </details>
-    <p v-if="spend.budget.error" class="warn">{{ spend.budget.error }}</p>
-    <p class="sub spend-note">Follows the calendar month.</p>
-  </article>
+      <details v-else>
+        <summary>Set a monthly budget</summary>
+        <p>
+          Create <code>{{ budget.file }}</code> with
+          <code>{"monthlyBudgetUSD": 500}</code>.
+        </p>
+      </details>
+      <p class="fault" v-if="budget.error">{{ budget.error }}</p>
+    </section>
+  </div>
 </section>

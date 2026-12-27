@@ -1,4 +1,4 @@
-import { formatPercent, modelLabel, providerLabel } from "./format.js";
+import { modelLabel, providerLabel } from "./format.js";
 
 const byCost = (a, b) => b.costUSD - a.costUSD;
 const totalCost = (rows) => rows.reduce((sum, row) => sum + row.costUSD, 0);
@@ -86,17 +86,6 @@ function modelCost({ model, costUSD }, total) {
   return { model, label: modelLabel(model), costUSD, share: ratio(costUSD, total) };
 }
 
-export function modelTable(byModel) {
-  const total = totalCost(byModel);
-  return byModel.map((row) => ({
-    ...modelCost(row, total),
-    provider: row.provider,
-    isExternal: row.isExternal,
-    tokens: row.inputTokens + row.outputTokens + row.cacheReadTokens +
-      row.cacheCreationTokens + row.reasoningTokens,
-  })).sort(byCost);
-}
-
 export function projectDetail(project) {
   if (!project) return null;
   const { name, path, costUSD, tokens, messageCount, firstSeen, lastSeen } = project;
@@ -106,20 +95,4 @@ export function projectDetail(project) {
   })).sort(byCost);
   const models = project.models.map((row) => modelCost(row, costUSD)).sort(byCost);
   return { name, path, costUSD, tokens, messageCount, firstSeen, lastSeen, providers, models };
-}
-
-export function headline(projects) {
-  if (!projects.length) return { figure: "", caption: "" };
-  const leader = projects.reduce((a, b) => b.costUSD > a.costUSD ? b : a);
-  const share = ratio(leader.costUSD, totalCost(projects));
-  return {
-    figure: formatPercent(share * 100),
-    caption:
-      "of all spend went to " +
-      leader.name +
-      ", the " +
-      (projects.length === 1
-        ? "only project."
-        : "largest of " + projects.length.toLocaleString() + " projects."),
-  };
 }

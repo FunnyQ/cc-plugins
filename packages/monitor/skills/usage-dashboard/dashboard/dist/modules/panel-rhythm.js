@@ -108,11 +108,8 @@ export function RhythmPanel(store) {
         store.nowTick,
       );
     },
-    get figure() {
-      return headline(this.heat).figure;
-    },
     get caption() {
-      return headline(this.heat).caption;
+      return headline(this.heat);
     },
     get heatNote() {
       if (store.heatmapMatrix === null)

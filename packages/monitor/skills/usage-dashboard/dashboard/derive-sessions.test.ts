@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 const modules: string = "./dist/modules/";
-const { FLOOR_USD, INITIAL_VISIBLE, PAGE_SIZE, points, sortLedger, costLabel, headline } =
+const { FLOOR_USD, INITIAL_VISIBLE, PAGE_SIZE, points, sortLedger, costLabel } =
   await import(modules + "derive-sessions.js");
 const { SessionsPanel } = await import(modules + "panel-sessions.js");
 const { createStore } = await import(modules + "store.js");
@@ -53,15 +53,6 @@ test("cost labels distinguish recorded, estimated and missing usage", () => {
   expect(costLabel({ ...row(1, 2), costBasis: "thread_tokens" })).toBe("~$2.00");
   expect(costLabel({ ...row(1, 2), costBasis: "unavailable" })).toBe("n/a");
   expect(costLabel({ ...row(1, null), costBasis: "usage" })).toBe("n/a");
-});
-
-test("headline counts all sessions and identifies the costliest priced project", () => {
-  expect(headline([])).toEqual({ figure: "", caption: "" });
-  expect(headline([row(1, null), row(2, 3), row(3, 0)])).toEqual({
-    figure: "3",
-    caption: "3 sessions; the costliest was $3.00 in project2.",
-  });
-  expect(headline(Array(12345).fill(row(1, null))).figure.length).toBeLessThanOrEqual(4);
 });
 
 test("scatter colours every point by its model, with all-time bounds and an independent floor", () => {
@@ -116,12 +107,8 @@ test("hidden sessions bindings are safe before the first response", () => {
   const store = createStore(fakeDeps);
   expect(store.stats).toBeNull();
   const panel = SessionsPanel(store);
-  expect([
-    panel.figure,
-    panel.caption,
-    panel.available,
-    panel.scopeLabel,
-  ]).toEqual(["", "", false, ""]);
+  expect(panel.available).toBe(false);
+  expect(panel.scopeLabel).toBe("");
   expect(panel.chart.points).toEqual([]);
   expect(panel.legend).toEqual([]);
   expect(panel.rows).toEqual([]);
@@ -157,7 +144,7 @@ test("preview overrides a pin temporarily, including sessions without a recorded
   expect(panel.selection(chart)[0].id).toBe(ledger[0].id);
 });
 
-test("search, tools order and paging apply to the same matches", () => {
+test("tools order and paging share one ledger", () => {
   const ledger = Array.from({ length: 60 }, (_, i) => ({ ...row(i, i), toolCalls: 60 - i }));
   const panel = SessionsPanel({
     ledger,
@@ -170,17 +157,4 @@ test("search, tools order and paging apply to the same matches", () => {
   expect(panel.nextCount).toBe(50);
   panel.showMore();
   expect(panel.nextCount).toBe(5);
-  panel.search(" PROJECT5 ");
-  expect(panel.matches).toHaveLength(11);
-  expect(panel.rows).toHaveLength(5);
-  expect(panel.hiddenCount).toBe(6);
-  panel.search("claude:m27");
-  expect(panel.matches).toEqual([ledger[27]]);
-  panel.search("claude:31");
-  expect(panel.matches).toEqual([ledger[31]]);
-  panel.search("mac");
-  expect(panel.matches).toEqual([ledger[8]]);
-  panel.search("absent");
-  expect(panel.rows).toEqual([]);
-  expect(panel.hasMore).toBe(false);
 });

@@ -1,15 +1,21 @@
 const inks = {
-  ok: ["#8fe3d2", "#0d2a30"],
-  over: ["#fbc04a", "#2f1c08"],
-  full: ["#c8402a", "#fff1ea"],
-  none: ["#dfe5e7", "#14272d"],
+  ok: "#e0602b",
+  over: "#c2183c",
+  full: "#c2183c",
+  none: "#7c7a88",
 };
 
-export function tabIcon(state, { x, y }) {
-  const [field, ink] = inks[state];
+export function tabIcon(state, { left, time }) {
+  const bar = (y, share, fill) =>
+    `<rect x="3" y="${y}" width="${((share * 22) / 100).toFixed(1)}" height="10" rx="2" fill="${fill}"/>`;
   const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="${field}"/>` +
-    `<g stroke="${ink}" stroke-width="2.6" stroke-linecap="round"><path d="M4 24 24 4" stroke-width="1.6" stroke-dasharray="2 3"/>` +
-    `<path d="M4 24 ${x.toFixed(1)} ${y.toFixed(1)}"/></g><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.4" fill="${ink}"/></svg>`;
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28"><rect width="28" height="28" rx="6" fill="#ecebf0"/>' +
+    bar(
+      13,
+      time,
+      state === "over" || state === "full" ? "#e58a9c" : "#a9a6b8",
+    ) +
+    bar(6, left, inks[state]) +
+    "</svg>";
   return "data:image/svg+xml," + encodeURIComponent(svg);
 }

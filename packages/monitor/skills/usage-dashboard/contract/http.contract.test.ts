@@ -330,10 +330,7 @@ describe("static files", () => {
     expect(res.headers.get("cache-control")).toBe("no-cache");
   });
 
-  for (const path of [
-    "/fonts/schibsted-400.woff2",
-    "/fonts/schibsted-700.woff2",
-  ]) {
+  for (const path of ["/fonts/archivo.woff2"]) {
     test(`${path} is never gzipped`, async () => {
       const res = await gzipGet(`${ctx.base}${path}`);
       expect(res.status).toBe(200);

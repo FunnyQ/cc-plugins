@@ -1,9 +1,4 @@
-import {
-  formatFigure,
-  formatPercent,
-  formatUSD,
-  modelFamily,
-} from "./format.js";
+import { formatDate, formatPercent, formatUSD, modelFamily } from "./format.js";
 
 export const FAMILIES = [
   ["claude", "Claude"],
@@ -56,9 +51,15 @@ export function budgetView(budget, monthDaily, nowMs) {
   };
 }
 
+const USAGE_FIELD = { cost: "costUSD", saved: "cacheSavingsUSD" };
+
 function modelValues(row, mode) {
-  return mode === "cost"
-    ? Object.entries(row.usageByModel ?? {}).map(([key, usage]) => [key, usage.costUSD])
+  const field = USAGE_FIELD[mode];
+  return field
+    ? Object.entries(row.usageByModel ?? {}).map(([key, usage]) => [
+        key,
+        usage[field],
+      ])
     : Object.entries(row.tokensByModel ?? {});
 }
 
@@ -110,10 +111,14 @@ export function hostSeries(periods, hosts, rows) {
   }
   const totals = new Map();
   const values = rows.map((row) => {
-    const byHost = periods[row.timestampMs ?? row.date] ?? {};
+    const spans = (row.dates ?? [row.timestampMs ?? row.date]).map(
+      (key) => periods[key] ?? {},
+    );
     return slots.map(({ members }) =>
       activeModels(
-        members.flatMap(({ id }) => Object.entries(byHost[id] ?? {})),
+        members.flatMap(({ id }) =>
+          spans.flatMap((byHost) => Object.entries(byHost[id] ?? {})),
+        ),
         totals,
       ),
     );
@@ -165,16 +170,100 @@ export function anomalies(daily) {
   return results.sort((a, b) => b.ratio - a.ratio).slice(0, 3);
 }
 
-export function headline(summary, change, windowLabel) {
+export function headline(summary, change, period) {
   const { costUSD, tokens } = summary;
-  if (!costUSD && !tokens) return { figure: "", caption: "" };
-  const period = windowLabel === "24h" ? "the last 24 hours" :
-    windowLabel === "All time" ? "total" : windowLabel;
-  let caption = "Spent " + formatUSD(costUSD) + " in " + period;
-  if (change) {
-    const direction = change.sign === "flat" ? "unchanged" :
-      change.sign + " " + formatPercent(change.pct);
-    caption += ", " + direction + " from the previous period";
+  if (!costUSD && !tokens) return "";
+  const spent = "Spent " + formatUSD(costUSD) + " " + period;
+  if (!change) return spent + ".";
+  const direction =
+    change.sign === "flat"
+      ? "unchanged"
+      : change.sign + " " + formatPercent(change.pct);
+  return spent + ", " + direction + " from the previous period.";
+}
+
+const HOUR = 3600000;
+const WEEKLY_AFTER = 120;
+const pad = (n) => String(n).padStart(2, "0");
+const midnight = (date) => Date.parse(date + "T00:00:00");
+
+function addDays(date, days) {
+  const day = new Date(date + "T00:00:00");
+  day.setDate(day.getDate() + days);
+  return formatDate(day);
+}
+
+function weekStart(date) {
+  const day = new Date(date + "T00:00:00");
+  return addDays(date, -((day.getDay() + 6) % 7));
+}
+
+function mergeRows(rows) {
+  const merged = { dates: rows.map((row) => row.date), tokens: 0, costUSD: 0 };
+  const usageByModel = {};
+  const tokensByModel = {};
+  for (const row of rows) {
+    merged.tokens += row.tokens ?? 0;
+    merged.costUSD += row.costUSD ?? 0;
+    for (const [model, count] of Object.entries(row.tokensByModel ?? {}))
+      tokensByModel[model] = (tokensByModel[model] ?? 0) + count;
+    for (const [model, usage] of Object.entries(row.usageByModel ?? {})) {
+      const total = (usageByModel[model] ??= {});
+      for (const [field, value] of Object.entries(usage))
+        if (Number.isFinite(value)) total[field] = (total[field] ?? 0) + value;
+    }
   }
-  return { figure: formatFigure(costUSD, "usd"), caption: caption + "." };
+  return { ...merged, usageByModel, tokensByModel };
+}
+
+export function periodBuckets(rows, isHourly, nowMs) {
+  if (isHourly)
+    return rows.map((row) => {
+      const start = row.timestampMs;
+      const at = new Date(start);
+      const short = pad(at.getHours()) + ":00";
+      return {
+        key: start,
+        row,
+        short,
+        label: at.toLocaleDateString("en", { weekday: "short" }) + " " + short,
+        noun: "hour",
+        fromMs: start,
+        toMs: start + HOUR,
+        isCurrent: start + HOUR > nowMs,
+      };
+    });
+  const today = formatDate(new Date(nowMs));
+  if (rows.length <= WEEKLY_AFTER)
+    return rows.map((row) => ({
+      key: row.date,
+      row,
+      short: row.date.slice(5),
+      label:
+        new Date(midnight(row.date)).toLocaleDateString("en", {
+          weekday: "short",
+        }) +
+        " " +
+        row.date,
+      noun: "day",
+      fromMs: midnight(row.date),
+      toMs: midnight(addDays(row.date, 1)),
+      isCurrent: row.date === today,
+    }));
+  const weeks = new Map();
+  for (const row of rows) {
+    const start = weekStart(row.date);
+    if (!weeks.has(start)) weeks.set(start, []);
+    weeks.get(start).push(row);
+  }
+  return [...weeks].map(([start, days]) => ({
+    key: start,
+    row: { date: start, ...mergeRows(days) },
+    short: start.slice(0, 7),
+    label: "Week of " + start,
+    noun: "week",
+    fromMs: midnight(start),
+    toMs: midnight(addDays(start, 7)),
+    isCurrent: start === weekStart(today),
+  }));
 }

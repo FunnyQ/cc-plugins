@@ -1,8 +1,8 @@
-import { windowView } from "./derive-pulse.js";
-import { composition, hitRate, savings, sumUsage } from "./derive-cache.js";
+import { burnRate, windowView } from "./derive-pulse.js";
 import { budgetView } from "./derive-spend.js";
-import { niceTicks } from "./chart-axis.js";
-import { PART_SLOTS } from "./panel-cache.js";
+import { todayPace } from "./derive-today.js";
+import { area, line } from "./chart-path.js";
+import { heightAt } from "./stage.js";
 import {
   clampPercent,
   formatAgo,
@@ -10,29 +10,15 @@ import {
   formatDuration,
   formatTokens,
   formatUSD,
-  modelLabel,
   providerLabel,
-  tokenTotal,
 } from "./format.js";
 
 const HOUR = 3600000,
   DAY = 24 * HOUR;
-const TOP_MODELS = 6;
 const pad = (n) => String(n).padStart(2, "0");
 const clockOf = (ms) => new Date(ms).toTimeString().slice(0, 5);
 const weekday = (ms, style = "long") =>
   new Date(ms).toLocaleDateString("en", { weekday: style });
-
-const METRICS = {
-  cost: { label: "Spend", of: (u) => u.costUSD ?? 0, format: formatUSD },
-  tokens: { label: "Tokens", of: tokenTotal, format: formatTokens },
-  rate: { label: "Cache hit", format: (n) => n.toFixed(1) + "%" },
-  saved: {
-    label: "Saved by cache",
-    of: (u) => u.cacheSavingsUSD ?? 0,
-    format: formatUSD,
-  },
-};
 
 function countdown(ms) {
   if (!(ms > 0)) return "";
@@ -56,32 +42,12 @@ function gapLabel(ms) {
   return ms < 48 * HOUR ? hours + " hours" : (ms / DAY).toFixed(1) + " days";
 }
 
-function runs(points) {
-  const out = [];
-  let open = false;
-  for (const p of points) {
-    if (p.y === null) {
-      open = false;
-      continue;
-    }
-    out.push((open ? "L" : "M") + p.x.toFixed(1) + " " + p.y.toFixed(1));
-    open = true;
-  }
-  return out.join("");
-}
-
 function sumModels(models) {
   return Object.values(models ?? {}).reduce((sum, value) => sum + value, 0);
 }
 
 function isBusy(status) {
   return status === "busy" || status === "active-inferred";
-}
-
-function weekStart(date) {
-  const day = new Date(date + "T00:00:00");
-  day.setDate(day.getDate() - ((day.getDay() + 6) % 7));
-  return formatDate(day);
 }
 
 function urgency(view, clock) {
@@ -100,17 +66,6 @@ function beatKey(session) {
   return (session.host ?? "") + session.id;
 }
 
-function placeTag(on, head, right, floor) {
-  if (on) return { x: head.x - 14, y: head.y - 14, anchor: "end" };
-  const atEdge = head.x > right - 130;
-  const drop = atEdge ? 22 : 18;
-  return {
-    x: head.x + (atEdge ? -12 : 12),
-    y: head.y + drop < floor ? head.y + drop : head.y - 12,
-    anchor: atEdge ? "end" : "start",
-  };
-}
-
 function paceLabel(view, drift) {
   if (!view.hasUsage) return "Waiting for a reading";
   if (view.full) return "Nothing left";
@@ -118,6 +73,47 @@ function paceLabel(view, drift) {
   if (Math.abs(drift) < 1) return "On even pace";
   const side = drift > 0 ? "over" : "under";
   return Math.abs(drift).toFixed(0) + " points " + side + " even pace";
+}
+
+function outcome(view, clock) {
+  if (!view.hasUsage) return { tone: "none", title: "No reading", note: "" };
+  if (view.full)
+    return {
+      tone: "full",
+      title: "Used up",
+      note:
+        view.resetMs > clock
+          ? "Back in " + gapLabel(view.resetMs - clock)
+          : "Reset time unknown",
+    };
+  if (view.projected == null)
+    return { tone: "none", title: "No forecast", note: view.pace };
+  if (!view.over)
+    return {
+      tone: "ok",
+      title: "Lasts",
+      note: Math.round(100 - view.projected) + "% spare at reset",
+    };
+  if (view.crossMs <= clock)
+    return {
+      tone: "over",
+      title: "Due out " + clockOf(view.crossMs),
+      note: "Last read " + view.age,
+    };
+  return {
+    tone: "over",
+    title:
+      "Out " + weekday(view.crossMs, "short") + " " + clockOf(view.crossMs),
+    note: gapLabel(view.resetMs - view.crossMs) + " before reset",
+  };
+}
+
+function placeTag(name, on, points, r) {
+  const head = points.at(-1);
+  const width = name.length * (on ? 10 : 7);
+  if (head.x + 14 + width < r)
+    return { x: head.x + 14, y: head.y - 12, anchor: "start" };
+  return { x: r, y: heightAt(points, r - width) - 16, anchor: "end" };
 }
 
 function quotaView(entry, readTick, clock, sessions) {
@@ -152,11 +148,9 @@ function quotaView(entry, readTick, clock, sessions) {
     crossMs,
     label: entry.label.replace("5hr", "5-hour").replace("Weekly", "weekly"),
     tone: provider + "-" + (duration < DAY ? "short" : "weekly"),
-    used: hasUsage ? Number(usedPercent.toFixed(1)) + "%" : "–",
-    fill: hasUsage ? clampPercent(usedPercent) + "%" : "0%",
     over: crossMs !== null && !full,
     age: capturedAt ? formatAgo(capturedAt, clock) : "at an unknown time",
-    left:
+    countdown:
       resetMs > clock
         ? "Resets in " + countdown(resetMs - clock)
         : hasUsage
@@ -164,6 +158,9 @@ function quotaView(entry, readTick, clock, sessions) {
           : "Window has reset",
     burning: sessions.some((s) => s.provider === provider && isBusy(s.status)),
   };
+  view.left = hasUsage ? 100 - clampPercent(usedPercent) : 0;
+  view.timeLeft = resetMs > clock ? 100 - elapsed : 0;
+  view.remaining = hasUsage ? Number(view.left.toFixed(1)) + "%" : "–";
   view.pace = paceLabel(view, usedPercent - elapsed);
   if (stale && hasUsage) view.pace += ", read " + view.age;
   return view;
@@ -175,16 +172,14 @@ export function NowPanel(store) {
     !store.hosts?.length ||
     (host ?? store.hosts.find((item) => item.local)?.id) === store.hostKey;
   let read = null;
+  let rates = {};
   return {
     clock: store.nowTick,
     readAt: null,
     picked: null,
-    metric: "cost",
-    hover: null,
-    allModels: false,
+    hoverX: null,
     beats: {},
-    paceSize: { w: 720, h: 380 },
-    usageSize: { w: 800 },
+    graphSize: { w: 760, h: 520 },
 
     get views() {
       return store.quotaWindows.map((entry) =>
@@ -264,16 +259,42 @@ export function NowPanel(store) {
           ? "Every quota lasts to its reset."
           : "Every quota with a reading lasts to its reset.",
         rest:
-          view.label + " gets closest, at " + view.projected.toFixed(0) + "%.",
+          view.label +
+          " gets closest, with " +
+          (100 - view.projected).toFixed(0) +
+          "% left.",
       };
     },
     get mark() {
       const view = this.worst(this.views);
-      if (!view?.hasUsage) return { x: 14, y: 14 };
+      if (!view?.hasUsage) return { left: 100, time: 100 };
+      const longest = Math.max(view.left, view.timeLeft) || 1;
       return {
-        x: 4 + view.elapsed / 5,
-        y: 24 - clampPercent(view.usedPercent) / 5,
+        left: (view.left / longest) * 100,
+        time: (view.timeLeft / longest) * 100,
       };
+    },
+    rate(provider) {
+      const hourly = store.stats?.hourlyUsage;
+      if (!hourly) return { tokensPerHour: 0, level: 0 };
+      const minute = Math.floor(this.clock / 60000);
+      if (rates.hourly !== hourly || rates.minute !== minute)
+        rates = { hourly, minute };
+      return (rates[provider] ??= burnRate(hourly, provider, this.clock));
+    },
+    get slabs() {
+      return this.views.map((view) => {
+        const { tokensPerHour, level } = this.rate(view.provider);
+        return {
+          ...view,
+          level,
+          outcome: outcome(view, this.clock),
+          rate: tokensPerHour
+            ? formatTokens(Math.round(tokensPerHour)) +
+              " tokens in the last hour"
+            : "Idle for the last hour",
+        };
+      });
     },
     get quotaErrors() {
       return [
@@ -283,123 +304,68 @@ export function NowPanel(store) {
         .filter(([, limits]) => limits?.error)
         .map(([key, { error }]) => providerLabel(key) + " quota: " + error);
     },
-    get runway() {
-      const view = this.focus;
-      if (!view || !(view.resetMs > this.clock)) return null;
-      const total = view.resetMs - this.clock;
-      const lasts = view.full
-        ? 0
-        : view.over
-          ? Math.max(0, view.crossMs - this.clock)
-          : total;
-      const known = view.full || view.projected != null;
-      return {
-        covered: known ? (lasts / total) * 100 : 0,
-        gap: known && lasts < total,
-        burning: view.burning,
-        tone: view.tone,
-        title: !known
-          ? "No forecast for " + view.label
-          : view.full
-            ? "No runway left on " + view.label
-            : view.over
-              ? view.label +
-                " covers " +
-                formatDuration(lasts) +
-                " of the next " +
-                formatDuration(total)
-              : view.label +
-                " covers all " +
-                formatDuration(total) +
-                " to reset",
-        captured: (view.stale ? "Stale, read " : "Read ") + view.age,
-        reset:
-          "Resets " +
-          weekday(view.resetMs, "short") +
-          " " +
-          clockOf(view.resetMs),
-      };
-    },
     pick(id) {
       this.picked = this.picked === id ? null : id;
     },
 
-    get pace() {
-      const { w, h } = this.paceSize;
-      const l = 44,
-        r = w - 14,
-        t = 46,
-        b = h - 30;
-      const y = (percent) => b - (clampPercent(percent) / 100) * (b - t);
+    get graph() {
       const focus = this.focus;
-      const lines = this.views
-        .filter((v) => v.curve.length)
+      if (!focus?.curve.length) return null;
+      const { w, h } = this.graphSize;
+      const l = 48,
+        r = w - 14,
+        t = 28,
+        b = h - 30;
+      const y = (left) => b - (clampPercent(left) / 100) * (b - t);
+      const placeIn = (view) => (ms) =>
+        l +
+        Math.min(1, Math.max(0, (ms - view.start) / view.duration)) * (r - l);
+      const x = placeIn(focus);
+      const lines = this.slabs
+        .filter((view) => view.curve.length)
         .map((view) => {
-          const x = (ms) =>
-            l +
-            Math.min(1, Math.max(0, (ms - view.start) / view.duration)) *
-              (r - l);
+          const at = placeIn(view);
           const points = view.curve.map((p) => ({
-            x: x(p.tMs),
-            y: y(p.percent),
+            x: at(p.tMs),
+            y: y(100 - p.percent),
           }));
           const head = points.at(-1);
           const end = view.crossMs
-            ? { x: x(view.crossMs), y: y(100) }
-            : { x: r, y: y(view.projected) };
-          const on = view.id === focus?.id;
+            ? { x: at(view.crossMs), y: b }
+            : { x: r, y: y(100 - view.projected) };
+          const on = view.id === focus.id;
+          const name = on ? view.label + " " + view.remaining : view.label;
           return {
             id: view.id,
             tone: view.tone,
-            label: view.label,
-            used: view.used,
             on,
+            level: view.level,
             burning: view.burning,
-            full: view.full,
-            path: runs(points),
-            area:
-              runs(points) +
-              "L" +
-              head.x +
-              " " +
-              b +
-              "L" +
-              points[0].x +
-              " " +
-              b +
-              "Z",
-            ahead: "M" + head.x + " " + head.y + "L" + end.x + " " + end.y,
+            points,
             head,
             end,
-            tag: placeTag(on, head, r, b),
-            endLabel:
-              view.crossMs || view.projected == null
-                ? null
-                : view.projected.toFixed(0) + "%",
+            fill: area(points, b),
+            edge: line(points),
+            ahead: view.full ? "" : line([head, end]),
+            name,
+            tag: placeTag(name, on, points, r),
           };
         })
-        .sort((a, b) => a.on - b.on);
+        .sort((a, c) => a.on - c.on);
       const ticks = [];
-      if (focus && Number.isFinite(focus.start)) {
-        const daily = focus.duration > 2 * DAY;
-        const at = new Date(focus.start);
-        if (daily) at.setHours(24, 0, 0, 0);
-        else at.setMinutes(60, 0, 0);
-        while (+at < focus.resetMs) {
+      const daily = focus.duration > 2 * DAY;
+      const at = new Date(focus.start);
+      if (daily) at.setHours(24, 0, 0, 0);
+      else at.setMinutes(60, 0, 0);
+      while (+at < focus.resetMs) {
+        if (x(+at) < r - 24)
           ticks.push({
-            x: l + ((+at - focus.start) / focus.duration) * (r - l),
+            x: x(+at),
             label: daily ? weekday(+at, "short") : clockOf(+at),
           });
-          if (daily) at.setDate(at.getDate() + 1);
-          else at.setHours(at.getHours() + 1);
-        }
+        if (daily) at.setDate(at.getDate() + 1);
+        else at.setHours(at.getHours() + 1);
       }
-      const dry = focus?.over
-        ? {
-            x: l + ((focus.crossMs - focus.start) / focus.duration) * (r - l),
-            text: gapLabel(focus.resetMs - focus.crossMs) + " without quota",
-          }
-        : null;
       return {
         w,
         h,
@@ -409,246 +375,63 @@ export function NowPanel(store) {
         b,
         lines,
         ticks,
-        dry,
-        angle: (-Math.atan2(b - t, r - l) * 180) / Math.PI,
+        isOver: focus.over,
+        dry: focus.over
+          ? {
+              x: x(focus.crossMs),
+              text: gapLabel(focus.resetMs - focus.crossMs) + " without quota",
+            }
+          : null,
+        even: {
+          x: l + (r - l) * 0.62,
+          y: t + (b - t) * 0.62 - 9,
+          angle: (Math.atan2(b - t, r - l) * 180) / Math.PI,
+        },
         levels: [0, 25, 50, 75, 100].map((p) => ({ y: y(p), label: p + "%" })),
-        note: { x: l + (r - l) * 0.84, y: b - (b - t) * 0.84 + 18 },
-        caption: focus
-          ? focus.label + ": " + focus.used + " used, " + focus.pace
-          : "No quota reading",
+        reading: this.readGraph(focus, { l, r, x, y }),
+        caption: focus.label + ": " + focus.remaining + " left, " + focus.pace,
       };
     },
-
-    get buckets() {
-      const hourly = store.window.isHourly;
-      const rows = hourly ? store.hourly : store.daily;
-      if (hourly)
-        return rows.map((row) => ({
-          rows: [row],
-          short: clockOf(row.timestampMs),
-          label:
-            weekday(row.timestampMs, "short") + " " + clockOf(row.timestampMs),
-          isCurrent: row.timestampMs + HOUR > this.clock,
-        }));
-      const today = formatDate(new Date(this.clock));
-      if (rows.length <= 120)
-        return rows.map((row) => ({
-          rows: [row],
-          short: row.date.slice(5),
-          label: row.date,
-          isCurrent: row.date === today,
-        }));
-      const weeks = new Map();
-      for (const row of rows) {
-        const start = weekStart(row.date);
-        weeks.set(start, [...(weeks.get(start) ?? []), row]);
-      }
-      return [...weeks].map(([start, days]) => ({
-        rows: days,
-        short: start.slice(0, 7),
-        label: "Week of " + start,
-        isCurrent: start === weekStart(today),
-      }));
-    },
-    models(rows) {
-      const map = new Map();
-      for (const row of rows)
-        for (const [model, usage] of Object.entries(row.usageByModel ?? {}))
-          map.set(
-            model,
-            (map.get(model) ?? 0) + METRICS[this.metric].of(usage),
-          );
-      return map;
-    },
-    rateOf(rows) {
-      const u = sumUsage(rows);
-      return u.inputTokens + u.cacheReadTokens ? hitRate(u) * 100 : null;
-    },
-    get metrics() {
-      const hourly = store.window.isHourly;
-      const sum = (s) => ({
-        cost: s.summary.cost,
-        tokens: s.summary.tokens,
-        rate: this.rateOf(hourly ? s.hourly : s.daily),
-        saved: savings(s.byModel).totalUSD,
-      });
-      const cur = sum(store);
-      const old = store.previous && sum(store.previous);
-      return Object.entries(METRICS).map(([key, { label, format }]) => {
-        let diff = null;
-        if (old && old[key] != null && cur[key] != null) {
-          if (key === "rate") diff = cur[key] - old[key];
-          else if (old[key]) diff = ((cur[key] - old[key]) / old[key]) * 100;
-        }
-        return {
-          key,
-          label,
-          value: cur[key] == null ? "–" : format(cur[key]),
-          change:
-            diff == null
-              ? old
-                ? "No baseline"
-                : "No earlier period"
-              : (diff > 0 ? "+" : diff < 0 ? "−" : "") +
-                Math.abs(diff).toFixed(1) +
-                (key === "rate" ? " points" : "%") +
-                " vs previous",
-        };
-      });
-    },
-    get usage() {
-      const w = this.usageSize.w,
-        h = 290,
-        l = 52,
-        r = w - 4,
-        t = 14,
-        b = h - 28;
-      const { format } = METRICS[this.metric];
-      const isRate = this.metric === "rate";
-      const buckets = this.buckets;
-      const step = (r - l) / Math.max(1, buckets.length);
-      const width = Math.min(46, Math.max(1, step - Math.min(5, step * 0.22)));
-      const order = store.byModel.map((row) => row.model);
-      const prior = store.previous;
-      const before = (
-        (store.window.isHourly ? prior?.hourly : prior?.daily) ?? []
-      ).slice(0, buckets.length);
-      const total = (map) => [...map.values()].reduce((a, n) => a + n, 0);
-      const cols = buckets.map((bucket, i) => {
-        const models = isRate ? new Map() : this.models(bucket.rows);
-        return {
-          i,
-          label: bucket.label,
-          short: bucket.short,
-          x: l + (i + 0.5) * step,
-          value: isRate ? this.rateOf(bucket.rows) : total(models),
-          parts: [...models].filter(([, v]) => v > 0),
-        };
-      });
-      const old = before.map((row) =>
-        isRate ? this.rateOf([row]) : total(this.models([row])),
-      );
-      const values = [...cols.map((c) => c.value), ...old].filter(
-        (v) => v != null,
-      );
-      const low = isRate
-        ? Math.max(0, Math.floor(Math.min(98, ...values) / 2) * 2)
-        : 0;
-      const high = isRate ? 100 : Math.max(...values, 0.01);
-      const y = (v) =>
-        v == null ? null : b - ((v - low) / (high - low)) * (b - t);
-      const bars = [];
-      for (const col of cols) {
-        let base = 0;
-        for (const [model, value] of [...col.parts].sort(
-          (a, c) => order.indexOf(a[0]) - order.indexOf(c[0]),
-        )) {
-          const top = y(base + value),
-            size = y(base) - top;
-          bars.push({
-            key: col.i + model,
-            i: col.i,
-            x: col.x - width / 2,
-            y: top,
-            width,
-            height: Math.max(0.5, size - (base && size > 3 ? 1.5 : 0)),
-            color: store.modelColor(model),
-          });
-          base += value;
-        }
-      }
-      const stride = Math.ceil(
-        cols.length / Math.max(3, Math.floor((r - l) / 84)),
-      );
-      const last = buckets.at(-1)?.isCurrent ? cols.at(-1) : null;
+    readGraph(view, { l, r, x, y }) {
+      if (this.hoverX === null) return null;
+      const share = Math.min(1, Math.max(0, (this.hoverX - l) / (r - l)));
+      const ms = view.start + share * view.duration;
+      const last = view.curve.at(-1);
+      const next = view.curve.findIndex((p) => p.tMs >= ms);
+      let used = Math.min(100, view.projected * share);
+      if (ms <= last.tMs && next > 0) {
+        const a = view.curve[next - 1],
+          c = view.curve[next];
+        used =
+          a.percent +
+          ((ms - a.tMs) / (c.tMs - a.tMs)) * (c.percent - a.percent);
+      } else if (ms <= last.tMs) used = 0;
       return {
-        w,
-        h,
-        l,
-        r,
-        t,
-        b,
-        step,
-        width,
-        cols,
-        bars,
-        isRate,
-        ticks: (isRate
-          ? [low, (low + high) / 2, 100]
-          : niceTicks(0, high, 4)
-        ).map((v) => ({
-          y: y(v),
-          label: isRate ? Number(v.toFixed(1)) + "%" : format(v),
-        })),
-        labels: cols.filter(
-          (c) =>
-            c.i % stride === 0 &&
-            (!last || cols.length - 1 - c.i >= stride * 0.6),
-        ),
-        line: isRate ? runs(cols.map((c) => ({ x: c.x, y: y(c.value) }))) : "",
-        dots: isRate
-          ? cols
-              .filter((c) => c.value != null)
-              .map((c) => ({ i: c.i, x: c.x, y: y(c.value) }))
-          : [],
-        prior: runs(old.map((v, i) => ({ x: l + (i + 0.5) * step, y: y(v) }))),
-        live: last ? { x: last.x, y: y(last.value) ?? b } : null,
-        hasData: buckets.some(({ rows }) =>
-          rows.some((row) => row.tokens > 0 || row.costUSD > 0),
-        ),
+        x: x(ms),
+        y: y(100 - used),
+        isRight: share > 0.7,
+        time: weekday(ms, "short") + " " + clockOf(ms),
+        left:
+          (100 - used).toFixed(0) +
+          "% left" +
+          (ms > last.tMs ? ", forecast" : ""),
       };
     },
-    inspect(plot, event) {
-      const box = event.currentTarget.getBoundingClientRect();
-      this.hover = Math.max(
-        0,
-        Math.min(
-          plot.cols.length - 1,
-          Math.floor((event.clientX - box.left - plot.l) / plot.step),
-        ),
-      );
+    inspectGraph(event) {
+      this.hoverX =
+        event.clientX - event.currentTarget.getBoundingClientRect().left;
     },
-    key(plot, event) {
-      const last = plot.cols.length - 1,
-        at = this.hover ?? last + 1;
-      const next = {
-        ArrowLeft: at - 1,
-        ArrowRight: at + 1,
-        Home: 0,
-        End: last,
-      }[event.key];
-      if (event.key === "Escape") this.hover = null;
-      if (next === undefined) return;
+    stepGraph(event) {
+      if (event.key === "Escape") this.hoverX = null;
+      const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+      const graph = this.graph;
+      if (!step || !graph) return;
       event.preventDefault();
-      this.hover = Math.max(0, Math.min(last, next));
-    },
-    reading(plot) {
-      const col = this.hover === null ? null : plot.cols[this.hover];
-      if (!col) return null;
-      const { format } = METRICS[this.metric];
-      const right = col.x > plot.w * 0.62;
-      return {
-        x: right ? col.x - plot.step / 2 - 12 : col.x + plot.step / 2 + 12,
-        right,
-        mark: col.x,
-        label: col.label,
-        value: col.value == null ? "No input" : format(col.value),
-        parts: [...col.parts]
-          .sort((a, b) => b[1] - a[1])
-          .slice(0, 5)
-          .map(([model, v]) => ({
-            model,
-            name: modelLabel(model),
-            value: format(v),
-            color: store.modelColor(model),
-          })),
-      };
-    },
-    hoverText(plot) {
-      const read = this.reading(plot);
-      return read
-        ? read.label + " · " + read.value
-        : "All of " + store.window.label;
+      const from = this.hoverX ?? graph.lines.at(-1).head.x;
+      this.hoverX = Math.min(
+        graph.r,
+        Math.max(graph.l, from + (step * (graph.r - graph.l)) / 48),
+      );
     },
 
     get live() {
@@ -729,38 +512,6 @@ export function NowPanel(store) {
       }
     },
 
-    get modelRows() {
-      const total = store.byModel.reduce(
-        (sum, row) => sum + (row.costUSD ?? 0),
-        0,
-      );
-      return store.byModel
-        .slice(0, this.allModels ? undefined : TOP_MODELS)
-        .map((row) => {
-          const rate = this.rateOf([row]);
-          return {
-            model: row.model,
-            label: modelLabel(row.model),
-            color: store.modelColor(row.model),
-            cost: formatUSD(row.costUSD),
-            tokens: formatTokens(tokenTotal(row)),
-            rate: rate == null ? "–" : rate.toFixed(1) + "%",
-            share: total ? (row.costUSD / total) * 100 : 0,
-          };
-        });
-    },
-    get hiddenModels() {
-      return Math.max(0, store.byModel.length - TOP_MODELS);
-    },
-    get mix() {
-      const rows = store.window.isHourly ? store.hourly : store.daily;
-      return composition(sumUsage(rows)).map((part, i) => ({
-        ...part,
-        color: store.seriesColor(PART_SLOTS[i]),
-        amount: formatTokens(part.tokens),
-        percent: (part.share * 100).toFixed(1) + "%",
-      }));
-    },
     get month() {
       const {
         monthToDateUSD,
@@ -792,10 +543,40 @@ export function NowPanel(store) {
     },
     get today() {
       const { costUSD, tokens, sessions } = store.todayUsage;
+      const pace = todayPace(store.stats?.hourlyUsage ?? [], this.clock);
+      const gap = costUSD - (pace.usualByNow ?? 0);
+      const at = clockOf(this.clock);
+      const height = (value) =>
+        pace.max ? (value / pace.max) * 100 + "%" : "0%";
       return {
         cost: formatUSD(costUSD),
         tokens: formatTokens(tokens),
         sessions,
+        usual:
+          pace.usualByNow == null
+            ? "No earlier days to compare with."
+            : Math.abs(gap) < 0.5
+              ? "The same as usual by " + at + "."
+              : formatUSD(Math.abs(gap)) +
+                (gap > 0 ? " more" : " less") +
+                " than usual by " +
+                at +
+                ".",
+        usualDay:
+          pace.usualDay == null
+            ? ""
+            : "A usual day ends at " + formatUSD(pace.usualDay) + ".",
+        hours: pace.hours.map((item) => ({
+          ...item,
+          solid: height(item.cost),
+          shade: height(item.usual),
+          tip:
+            pad(item.hour) +
+            ":00\n" +
+            (item.isAhead ? "" : formatUSD(item.cost) + " today\n") +
+            formatUSD(item.usual) +
+            " usually",
+        })),
       };
     },
     get todayHosts() {

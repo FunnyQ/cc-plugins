@@ -12,10 +12,6 @@ import {
 import { formatDate } from "./format.js";
 
 export function SystemPanel(store) {
-  function summary() {
-    return headline(store.stats?.hosts ?? [], store.stats?.dataHealth, store.nowTick);
-  }
-
   return {
     filter: "all",
     highlight: null,
@@ -42,17 +38,24 @@ export function SystemPanel(store) {
         : rows.filter(row => row.group === this.filter);
       return { filters, visible };
     },
+    get emptyNote() {
+      if (!this.sources.length) return "No source information reported.";
+      return this.filter === "review"
+        ? "No source needs review."
+        : "No source in this group.";
+    },
     modified(value) {
       if (!value) return "—";
       const date = new Date(value);
       if (!Number.isFinite(date.getTime())) return value;
       return formatDate(date) + " " + date.toTimeString().slice(0, 5);
     },
-    get figure() {
-      return summary().figure;
-    },
     get caption() {
-      return summary().caption;
+      return headline(
+        store.stats?.hosts ?? [],
+        store.stats?.dataHealth,
+        store.nowTick,
+      );
     },
     get hosts() {
       const now = store.nowTick;

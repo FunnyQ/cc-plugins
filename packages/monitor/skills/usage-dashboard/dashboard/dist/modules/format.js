@@ -97,19 +97,3 @@ export function modelLabel(key, provider = providerOf(key)) {
 export function isTempPath(path) {
   return /^(\/private)?\/(tmp|var\/folders)(\/|$)/.test(path);
 }
-
-export function formatFigure(n, kind) {
-  if (!Number.isFinite(n)) return "?";
-  const prefix = kind === "usd" ? "$" : "";
-  const suffix = kind === "percent" ? "%" : "";
-  for (const unit of ["", "K", "M", "B", "T"]) {
-    if (Math.abs(Math.round(n)) < 1000) {
-      const decimal = prefix + Number(n.toFixed(1)) + unit + suffix;
-      if (unit && decimal.length <= 4) return decimal;
-      const rounded = prefix + Math.round(n) + unit + suffix;
-      if (rounded.length <= 4) return rounded;
-    }
-    n /= 1000;
-  }
-  return n < 0 ? "<-9T" : ">99T";
-}

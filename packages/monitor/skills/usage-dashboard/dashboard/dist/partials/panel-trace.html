@@ -1,0 +1,407 @@
+<section class="panel-trace" v-if="store.panel === 'trace' && ready">
+  <header class="c-page-answer">
+    <h1>{{ trace.caption }}</h1>
+    <p v-if="sessions.available">
+      Select a project, model or machine to narrow the rest. {{
+      trace.coverageNote }}
+    </p>
+  </header>
+  <div class="c-trace-filters">
+    <input
+      type="search"
+      placeholder="Find a project, model, machine or session ID"
+      aria-label="Find a project, model, machine or session ID"
+      :value="trace.query"
+      @input="trace.query = $event.target.value"
+      @keydown.esc="trace.query = ''"
+    />
+    <ul v-if="trace.chips.length">
+      <li v-for="chip in trace.chips" :key="chip.key">
+        <button
+          @click="trace.drop(chip.key)"
+          :aria-label="'Remove filter ' + chip.label"
+        >
+          {{ chip.label }}<svg viewBox="0 0 12 12" aria-hidden="true">
+            <path d="m3 3 6 6m0-6-6 6" />
+          </svg>
+        </button>
+      </li>
+    </ul>
+    <button
+      class="btn"
+      v-if="trace.chips.length || trace.query"
+      @click="trace.clear()"
+    >
+      Clear all
+    </button>
+    <p class="note" v-if="sessions.scopeLabel">
+      Shown {{ sessions.scopeLabel }}: update monitor there to share sessions.
+    </p>
+  </div>
+  <p class="blank" v-if="!sessions.available">
+    This host shares no session detail. Update monitor on it, or pick another
+    host.
+  </p>
+  <div class="c-trace-facets" v-else>
+    <section
+      v-for="group in trace.facets"
+      :key="group.dimension"
+      :aria-label="group.title"
+    >
+      <h2>{{ group.title }} <span>{{ group.count }}</span></h2>
+      <p class="blank" v-if="!group.rows.length">
+        Nothing here with these filters.
+      </p>
+      <ol>
+        <li v-for="row in group.rows" :key="row.key">
+          <button
+            :aria-pressed="row.isPicked"
+            :data-muted="row.isMuted"
+            :data-tip="row.tip"
+            @click="trace.toggle(group.dimension, row.key)"
+          >
+            <span class="name">{{ row.label }}</span><b>{{ row.cost }}</b>
+            <span
+              class="gauge"
+              :style="{ '--solid-width': row.solid, '--shade-width': row.shade, '--fill': row.color }"
+              ><i class="shade"></i><i class="solid"></i
+            ></span>
+          </button>
+        </li>
+      </ol>
+      <button
+        class="btn"
+        v-if="group.hasMore"
+        :aria-expanded="group.isOpen"
+        @click="trace.open[group.dimension] = !group.isOpen"
+      >
+        {{ group.isOpen ? 'Show fewer' : 'Show all ' + group.count }}
+      </button>
+    </section>
+  </div>
+  <p class="key" v-if="sessions.available">
+    <i class="swatch-solid"></i>Matches your filters<i class="swatch-shade"></i
+    >Whole period
+  </p>
+
+  <div class="c-session-trace" v-if="sessions.available">
+    <div class="split" v-for="chart in [sessions.chart]">
+      <section aria-label="Session cost over time">
+        <h2>Session cost</h2>
+        <p class="blank" v-if="!chart.points.length">
+          {{ sessions.emptyNote }}
+        </p>
+        <svg
+          v-size="(width) => sessions.width = width"
+          v-show="chart.points.length"
+          height="332"
+          role="img"
+          aria-label="Session cost over time in USD on a logarithmic scale. Larger circles made more tool calls."
+          @pointerleave="sessions.preview = null"
+        >
+          <g v-for="tick in chart.yTicks">
+            <line
+              class="rule"
+              :x1="chart.left"
+              :x2="chart.right"
+              :y1="tick.y"
+              :y2="tick.y"
+            />
+            <text x="55" :y="tick.y + 4" text-anchor="end">
+              {{ tick.label }}
+            </text>
+          </g>
+          <text
+            v-if="chart.hasZero"
+            x="55"
+            :y="chart.floorY + 7"
+            text-anchor="end"
+          >
+            $0
+          </text>
+          <text
+            v-for="tick in chart.xTicks"
+            :x="tick.x"
+            y="324"
+            text-anchor="middle"
+          >
+            {{ tick.label }}
+          </text>
+          <circle
+            class="point"
+            v-for="point in chart.points"
+            :key="point.id"
+            :cx="point.cx"
+            :cy="point.cy"
+            :r="point.r"
+            :style="{ fill: point.fill }"
+            @pointerenter="sessions.preview = point.id"
+            @click="sessions.toggle(point.id)"
+          />
+          <g
+            class="marker"
+            v-for="dot in sessions.marker(chart)"
+            pointer-events="none"
+          >
+            <path :d="'M64 ' + dot.cy + 'H' + dot.cx + 'V' + chart.floorY" />
+            <circle :cx="dot.cx" :cy="dot.cy" :r="dot.r + 4" />
+          </g>
+        </svg>
+        <p class="key">
+          <span v-for="item in sessions.legend" :key="item.key"
+            ><i v-if="item.fill" :style="{ background: item.fill }"></i>{{
+            item.label }}</span
+          >
+        </p>
+        <p class="note">
+          Logarithmic scale. Larger circles made more tool calls. Select one to
+          pin it.
+        </p>
+      </section>
+      <aside
+        class="c-session-card"
+        aria-live="polite"
+        aria-atomic="true"
+        v-for="item in sessions.selection(chart)"
+        :key="item.id"
+      >
+        <header>
+          <h2>{{ item.title }}</h2>
+          <button
+            v-if="item.id === sessions.pinned"
+            @click="sessions.toggle(item.id)"
+          >
+            Unpin
+          </button>
+        </header>
+        <strong>{{ item.cost }}</strong>
+        <b>{{ item.projectName }}</b>
+        <p>{{ item.modelName }}</p>
+        <p v-if="sessions.showHosts">{{ item.hostLabel }}</p>
+        <p>{{ item.when }}</p>
+        <dl>
+          <div>
+            <dt>Tokens</dt>
+            <dd>{{ item.tokenLabel }}</dd>
+          </div>
+          <div>
+            <dt>Interactions</dt>
+            <dd>{{ item.interactions }}</dd>
+          </div>
+          <div>
+            <dt>Tool calls</dt>
+            <dd>{{ item.toolCalls }}</dd>
+          </div>
+        </dl>
+        <button v-if="item.open" class="btn" @click="sessions.open(item)">
+          Open in cockpit
+        </button>
+      </aside>
+    </div>
+    <section class="c-session-table" aria-label="Sessions">
+      <header>
+        <h2>
+          Sessions <span>{{ trace.ledger.length.toLocaleString() }}</span>
+        </h2>
+        <div class="seg" v-slide role="group" aria-label="Sort sessions">
+          <button
+            v-for="item in [['date','Latest'],['cost','Cost'],['tokens','Tokens'],['tools','Tools']]"
+            :key="item[0]"
+            :aria-pressed="sessions.sortKey === item[0]"
+            @click="sessions.setSort(item[0])"
+          >
+            {{ item[1] }}
+          </button>
+        </div>
+      </header>
+      <div class="scroll" v-if="sessions.rows.length">
+        <table>
+          <thead>
+            <tr>
+              <th>Project</th>
+              <th>Model</th>
+              <th v-if="sessions.showHosts">Machine</th>
+              <th>Last active</th>
+              <th class="n">Interactions</th>
+              <th class="n">Tools</th>
+              <th class="n">Tokens</th>
+              <th class="n">Cost</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="row in sessions.rows"
+              :key="row.id"
+              :data-on="(sessions.preview ?? sessions.pinned) === row.id"
+              @pointerenter="sessions.preview = row.id"
+              @pointerleave="sessions.preview = null"
+              @click="sessions.toggle(row.id)"
+            >
+              <td>
+                <button
+                  @click.stop="sessions.toggle(row.id)"
+                  :aria-pressed="row.id === sessions.pinned"
+                >
+                  {{ row.projectName }}
+                </button>
+              </td>
+              <td>{{ row.modelName }}</td>
+              <td v-if="sessions.showHosts">{{ row.hostLabel }}</td>
+              <td>{{ row.when }}</td>
+              <td class="n">{{ row.interactions }}</td>
+              <td class="n">{{ row.toolCalls }}</td>
+              <td class="n">{{ row.tokenLabel }}</td>
+              <td class="n">{{ row.cost }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <button class="btn" v-if="sessions.hasMore" @click="sessions.showMore()">
+        Show {{ sessions.nextCount }} more
+      </button>
+      <p class="note">
+        A cost with ~ is estimated from the thread's token count. n/a means the
+        usage is missing.
+      </p>
+    </section>
+  </div>
+
+  <section
+    class="c-project-history"
+    aria-label="All projects, all time"
+    v-for="view in [allocation.view]"
+  >
+    <header>
+      <div>
+        <h2>Every project, all time</h2>
+        <p>
+          Counts usage whose sessions are gone, and ignores the range above.
+        </p>
+      </div>
+      <input
+        type="search"
+        placeholder="Find a project"
+        aria-label="Find a project or path"
+        v-model="allocation.query"
+        @keydown.esc="allocation.query = ''"
+      />
+      <div class="seg" v-slide role="group" aria-label="Bar length">
+        <button
+          @click="allocation.relative = false"
+          :aria-pressed="!allocation.relative"
+        >
+          Amount</button
+        ><button
+          @click="allocation.relative = true"
+          :aria-pressed="allocation.relative"
+        >
+          Mix
+        </button>
+      </div>
+    </header>
+    <div
+      class="models"
+      role="group"
+      aria-label="Show one model"
+      v-if="view.models.length"
+    >
+      <button :aria-pressed="!view.model" @click="allocation.only(null)">
+        All models
+      </button>
+      <button
+        v-for="item in view.models"
+        :key="item.key"
+        :aria-pressed="!!view.model && view.model.key === item.key"
+        @click="allocation.only(item.key)"
+        @pointerenter="allocation.lit = item.key"
+        @pointerleave="allocation.lit = null"
+      >
+        <i :style="{ background: allocation.color(item.key) }"></i>{{
+        allocation.shortLabel(item.label) }}<span
+          >{{ allocation.formatUSD(item.costUSD) }}</span
+        >
+      </button>
+      <select
+        v-if="view.rest.length"
+        aria-label="More models"
+        @change="allocation.only($event.target.value || null)"
+      >
+        <option
+          value=""
+          :selected="!view.rest.some(item => view.model && view.model.key === item.key)"
+        >
+          {{ view.rest.length }} more
+        </option>
+        <option
+          v-for="item in view.rest"
+          :key="item.key"
+          :value="item.key"
+          :selected="!!view.model && view.model.key === item.key"
+        >
+          {{ item.label }}, {{ allocation.formatUSD(item.costUSD) }}
+        </option>
+      </select>
+    </div>
+    <p class="blank" v-if="!view.rows.length">{{ allocation.emptyNote }}</p>
+    <ol>
+      <li v-for="row in view.rows" :key="row.path" :data-open="!!row.detail">
+        <button
+          class="row"
+          :aria-expanded="!!row.detail"
+          @click="allocation.pick(row.path)"
+        >
+          <span class="name" :title="row.path">{{ row.name }}</span>
+          <span class="parts"
+            ><i
+              v-for="part in row.parts"
+              :key="part.key"
+              :data-tip="allocation.partTip(row, part)"
+              :data-dim="!view.model && !!allocation.lit && allocation.lit !== part.key"
+              :style="{ width: part.width + '%', background: allocation.color(part.key) }"
+            ></i
+          ></span>
+          <b>{{ allocation.formatUSD(row.costUSD) }}</b
+          ><span class="share">{{ allocation.share(row.share) }}</span>
+        </button>
+        <div class="detail" v-for="detail in [row.detail].filter(Boolean)">
+          <dl>
+            <div>
+              <dt>Tokens</dt>
+              <dd>{{ allocation.formatTokens(detail.tokens) }}</dd>
+            </div>
+            <div>
+              <dt>Messages</dt>
+              <dd>{{ detail.messageCount.toLocaleString() }}</dd>
+            </div>
+            <div>
+              <dt>First seen</dt>
+              <dd>{{ allocation.formatDate(detail.firstSeen) }}</dd>
+            </div>
+            <div>
+              <dt>Last seen</dt>
+              <dd>{{ allocation.formatDate(detail.lastSeen) }}</dd>
+            </div>
+          </dl>
+          <div>
+            <p>{{ detail.path }}</p>
+            <ul>
+              <li v-for="item in detail.models" :key="item.model">
+                <i :style="{ background: allocation.color(item.model) }"></i
+                ><span>{{ item.label }}</span
+                ><b>{{ allocation.formatUSD(item.costUSD) }}</b
+                ><span class="share">{{ allocation.share(item.share) }}</span>
+              </li>
+            </ul>
+            <p v-for="rest in [detail.folded].filter(Boolean)">
+              {{ allocation.restNote(rest, 'model') }}
+            </p>
+          </div>
+        </div>
+      </li>
+    </ol>
+    <footer v-for="rest in [view.hidden].filter(Boolean)">
+      <button class="btn" @click="allocation.more()">Show 20 more</button
+      ><span>{{ allocation.restNote(rest, 'project') }}</span>
+    </footer>
+  </section>
+</section>

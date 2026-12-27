@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 const modules: string = "./dist/modules/";
-const { forecast, burnCurve, windowView } = await import(
+const { burnRate, forecast, burnCurve, windowView } = await import(
   modules + "derive-pulse.js"
 );
 
@@ -90,5 +90,32 @@ test("stale curves and rates stop at capture, or disappear without a capture", (
   });
   expect(windowView({ ...stale, capturedAt: null }, now)).toMatchObject({
     state: "percent-only", curve: [], forecast: { crossesAtMs: null },
+  });
+});
+
+test("the burn rate covers the last hour of one provider against its typical hour", () => {
+  const half = now + hour / 2;
+  const at = (hoursAgo: number, tokens: number, model = "claude:a") => ({
+    timestampMs: now - hoursAgo * hour,
+    tokensByModel: { [model]: tokens },
+  });
+  const usage = [
+    at(5, 100),
+    at(4, 100),
+    at(1, 60),
+    at(0, 170),
+    at(0, 9, "codex:b"),
+  ];
+  expect(burnRate(usage, "claude", half)).toEqual({
+    tokensPerHour: 200,
+    level: 2,
+  });
+  expect(burnRate(usage, "codex", half)).toEqual({
+    tokensPerHour: 9,
+    level: 1,
+  });
+  expect(burnRate([at(24 * 8, 50)], "claude", half)).toEqual({
+    tokensPerHour: 0,
+    level: 0,
   });
 });

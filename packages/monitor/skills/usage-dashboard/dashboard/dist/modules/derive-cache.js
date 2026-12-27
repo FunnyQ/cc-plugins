@@ -35,18 +35,6 @@ export function hitRate(usage) {
   return finite(finite(usage.cacheReadTokens) / denominator(usage));
 }
 
-export function hitRateSeries(rows, timeOf) {
-  return rows.map((row) => {
-    const usage = sumUsage([row]);
-    return {
-      tMs: finite(timeOf(row)),
-      rate: denominator(usage) ? hitRate(usage) : null,
-      inputTokens: usage.inputTokens,
-      cacheReadTokens: usage.cacheReadTokens,
-    };
-  });
-}
-
 export function savings(byModel) {
   const rows = [];
   let totalUSD = 0;
@@ -67,10 +55,4 @@ export function composition(usage) {
   }));
   const total = parts.reduce((sum, part) => sum + part.tokens, 0);
   return parts.map((part) => ({ ...part, share: finite(part.tokens / total) }));
-}
-
-export function headline(usage, amount, formatFigure) {
-  if (!denominator(usage)) return { figure: "", caption: "" };
-  const figure = formatFigure(hitRate(usage) * 100, "percent");
-  return { figure, caption: `${figure} of input came from cache, saving ${amount}.` };
 }

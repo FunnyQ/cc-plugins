@@ -128,7 +128,16 @@ test("empty store, preferences, theme and hash ownership", async () => {
   s.syncPanel = () => { calls++; sync.call(s); };
   const done = s.start();
   expect(calls).toBe(1);
-  expect(s.panel).toBe("cache");
+  expect(s.panel).toBe("spend");
+  for (const [hash, panel] of [
+    ["#allocation", "trace"],
+    ["#sessions", "trace"],
+    ["#cache", "spend"],
+  ]) {
+    clock.hash = hash!;
+    s.syncPanel();
+    expect(s.panel).toBe(panel);
+  }
   for (const hash of ["", "#bad", "#spend"]) {
     clock.hash = hash;
     s.syncPanel();
@@ -144,6 +153,24 @@ test("empty store, preferences, theme and hash ownership", async () => {
   h.requests[0].reply({});
   await done;
   s.stop();
+});
+
+test("the live material choice survives a reload", () => {
+  const { s, storage } = harness();
+  expect(s.effects).toBe(true);
+  s.toggleEffects();
+  expect(s.effects).toBe(false);
+  expect(storage.get("token-atlas:effects:v1")).toBe("off");
+});
+
+test("the period phrase reads as a sentence", async () => {
+  const h = harness();
+  await h.load({});
+  expect(h.s.periodPhrase).toBe("in the last 24 hours");
+  h.s.setRange("30d");
+  expect(h.s.periodPhrase).toBe("in the last 30 days");
+  h.s.setRange("all");
+  expect(h.s.periodPhrase).toBe("in all");
 });
 
 test("a pseudo-host pick is URL-encoded and round-trips through preferences", async () => {
@@ -503,7 +530,7 @@ test("current quota and calendar ignore offset, heatmap follows it", async () =>
   expect(s.heatmapMatrix).toEqual(weekHourMatrix);
 });
 
-test("slots are stable and provider projects ignore range", async () => {
+test("provider projects ignore range", async () => {
   const h = harness();
   const { s } = h;
   const byModel = Array.from({ length: 7 }, (_, i) => ({ model: "codex:" + i, costUSD: i }));
@@ -512,9 +539,7 @@ test("slots are stable and provider projects ignore range", async () => {
     byModel, hosts: byModel.map(m => ({ id: m.model })),
     projects: [{ costUSD: 22 }, { models, providers: { claude: { costUSD: 3, messages: 2, tokens: 9 } } }],
   });
-  expect(s.seriesColor(s.hostSlot("codex:0"))).toBe("var(--s1)");
-  expect(s.hostSlot("codex:6")).toBe(0);
-  expect(s.seriesColor(s.hostSlot("codex:6"))).toBe("var(--s-other)");
+  expect(s.modelColor("codex:absent")).toBe("var(--s-other)");
   expect(s.projects[0].costUSD).toBe(22);
   s.setRange("7d");
   s.setProvider("claude");
