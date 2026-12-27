@@ -5,18 +5,16 @@ The Rust command `cockpit atlas serve` listens on `127.0.0.1:5938`.
 It serves `packages/monitor/skills/usage-dashboard/dashboard/dist/`, `GET /api/stats`, `GET /api/live` and `POST /api/pricing/refresh`.
 
 The page opens on whether each quota lasts to its reset.
-The URL hash selects one of seven tabs.
+The URL hash selects one of five tabs.
 An absent or unknown hash opens `now`.
 
-| Tab          | What to check                                                                 |
-| ------------ | ----------------------------------------------------------------------------- |
-| `now`        | Quota pace and forecast, period usage, live sessions, today and the month     |
-| `spend`      | Period cost and tokens, change, budget, model or host trends and unusual days |
-| `cache`      | Hit rate, savings and token composition                                       |
-| `allocation` | All-history spend by project, split by model, and model costs                 |
-| `sessions`   | Local session costs on a log scale and the ledger                             |
-| `rhythm`     | Weekday × hour heatmap and calendar                                           |
-| `system`     | Hosts, data health and pricing                                                |
+| Tab      | What to check                                                              |
+| -------- | -------------------------------------------------------------------------- |
+| `now`    | Whether each quota lasts to its reset, today's spend and live sessions     |
+| `spend`  | Spend, tokens, cache hit rate and savings against the previous period      |
+| `trace`  | The project, model, machine or session that used it, and all-time projects |
+| `rhythm` | Weekday × hour heatmap and calendar                                        |
+| `system` | Hosts, data health and pricing                                             |
 
 Choose a host or all hosts.
 Filter by Claude Code, Codex or OpenCode.
@@ -69,23 +67,24 @@ usage-dashboard/
 │       │   ├── store.js
 │       │   ├── format.js
 │       │   ├── shell.js
-│       │   ├── directives.js        # v-roll, v-slide, v-size
+│       │   ├── directives.js        # v-roll, v-slide, v-size, v-stage
+│       │   ├── stage.js             # WebGL pace graph
 │       │   ├── tab-icon.js
 │       │   ├── chart-scale.js
 │       │   ├── chart-path.js
 │       │   ├── chart-axis.js
-│       │   ├── panel-<name>.js      # seven panel modules
-│       │   └── derive-<name>.js     # seven data modules
+│       │   ├── panel-<name>.js      # one per tab, plus allocation and sessions for trace
+│       │   └── derive-<name>.js     # data to view models
 │       ├── partials/
 │       │   ├── shell.html
-│       │   └── panel-<name>.html    # seven panels
-│       ├── styles/                  # 9 sheets
+│       │   └── panel-<name>.html    # five panels
+│       ├── styles/                  # 7 sheets
 │       │   ├── tokens.css
 │       │   ├── shell.css
-│       │   └── panel-<name>.css     # seven panel sheets
+│       │   └── panel-<name>.css     # five panel sheets
 │       ├── fonts/
 │       │   ├── OFL.txt
-│       │   └── schibsted-<weight>.woff2  # 400, 500, 700
+│       │   └── archivo.woff2        # variable weight and width
 │       └── vendor/
 │           └── petite-vue.es.js
 └── references/
@@ -93,8 +92,8 @@ usage-dashboard/
     └── pricing-defaults.json
 ```
 
-Each panel `<name>` matches a tab in the table above. `derive-pulse.js` holds the quota forecast that `now` uses.
+Each partial and sheet `<name>` matches a tab in the table above. `derive-pulse.js` holds the quota forecast that `now` uses.
 Keep modules, partials and styles in flat directories.
-`index.html` links the 9 sheets directly in cascade order from tokens to shell to panels in tab order.
+`index.html` links the 7 sheets directly in cascade order from tokens to shell to panels in tab order.
 Add each new sheet as a `<link>`.
 Avoid `@import` because the browser discovers a chained import only after downloading its parent.

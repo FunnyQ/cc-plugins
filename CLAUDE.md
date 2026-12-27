@@ -56,7 +56,7 @@ cc-plugins/
 │   │   ├── commands/                     # thoughtful.md, scribe.md
 │   │   └── skills/
 │   │       ├── usage-dashboard/
-│   │       │   ├── PRODUCT.md            # design direction — Pace
+│   │       │   ├── PRODUCT.md            # design direction — Solid and Shadow
 │   │       │   ├── contract/         # Bun black-box suite for `cockpit atlas`
 │   │       │   │   └── golden/           # recorded by the Rust engine; first recorded from the deleted TS
 │   │       │   ├── dashboard/dist/       # committed SPA, no build step
@@ -242,8 +242,9 @@ Clicking a row calls `openInCockpit(session)`. The port comes from `/api/live`'s
 - **Theme** — light and dark through `[data-theme]` on `<html>`. Theme colours live in `styles/tokens.css` under `:root` and `:root[data-theme="dark"]`. The toggle reveals the new theme through a View Transition, and is instant under reduced motion.
 - **Panels** — one store module owns shared state. Each panel has its own module. Pure `derive-*` and `chart-*` functions turn data into chart geometry. A panel task never edits the store.
 - **Model colours** — `store.modelColor()` in `model-color.js` is the one source: orange for Claude models, blue for OpenAI, green for the rest, picked by model name and not by provider. Shades rank by the payload's last 30 days of cost, so range and provider changes never repaint. Spend stacks every active model.
-- **Series cap** — hosts use six slots plus other. The Allocation bars and the Sessions scatter colour every model with `store.modelColor()`. Assign slots in fixed order without cycling. A host pick can reassign slots with the new payload.
-- **`index.html` links all 9 sheets directly.** A chained `@import` is discovered only after its parent downloads, so an aggregator loaded them serially. Add a new sheet as a `<link>`, in cascade order.
+- **Trace** — the old Allocation and Sessions tabs are one crossfilter tab. `derive-trace.js` splits a session over its models, so a model filter counts only that model's part, and the ledger covers only sessions still on disk (about half of all-time spend), which is why the all-time project list below it reads `projects` instead.
+- **Pace graph effect** — `stage.js` draws the quota plates of the Now graph and the quota bars in WebGL, one canvas each. SVG fills and CSS bars show whenever `data-gl` is not `on`. The spark speed and the front plate's shadow come from `burnRate()`, and the edge at now burns only while a session is busy.
+- **`index.html` links all 7 sheets directly.** A chained `@import` is discovered only after its parent downloads, so an aggregator loaded them serially. Add a new sheet as a `<link>`, in cascade order.
 - **Compression is opt-in per caller.** `server.rs` gzips the `/api/stats` JSON only; every other endpoint answers plain. The static-file path gzips its compressible types.
 - **ETags are mtime + size, never a content hash** — hashing re-reads the file the 304 exists to skip. The static-file ETag puts the encoding in the key, since the gzip and plain bodies differ. `/api/stats` reuses its cache fingerprint prefixed by a **per-process `boot_id`**: pricing partly comes from a live OpenRouter fetch, which moves no file, so without it a browser would 304 past a restart that repriced. Both need `Cache-Control: no-cache` — `no-store` leaves the client nothing to revalidate with.
 
