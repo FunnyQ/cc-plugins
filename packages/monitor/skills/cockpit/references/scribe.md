@@ -139,7 +139,7 @@ cockpit scribe --prep [--provider <p>]
 - `--title` — optional. The short headline maps to `decision` in the record.
 - `--file` — optional, repeatable. Source files touched by this entry.
 - `--diagram` — optional **Mermaid** source. The dashboard renders it inline as a
-  Night Flight-themed SVG. Read [references/diagram.md](diagram.md) first.
+  themed SVG. Read [references/diagram.md](diagram.md) first.
 - `--prep` — prints the configured language, recent scribe entries, and git
   change context in one call.
 - `--session` / `--provider` — optional for direct/manual use. A thoughtful
