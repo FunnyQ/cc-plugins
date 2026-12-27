@@ -24,6 +24,9 @@
       <symbol id="i-blocked" viewBox="0 0 20 20">
         <path d="M7.5 5.5v9 M12.5 5.5v9" />
       </symbol>
+      <symbol id="i-failed" viewBox="0 0 20 20">
+        <path d="M6 6l8 8 M14 6l-8 8" />
+      </symbol>
       <symbol id="i-invalid" viewBox="0 0 20 20">
         <path d="M10 5.5v5.5 M10 14.3v.2" />
       </symbol>
@@ -427,7 +430,7 @@
                 <p class="state" :class="'-' + task.state">
                   <span class="c-state-badge" v-html="icon(task.state)"></span
                   >{{ stateName(task.state) }}<span v-if="task.invalidReason"
-                    >: {{ task.invalidReason }}</span
+                    >{{ task.invalidReason }}</span
                   >
                 </p>
               </header>

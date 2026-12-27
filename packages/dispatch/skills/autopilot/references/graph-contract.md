@@ -227,6 +227,8 @@ Resolve each node to `done`, `in-progress`, `ready`, `blocked`, or `invalid` in 
 
 Step 5 is the guard on an unknown latest declaration, not permission to keep the fallback `ready` from step 4. A later note cannot override a latest state declaration, so a declared failure cannot disappear behind apparent activity. Match starts and ends by `(task, role, attempt)` and count them, so one parallel agent finishing does not close another agent's start. Score verdicts do not declare completion; append a `state` entry to make dependent work ready.
 
+Each task in the payload also carries `invalidRule`. The dashboard labels an `invalid` node whose rule is `failed` as "Failed", and any other `invalid` node as "Unreadable".
+
 A run is never presented as complete while any node reads `invalid`; invalid nodes are counted separately so this guarantee cannot be hidden by other completed nodes.
 
 ## 6. Token attribution

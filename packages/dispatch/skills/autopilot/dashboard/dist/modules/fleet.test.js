@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import {
   clock,
   elapsedByTask,
+  failedRowKeys,
   foldLog,
   headline,
   isInFlight,
@@ -10,6 +11,7 @@ import {
   rememberRationales,
   roleOf,
   runElapsed,
+  shownState,
   splitMessage,
 } from "./fleet.js";
 
@@ -197,6 +199,40 @@ describe("outcomeOf", () => {
     ],
   ])("%p reads %s", (row, expected) => {
     expect(outcomeOf(row)).toBe(expected);
+  });
+});
+
+describe("declared failures", () => {
+  test("a declared failure reads as failed, a malformed task stays invalid", () => {
+    expect(shownState({ state: "invalid", invalidRule: "failed" })).toBe(
+      "failed",
+    );
+    expect(shownState({ state: "invalid", invalidRule: "status" })).toBe(
+      "invalid",
+    );
+    expect(shownState({ state: "done", invalidRule: null })).toBe("done");
+  });
+
+  test("marks only the latest finished agent of a failed task", () => {
+    const row = (key, ref, startedAt, status = "finished") => ({
+      key,
+      ref,
+      startedAt,
+      status,
+    });
+    const tasks = [
+      { ref: "a/01", state: "failed" },
+      { ref: "b/01", state: "done" },
+      { ref: "c/01", state: "failed" },
+    ];
+    const rows = [
+      row("a3", "a/01", "2026-01-01T00:03:00Z", "in-flight"),
+      row("a2", "a/01", "2026-01-01T00:02:00Z"),
+      row("a1", "a/01", "2026-01-01T00:01:00Z"),
+      row("note", "a/01", undefined),
+      row("b1", "b/01", "2026-01-01T00:01:00Z"),
+    ];
+    expect([...failedRowKeys(tasks, rows)]).toEqual(["a2"]);
   });
 });
 

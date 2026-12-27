@@ -86,6 +86,22 @@ export function outcomeOf(row) {
   return row.outcome ?? "finished";
 }
 
+export function shownState({ state, invalidRule }) {
+  return state === "invalid" && invalidRule === "failed" ? "failed" : state;
+}
+
+export function failedRowKeys(tasks, rows) {
+  const latest = new Map(
+    tasks.filter(({ state }) => state === "failed").map(({ ref }) => [ref]),
+  );
+  for (const row of rows) {
+    if (!latest.has(row.ref) || !row.startedAt || isInFlight(row)) continue;
+    if (row.startedAt > (latest.get(row.ref)?.startedAt ?? ""))
+      latest.set(row.ref, row);
+  }
+  return new Set([...latest.values()].filter(Boolean).map((row) => row.key));
+}
+
 const VERDICT_PREFIX = /^(PASS|FAIL|SKIP|BLOCKED|CLEAN)\b\s*(?:[—–:-]\s*)?/;
 
 export function splitMessage(message) {

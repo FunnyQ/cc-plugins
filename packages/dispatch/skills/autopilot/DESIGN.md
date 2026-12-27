@@ -84,6 +84,7 @@ The page is a plan seen from above. Task plates sit over a sea of clouds on the 
 | In flight  | Floats and drifts, longest shade | `--lift-3`              |
 | Ready      | Raised, waiting                  | `--lift-2`              |
 | Landed     | Lies flat                        | `--lift-1`              |
+| Failed     | Lies flat, marked in `alert`     | `--lift-1`              |
 | Unreadable | Lies flat, marked in `alert`     | `--lift-1`              |
 | Blocked    | Pressed into the ground          | `--press` on `--sunken` |
 

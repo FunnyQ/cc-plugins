@@ -4,12 +4,14 @@ import {
   connectEvents,
   elapsedByTask,
   foldLog,
+  failedRowKeys,
   headline,
   isInFlight,
   outcomeOf,
   rememberRationales,
   roleOf,
   runElapsed,
+  shownState,
   splitMessage,
 } from "./modules/fleet.js";
 import {
@@ -44,6 +46,7 @@ const STATES = [
   ["ready", "ready"],
   ["blocked", "blocked"],
   ["done", "landed"],
+  ["failed", "failed"],
   ["invalid", "unreadable"],
 ];
 const OUTCOME_WORDS = {
@@ -249,6 +252,7 @@ const store = reactive({
 });
 
 let rows = [];
+let failedKeys = new Set();
 let layout = { places: new Map(), edges: [] };
 let layoutKey = "";
 let statesSeen = null;
@@ -258,7 +262,7 @@ const scrollTops = new Map();
 
 function entryOf({ row, more = [] }) {
   const { verdict, body } = splitMessage(row.message);
-  const outcome = outcomeOf(row);
+  const outcome = failedKeys.has(row.key) ? "failed" : outcomeOf(row);
   const isScore = row.role === "judge" && row.score;
   const files = row.role === "land" && verdict === "CLEAN" && body.split(", ");
   const gist = isScore
@@ -287,6 +291,7 @@ function derive() {
   store.pageKey = `${page.kind}:${page.id}`;
   store.elapsed = clockOfRun();
   store.line = headline(tasks, store.elapsed);
+  failedKeys = failedRowKeys(tasks, rows);
 
   const agent =
     page.kind === "agent" ? rows.find(({ key }) => key === page.id) : null;
@@ -315,7 +320,8 @@ function deriveLog(needle) {
   store.flying = rows.filter(isInFlight);
   const kinds = {
     agents: (row) => !isNote(row),
-    trouble: (row) => ["failed", "lost"].includes(outcomeOf(row)),
+    trouble: (row) =>
+      failedKeys.has(row.key) || ["failed", "lost"].includes(outcomeOf(row)),
     verdicts: (row) => ["passed", "failed"].includes(outcomeOf(row)),
     notes: isNote,
   };
@@ -703,7 +709,10 @@ async function loadTree() {
     const response = await fetch("/api/tree");
     if (!response.ok) throw new Error(`The server answered ${response.status}`);
     const tree = await response.json();
-    store.tree = tree;
+    store.tree = {
+      ...tree,
+      tasks: tree.tasks.map((task) => ({ ...task, state: shownState(task) })),
+    };
     store.title = tree.planTitle || tree.slug;
     store.loadError = "";
     const { done, total } = tree.counts;
