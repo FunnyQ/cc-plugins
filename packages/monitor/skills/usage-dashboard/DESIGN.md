@@ -79,6 +79,7 @@ The dotted diagonal is even pace, a dashed line is the forecast, and the `--alar
 - A plate is a smooth solid that warms toward its edge at now.
 - The front plate stands higher and casts a longer shadow when its provider burns faster than usual.
 - The edge at now burns like paper only while a session of that provider is busy, on any host: the face toasts, browns and chars toward a finely frayed edge, embers glow along it in patches, and a few sparks rise, cool and turn to ash. The amount and speed of the sparks follow the tokens of the last hour.
+- On the graph the fire is strongest at the top of the edge and dies out toward the baseline, because quota burns down from the top.
 - Only the frontmost burning plate chars, whichever quota has the focus. The other burning plates keep a thin ember line, so two edges that sit close together stay readable.
 - A quota bar is too thin for char, so its end only glows. It sits in a dark slot (`--slot`) in both themes, because a glow disappears on a light ground.
 - Keep the fraying small and slow. A wavy or shaking edge reads as a rendering fault.

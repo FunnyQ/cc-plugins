@@ -61,7 +61,7 @@ vec4 embers(vec2 p, float head, float brim, float floor_, float unit, float burn
     float turn = time * pace + hash(vec2(id, 2.));
     float age = fract(turn), round_ = floor(turn);
     float a = hash(vec2(id, round_)), b = hash(vec2(round_ + 7., id)), c = hash(vec2(id + 3., round_ + 5.));
-    vec2 at = vec2(head - 2. * unit, mix(brim + mix(4., 3., small), floor_ - 2. + 4. * small, a));
+    vec2 at = vec2(head - 2. * unit, mix(brim + mix(4., 3., small), floor_ - 2. + 4. * small, mix(a * a * .6, a, small)));
     at.x += (12. + 105. * b * b + 20. * burn) * age * mix(1., .62, small);
     at.x += sin(age * 9. + c * 6.3) * 3.5 * age * unit;
     at.y -= (10. + 62. * c) * age * age * mix(1., .05, small);
@@ -100,7 +100,8 @@ void main() {
 
     float lift = (5. + front * (7. + burn * 9.)) * unit;
     float brim = topAt(head, row, r);
-    float hold = live * smoothstep(brim - 1., brim + min(34., r.w * .3), p.y);
+    float heat = mix(1. - smoothstep(.2, .85, (p.y - brim) / max(1., floor_ - brim) + (ripple(p.y / 26., time * .1 + row * 5.) - .5) * .2), 1., small);
+    float hold = live * heat * smoothstep(brim - 1., brim + min(34., r.w * .3), p.y);
     float slow = time * .16 + row * 9.;
     float broad = unit * hold * (ripple(p.y / (46. * unit), slow) * 6. + ripple(p.y / (17. * unit), slow * 1.4) * 3.);
     float frayed = hold * (ripple(p.y / 5.5, slow * 1.2) * 2. + ripple(p.y / 2.1, slow * .8) * 1.3) * mix(.6, 1., unit);
@@ -144,14 +145,14 @@ void main() {
       vec3 burnt = mix(face, toast, smoothstep(mix(38., 27., day) * spread, mix(10., 6., day), wide) * mix(.9, .75, day));
       burnt = mix(burnt, brown, smoothstep(mix(14., 9., day) * spread, mix(5., 2.5, day), wide) * mix(.92, .75, day));
       burnt = mix(burnt, coal, smoothstep(mix(6.5, 4.2, day) * spread, mix(2.8, 1.4, day), near) * mix(1., .8, day));
-      burnt = mix(face, burnt, charred);
+      burnt = mix(face, burnt, charred * heat);
 
       float draft = ripple(p.y / (15. * unit), time * .55 + row * 4.) * .7 + ripple(p.y / (5. * unit), time * 1.1) * .3;
-      float alight = smoothstep(.3, .58, draft);
+      float alight = smoothstep(.3, .58, draft) * heat;
       float rim = smoothstep(mix(2.8, 3.6, day), .8, edge - p.x) * alight;
       float veins = smoothstep(.66, .8, mottle) * smoothstep(9., 3., near) * smoothstep(.3, .8, draft);
       vec3 fire = mix(vec3(1., .3, .03), vec3(1., .78, .32), smoothstep(.42, .8, draft));
-      burnt = mix(burnt, fire, clamp(rim * mix(.75, 1., charred) + veins * .75 * charred, 0., 1.));
+      burnt = mix(burnt, fire, clamp(rim * mix(.75, 1., charred) + veins * .75 * charred * heat, 0., 1.));
       burnt += vec3(1., .34, .06) * exp(-max(near, 0.) / 9.) * alight * mix(.3, .1, day) * mix(.4, 1., charred);
       float rear = edge - p.x;
       vec3 lit = mix(face, ink * 1.14 + .07, exp(-max(rear, 0.) / 16.));
@@ -163,7 +164,7 @@ void main() {
     float past = p.x - edge;
     if (live > .5 && past > -6. && past < 170. * unit && floor_ - brim > 1.) {
       float haze = exp(-max(past, 0.) / (11. * unit)) * smoothstep(brim - 6. * (1. - small), brim + 10. * unit, p.y)
-        * smoothstep(floor_, floor_ - 1., p.y) * (1. - body) * mix(.3, .1, day)
+        * smoothstep(floor_, floor_ - 1., p.y) * (1. - body) * heat * mix(.3, .1, day)
         * mix(smoothstep(.15, .85, ripple(p.y / 44., time * .4 + row * 4.)), 1.2, small);
       color = over(paint(mix(vec3(1., .42, .1), ink, small), haze), color);
       color = over(embers(p, line_, brim, floor_, unit, burn, row, ink)
