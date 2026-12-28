@@ -113,6 +113,7 @@ export async function launch(
       "--remote-debugging-port=0",
       `--user-data-dir=${profile}`,
       "--no-first-run",
+      "--disable-extensions",
       "--no-default-browser-check",
       `--window-size=${width},${height}`,
       ...(headless ? ["--headless=new"] : []),

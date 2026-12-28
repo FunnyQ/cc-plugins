@@ -145,6 +145,7 @@ test("native Chrome launch passes the executable as argv and records before read
       },
       spawn: (argv) => {
         expect(argv[0]).toBe(binary);
+        expect(argv).toContain("--disable-extensions");
         const profile = argv
           .find((arg) => arg.startsWith("--user-data-dir="))!
           .slice(16);
