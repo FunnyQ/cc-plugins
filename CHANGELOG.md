@@ -1,5 +1,13 @@
 # Changelog
 
+## [browsers 0.1.8] - 2026-12-28
+
+_tracks tag `browsers-v0.1.8`_
+
+### Fixed
+
+- Agent-launched Chrome instances now run with extensions disabled, so system-wide settings on Linux can no longer install the Claude extension into them, open a claude.ai sign-in tab, and cause the agent to drive the wrong tab. Your own browser profile is unaffected.
+
 ## [dispatch 5.13.1] - 2026-12-27
 
 _tracks tag `dispatch-v5.13.1`_
