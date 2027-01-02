@@ -93,7 +93,7 @@ cc-plugins/
 │   │   │                                 # judge+codifier+barrowkeeper (adr) — none spawns a child
 │   │   ├── agents-codex/                 # Codex agent definitions (TOML format)
 │   │   ├── hooks/register.ts             # Claude Code mod: classic.PreToolUse Bash, COMMIT_COMMAND gates in the body, asks
-│   │   ├── hooks/commit-command.ts       # that command regex; commit-command.test.ts holds the sh and opencode copies equal
+│   │   ├── hooks/commit-command.ts       # that command regex + commitDirs (leading cd / git -C, mod only); commit-command.test.ts holds the sh and opencode copies equal
 │   │   ├── hooks/check-branch.sh         # OpenCode and Codex: the same workflow-configured branch guard
 │   │   ├── hooks/check-branch.codex.ts   # Codex PreToolUse: translate the shell guard's ask into deny
 │   │   └── skills/{adr,commit,pr,release,install}/
