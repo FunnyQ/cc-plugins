@@ -5,7 +5,7 @@
  */
 
 import type { Register } from "claude-code";
-import { COMMIT_COMMAND } from "./commit-command.ts";
+import { COMMIT_COMMAND, commitDirs } from "./commit-command.ts";
 
 type PrConfig = {
   workflow?: string;
@@ -22,16 +22,17 @@ export const register: Register = (on) => {
     async ($, e, next) => {
       if (e.tool !== "Bash" || !COMMIT_COMMAND.test(e.command)) return next(e);
 
-      const git = async (...args: string[]) => {
-        const r = await $.process.run(["git", ...args]);
-        return r.exitCode === 0 ? r.stdout.trim() : "";
-      };
+      const ask = async (dir: string[]): Promise<string | undefined> => {
+        const git = async (...args: string[]) => {
+          const r = await $.process.run(["git", ...dir, ...args]);
+          return r.exitCode === 0 ? r.stdout.trim() : "";
+        };
 
-      const ask = async (): Promise<string | undefined> => {
         const [branch, root] = await Promise.all([
           git("branch", "--show-current"),
           git("rev-parse", "--show-toplevel"),
         ]);
+        if (!root && dir.length) return ask([]);
         let config: PrConfig = {};
         if (root) {
           try {
@@ -65,7 +66,8 @@ export const register: Register = (on) => {
         }
       };
 
-      const reason = await ask();
+      const reasons = await Promise.all(commitDirs(e.command).map(ask));
+      const reason = reasons.find((r) => r !== undefined);
       const below = await next(e);
       if (reason === undefined || below.deny !== undefined) return below;
       return { ...below, allow: undefined, ask: reason };

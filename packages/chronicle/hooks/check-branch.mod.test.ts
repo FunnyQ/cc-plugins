@@ -24,17 +24,23 @@ function repo(
     branch?: string;
     pr?: unknown;
     gitConfig?: Record<string, string>;
+    worktrees?: Record<string, string>;
   } = {},
 ) {
   const runs: (readonly string[])[] = [];
   on("process.run", (_$, e) => {
     runs.push(e.argv);
-    const args = e.argv.slice(1).join(" ");
+    const dir = e.argv[1] === "-C" ? e.argv[2]! : undefined;
+    const argv = e.argv.slice(dir === undefined ? 1 : 3);
+    const args = argv.join(" ");
+    const branch =
+      dir === undefined ? (opts.branch ?? "main") : opts.worktrees?.[dir];
     let stdout = "";
-    if (args === "branch --show-current") stdout = `${opts.branch ?? "main"}\n`;
-    else if (args === "rev-parse --show-toplevel") stdout = "/repo\n";
-    else if (e.argv[1] === "config")
-      stdout = opts.gitConfig?.[e.argv[3]!] ?? "";
+    if (branch === undefined) stdout = "";
+    else if (args === "branch --show-current") stdout = `${branch}\n`;
+    else if (args === "rev-parse --show-toplevel")
+      stdout = `${dir ?? "/repo"}\n`;
+    else if (argv[0] === "config") stdout = opts.gitConfig?.[argv[2]!] ?? "";
     return {
       value: {
         exitCode: stdout ? 0 : 1,
@@ -46,7 +52,7 @@ function repo(
     } as never;
   });
   on("fs.read", (_$, e) => {
-    if (opts.pr === undefined || e.path !== "/repo/.chronicle/pr.json") {
+    if (opts.pr === undefined || !e.path.endsWith("/.chronicle/pr.json")) {
       throw new Error(`ENOENT: ${e.path}`);
     }
     return { value: JSON.stringify(opts.pr) } as never;
@@ -193,5 +199,47 @@ test(
     });
     expect((await $.tool.call(bash('rg "git commit" src'))).text).toBe("ran");
     expect(runs).toEqual([]);
+  },
+);
+
+const githubFlow = { workflow: "github-flow", base: "main" };
+
+test(
+  "allows a commit in a topic worktree while the session sits on the base",
+  { plugins: [spy] },
+  async ($, on) => {
+    repo(on, { pr: githubFlow, worktrees: { "/wt": "docs/topic" } });
+    for (const command of [
+      "cd /wt && git add . && git commit -m x",
+      "git -C /wt commit -m x",
+    ])
+      expect((await $.tool.call(bash(command))).text).toBe("ran");
+  },
+);
+
+test(
+  "asks for a commit that lands on the base from a topic session",
+  { plugins: [spy] },
+  async ($, on) => {
+    repo(on, {
+      branch: "docs/topic",
+      pr: githubFlow,
+      worktrees: { "/main": "main" },
+    });
+    for (const command of [
+      "cd /main && git commit -m x",
+      "git commit -m x && git -C /main commit -m x",
+    ])
+      expect((await $.tool.call(bash(command))).text).toStartWith("ask: ");
+  },
+);
+
+test(
+  "asks by the session's branch when git cannot open the named directory",
+  { plugins: [spy] },
+  async ($, on) => {
+    repo(on, { pr: githubFlow });
+    const ran = await $.tool.call(bash("cd /gone; git commit -m x"));
+    expect(ran.text).toStartWith("ask: ");
   },
 );
