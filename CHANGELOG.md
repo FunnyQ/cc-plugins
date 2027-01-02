@@ -1,5 +1,17 @@
 # Changelog
 
+## [chronicle 0.26.2] - 2027-01-03
+
+_tracks tag `chronicle-v0.26.2`_
+
+### Added
+
+- The Claude Code branch guard now recognizes a leading `cd` or `git -C` to find the directory where each commit runs. If it can't determine this with certainty, it uses the session directory.
+
+### Fixed
+
+- The Claude Code branch guard now checks the branch where each commit runs, so commits in topic worktrees are no longer stopped with "You're on main". Commits on the base branch still ask for confirmation.
+
 ## [browsers 0.1.8] - 2026-12-28
 
 _tracks tag `browsers-v0.1.8`_
